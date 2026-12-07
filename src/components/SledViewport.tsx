@@ -385,7 +385,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       glCtx.getExtension('EXT_color_buffer_float') || glCtx.getExtension('EXT_color_buffer_half_float')
     );
     const postFx =
-      disableFx || (isSoftwareGl && !forceFx) || !halfFloatRenderable
+      !forceFx || disableFx || !halfFloatRenderable
         ? null
         : createPostFx(renderer, scene, camera, width, height);
     if (postFx) renderer.toneMapping = THREE.NeutralToneMapping;
