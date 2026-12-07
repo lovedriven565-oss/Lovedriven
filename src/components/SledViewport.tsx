@@ -377,15 +377,18 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 460);
 
-    const forceFx = new URLSearchParams(window.location.search).get('fx') === '1';
+    const fxParam = new URLSearchParams(window.location.search).get('fx');
+    const forceFx = fxParam === '1';
+    const disableFx = fxParam === '0';
     const glCtx = renderer.getContext();
     const halfFloatRenderable = !!(
       glCtx.getExtension('EXT_color_buffer_float') || glCtx.getExtension('EXT_color_buffer_half_float')
     );
     const postFx =
-      (isSoftwareGl && !forceFx) || !halfFloatRenderable
+      disableFx || (isSoftwareGl && !forceFx) || !halfFloatRenderable
         ? null
         : createPostFx(renderer, scene, camera, width, height);
+    if (postFx) renderer.toneMapping = THREE.NeutralToneMapping;
     let fxSpeedNorm = 0;
     let fxBoost = 0;
 
@@ -2000,7 +2003,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       pGeo.attributes.position.needsUpdate = true;
 
-      if (postFx) {
+      const fxEnabled = (window as any).__fxEnabled !== false;
+      if (postFx && fxEnabled) {
         postFx.setSpeedFx(fxSpeedNorm, fxBoost);
         fxSpeedNorm *= 0.995;
         fxBoost *= 0.99;

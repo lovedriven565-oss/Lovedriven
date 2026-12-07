@@ -85,15 +85,47 @@ export function createPostFx(
   const q = new URLSearchParams(window.location.search);
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    Number(q.get('bstr') ?? 0.35),
-    0.4,
-    Number(q.get('bthr') ?? 1.8)
+    Number(q.get('bstr') ?? 0.18),
+    0.5,
+    Number(q.get('bthr') ?? 1.0)
   );
-  composer.addPass(bloom);
+
+  // Chroma-gated high pass: белый снег не должен светиться — он ахроматичен,
+  // а эмиссивные кристаллы/аврора/огни насыщены цветом. Без этого bloom
+  // выжигает всю сцену, т.к. luminance снега в linear HDR достигает 2–3.
+  const hp = bloom.materialHighPassFilter;
+  hp.fragmentShader = /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec3 defaultColor;
+    uniform float defaultOpacity;
+    uniform float luminosityThreshold;
+    uniform float smoothWidth;
+
+    varying vec2 vUv;
+
+    void main() {
+      vec4 texel = texture2D( tDiffuse, vUv );
+
+      float v = luminance( texel.xyz );
+      float mx = max( texel.r, max( texel.g, texel.b ) );
+      float mn = min( texel.r, min( texel.g, texel.b ) );
+      float chroma = mx - mn;
+
+      vec4 outputColor = vec4( defaultColor.rgb, defaultOpacity );
+
+      float lumAlpha = smoothstep( luminosityThreshold, luminosityThreshold + 0.35, v );
+      float chromaAlpha = smoothstep( 0.12, 0.4, chroma );
+
+      gl_FragColor = mix( outputColor, texel, lumAlpha * chromaAlpha );
+    }
+  `;
+  hp.needsUpdate = true;
+
+  if (q.get('bare') !== '1') composer.addPass(bloom);
 
   const speedPass = new ShaderPass(SpeedFxShader);
   speedPass.uniforms.uAspect.value = width / height;
-  composer.addPass(speedPass);
+  if (q.get('bare') !== '1') composer.addPass(speedPass);
 
   composer.addPass(new OutputPass());
 
