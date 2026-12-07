@@ -457,8 +457,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0x7dd3fc,
     hullRoughness: 0.28,
     hullMetalness: 0.55,
-    bonusLabel: '+4% к скорости',
-    speedBonus: 0.04,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
   },
   olympic_gold: {
     id: 'olympic_gold',
@@ -472,8 +472,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0xfbbf24,
     hullRoughness: 0.16,
     hullMetalness: 0.88,
-    bonusLabel: '+8% к скорости',
-    speedBonus: 0.08,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
   },
   cyber_skiff: {
     id: 'cyber_skiff',
@@ -488,8 +488,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0x06b6d4,
     hullRoughness: 0.14,
     hullMetalness: 0.92,
-    bonusLabel: '+12% к скорости',
-    speedBonus: 0.12,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
   },
 };
 
@@ -640,16 +640,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       booster: 1,
     },
     quests: createInitialQuests(),
-    squad: [
-      {
-        id: 'sq_1',
-        name: 'Тёма Скользкий',
-        handle: '@tema_go',
-        bestTime: 41.82,
-        earnedForYou: 85,
-        joinedToday: false,
-      },
-    ],
+    squad: [],
     ticketsLeft: 5,
     muted: false,
   };
@@ -663,7 +654,6 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       handle: '@max_ice',
       bestTime: 36.8,
       skinId: 'olympic_gold',
-      prizeHint: '1 500 FROST · 50 ★',
     },
     {
       id: 'lb_2',
@@ -671,7 +661,6 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       handle: '@kira_snow',
       bestTime: 39.9,
       skinId: 'arctic_carbon',
-      prizeHint: '900 FROST · 25 ★',
     },
     {
       id: 'lb_3',
@@ -680,7 +669,6 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       bestTime: 41.82,
       skinId: 'classic_wood',
       isFriend: true,
-      prizeHint: '500 FROST · 10 ★',
     },
     {
       id: 'lb_4',
@@ -688,7 +676,6 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       handle: '@den_carve',
       bestTime: 43.5,
       skinId: 'classic_wood',
-      prizeHint: '250 FROST',
     },
     {
       id: 'lb_5',
@@ -696,7 +683,6 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       handle: '@alina_alp',
       bestTime: 46.15,
       skinId: 'arctic_carbon',
-      prizeHint: '150 FROST',
     },
   ];
 
@@ -713,9 +699,5 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
   }
 
   entries.sort((a, b) => a.bestTime - b.bestTime);
-  const prizeSlots = ['1 500 FROST · 50 ★', '900 FROST · 25 ★', '500 FROST · 10 ★', '250 FROST', '150 FROST', '100 FROST'];
-  return entries.map((e, idx) => ({
-    ...e,
-    prizeHint: prizeSlots[idx] ?? 'Участие',
-  }));
+  return entries;
 }

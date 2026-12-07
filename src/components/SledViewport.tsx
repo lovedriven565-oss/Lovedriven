@@ -847,7 +847,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
 
       if (sim.nitroCharge >= 35 && sim.nitroTimer <= 0) {
-        const boostDuration = 1.85 + (propsRef.current.upgrades.booster - 1) * 0.38;
+        const boosterLevel = propsRef.current.isOnlineDuel ? 1 : propsRef.current.upgrades.booster;
+        const boostDuration = 1.85 + (boosterLevel - 1) * 0.38;
         sim.nitroTimer = boostDuration;
         sim.nitroCharge = Math.max(0, sim.nitroCharge - 50);
         sim.camShake = 0.24;
@@ -1190,8 +1191,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           );
 
           const skinSpec = SLED_SKINS[curSkinId];
-          const runnerMult = 1 + (curUpgrades.runners - 1) * 0.045 + skinSpec.speedBonus;
-          const edgeGrip = 1 + (curUpgrades.edges - 1) * 0.09;
+          const runnerMult = propsRef.current.isOnlineDuel
+            ? 1
+            : 1 + (curUpgrades.runners - 1) * 0.045 + skinSpec.speedBonus;
+          const edgeGrip = propsRef.current.isOnlineDuel
+            ? 1
+            : 1 + (curUpgrades.edges - 1) * 0.09;
 
           const rutOffset = iceRutOffsetX(sim.z, trackWorld.curve);
           const distFromRut = Math.abs(sim.localX - rutOffset);

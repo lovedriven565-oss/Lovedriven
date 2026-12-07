@@ -20,6 +20,7 @@ interface TelegramWebApp {
     notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
     selectionChanged: () => void;
   };
+  initData?: string;
   initDataUnsafe?: {
     user?: TelegramUserRaw;
     start_param?: string;
@@ -51,6 +52,10 @@ export function initTelegramApp(): void {
   } catch {
     // Graceful fallback outside Telegram container
   }
+}
+
+export function getTelegramInitData(): string {
+  return getTelegramWebApp()?.initData || '';
 }
 
 export function getTelegramUserIdentity(): { id: string; name: string; handle: string; isTelegram: boolean } {

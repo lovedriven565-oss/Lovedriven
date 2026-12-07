@@ -1,5 +1,6 @@
 import { SledSkinId, TrackModeId } from '../types/game';
 import { ServerWsMessage } from '../types/multiplayer';
+import { getTelegramInitData } from '../utils/telegram';
 
 type MessageListener = (msg: ServerWsMessage) => void;
 type StatusListener = (status: 'disconnected' | 'connecting' | 'connected') => void;
@@ -103,8 +104,9 @@ class MultiplayerClient {
     this.setStatus('disconnected');
   }
 
-  private send(payload: Record<string, unknown>) {
-    const raw = JSON.stringify(payload);
+  private send(payload: Record<string, unknown>, includeAuth = false) {
+    const initData = includeAuth ? getTelegramInitData() : '';
+    const raw = JSON.stringify(initData ? { ...payload, auth: { initData } } : payload);
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.pendingQueue.push(raw);
       this.connect();
@@ -114,15 +116,15 @@ class MultiplayerClient {
   }
 
   public createRoom(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
-    this.send({ type: 'room:create', player, trackId });
+    this.send({ type: 'room:create', player, trackId }, true);
   }
 
   public joinRoom(code: string, player: { id: string; name: string; handle: string; skinId: SledSkinId }) {
-    this.send({ type: 'room:join', code: code.trim().toUpperCase(), player });
+    this.send({ type: 'room:join', code: code.trim().toUpperCase(), player }, true);
   }
 
   public joinQueue(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
-    this.send({ type: 'queue:join', player, trackId });
+    this.send({ type: 'queue:join', player, trackId }, true);
   }
 
   public leaveQueue() {

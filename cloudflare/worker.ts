@@ -4,6 +4,8 @@
 interface Env {
   ROOMS: DurableObjectNamespace;
   MATCHMAKER: DurableObjectNamespace;
+  TELEGRAM_BOT_TOKEN?: string;
+  ALLOW_UNVERIFIED_CLIENTS?: string;
 }
 
 type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village';
@@ -46,12 +48,40 @@ interface Room {
   trackId: TrackModeId;
   status: 'lobby' | 'racing' | 'results';
   raceSeed: string | null;
+  raceStartedAt: number | null;
   hostId: string;
   players: Map<string, RoomPlayer>;
   createdAt: number;
 }
 
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RACE_COUNTDOWN_SECONDS = 2.6;
+const FINISH_NETWORK_GRACE_SECONDS = 0.75;
+const MIN_FINISH_SECONDS = 20;
+const MAX_FINISH_SECONDS = 180;
+const TRACK_LENGTHS: Record<TrackModeId, number> = {
+  glacier: 3900,
+  aurora: 4050,
+  peak: 4200,
+  canyon: 4100,
+  village: 3950,
+};
+const FINISH_TELEMETRY_RATIO = 0.95;
+
+function hasFinishTelemetryEvidence(player: RoomPlayer, trackId: TrackModeId): boolean {
+  return player.z >= TRACK_LENGTHS[trackId] * FINISH_TELEMETRY_RATIO;
+}
+
+function validatedFinishTime(reported: unknown, raceStartedAt: number | null): number {
+  const raw = Number(reported);
+  const clientTime = Number.isFinite(raw) ? raw : MAX_FINISH_SECONDS;
+  if (!raceStartedAt) {
+    return Math.min(MAX_FINISH_SECONDS, Math.max(MIN_FINISH_SECONDS, clientTime));
+  }
+  const serverObserved = (Date.now() - raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS - FINISH_NETWORK_GRACE_SECONDS;
+  const floor = Math.max(MIN_FINISH_SECONDS, serverObserved);
+  return Number(Math.min(MAX_FINISH_SECONDS, Math.max(clientTime, floor)).toFixed(2));
+}
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -75,6 +105,74 @@ function sanitizeTrack(raw: unknown): TrackModeId {
 function sanitizeSkin(raw: unknown): SledSkinId {
   if (raw === 'arctic_carbon' || raw === 'olympic_gold' || raw === 'cyber_skiff') return raw;
   return 'classic_wood';
+}
+
+function telegramInitDataFromMessage(msg: Record<string, unknown>): string {
+  const auth = msg.auth && typeof msg.auth === 'object' ? (msg.auth as Record<string, unknown>) : null;
+  return typeof auth?.initData === 'string' ? auth.initData : '';
+}
+
+function hexFromBuffer(buffer: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function verifyTelegramInitData(initData: string, botToken: string): Promise<string | null> {
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash');
+    if (!hash) return null;
+    params.delete('hash');
+
+    const authDate = Number(params.get('auth_date') || 0);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!authDate || authDate > nowSec + 300 || nowSec - authDate > 86400) return null;
+
+    const dataCheckString = Array.from(params.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n');
+    const encoder = new TextEncoder();
+    const webAppDataKey = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode('WebAppData'),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const secret = await crypto.subtle.sign('HMAC', webAppDataKey, encoder.encode(botToken));
+    const secretKey = await crypto.subtle.importKey(
+      'raw',
+      secret,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const actual = hexFromBuffer(await crypto.subtle.sign('HMAC', secretKey, encoder.encode(dataCheckString)));
+    if (actual.length !== hash.length) return null;
+    let diff = 0;
+    for (let i = 0; i < actual.length; i++) diff |= actual.charCodeAt(i) ^ hash.charCodeAt(i);
+    if (diff !== 0) return null;
+
+    const userRaw = params.get('user');
+    if (!userRaw) return null;
+    const user = JSON.parse(userRaw) as { id?: number | string };
+    return user.id ? `tg_${user.id}` : null;
+  } catch {
+    return null;
+  }
+}
+
+async function isVerifiedPlayerMessage(
+  msg: Record<string, unknown>,
+  player: PlayerInput,
+  env: Env
+): Promise<boolean> {
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken || env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
+  const verifiedId = await verifyTelegramInitData(telegramInitDataFromMessage(msg), botToken);
+  return verifiedId === player.id;
 }
 
 function sanitizePlayer(raw: unknown, fallbackId: string): PlayerInput {
@@ -191,9 +289,11 @@ export class MatchmakerDO {
   private rooms = new Map<string, Room>();
   private clientToRoom = new Map<string, string>();
   private queue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
+  private env: Env;
 
-  constructor(state: DurableObjectState) {
+  constructor(state: DurableObjectState, env: Env) {
     this.state = state;
+    this.env = env;
   }
 
   private broadcastRoom(room: Room, payload: unknown, excludeClientId?: string) {
@@ -257,6 +357,7 @@ export class MatchmakerDO {
 
     room.status = 'racing';
     room.raceSeed = `live_${room.code}_${Date.now()}`;
+    room.raceStartedAt = Date.now();
     list.forEach((p) => {
       p.finishTime = null;
       p.maxSpeedKmh = 0;
@@ -372,7 +473,7 @@ export class MatchmakerDO {
       const clientId = `cf_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`;
       sendJson(server, { type: 'connected', clientId, queueSize: this.queue.length });
 
-      server.addEventListener('message', (evt) => {
+      server.addEventListener('message', async (evt) => {
         let msg: Record<string, unknown>;
         try {
           msg = JSON.parse(String(evt.data)) as Record<string, unknown>;
@@ -390,6 +491,10 @@ export class MatchmakerDO {
           while (this.rooms.has(code)) code = makeCode(5);
 
           const player = sanitizePlayer(msg.player, clientId);
+          if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
+            sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+            return;
+          }
           const trackId = sanitizeTrack(msg.trackId);
           const room: Room = {
             code,
@@ -397,6 +502,7 @@ export class MatchmakerDO {
             status: 'lobby',
             raceSeed: null,
             hostId: player.id,
+            raceStartedAt: null,
             players: new Map(),
             createdAt: Date.now(),
           };
@@ -427,6 +533,10 @@ export class MatchmakerDO {
           }
 
           const player = sanitizePlayer(msg.player, clientId);
+          if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
+            sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+            return;
+          }
           room.players.set(clientId, createRoomPlayer(clientId, server, player, false));
           this.clientToRoom.set(clientId, code);
           this.broadcastRoomState(room);
@@ -438,6 +548,10 @@ export class MatchmakerDO {
           this.removeFromQueue(clientId);
 
           const player = sanitizePlayer(msg.player, clientId);
+          if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
+            sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+            return;
+          }
           const trackId = sanitizeTrack(msg.trackId);
 
           const matchIdx = this.queue.findIndex(
@@ -454,6 +568,7 @@ export class MatchmakerDO {
               status: 'lobby',
               raceSeed: null,
               hostId: opponent.player.id,
+              raceStartedAt: null,
               players: new Map(),
               createdAt: Date.now(),
             };
@@ -556,8 +671,12 @@ export class MatchmakerDO {
 
         if (type === 'race:finish') {
           if (room.status !== 'racing') return;
+          if (!hasFinishTelemetryEvidence(sender, room.trackId)) {
+            sendJson(server, { type: 'error', message: 'Финиш не подтверждён телеметрией трассы' });
+            return;
+          }
           if (sender.finishTime === null) {
-            sender.finishTime = Math.max(10, Number(msg.finishTime) || 0);
+            sender.finishTime = validatedFinishTime(msg.finishTime, room.raceStartedAt);
             sender.maxSpeedKmh = Math.max(0, Number(msg.maxSpeedKmh) || 0);
             sender.tricksDone = Math.max(0, Number(msg.tricksDone) || 0);
           }
@@ -583,9 +702,13 @@ export class IceChuteRoomDO {
   private trackId: TrackModeId = 'glacier';
   private status: 'lobby' | 'racing' | 'results' = 'lobby';
   private raceSeed: string | null = null;
+  private raceStartedAt: number | null = null;
   private hostId = '';
+  private env: Env;
 
-  constructor(_state: DurableObjectState) {}
+  constructor(_state: DurableObjectState, env: Env) {
+    this.env = env;
+  }
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') {
@@ -601,13 +724,17 @@ export class IceChuteRoomDO {
     const clientId = `cf_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`;
     sendJson(server, { type: 'connected', clientId, queueSize: 0 });
 
-    server.addEventListener('message', (evt) => {
+    server.addEventListener('message', async (evt) => {
       try {
         const msg = JSON.parse(String(evt.data)) as Record<string, unknown>;
         const type = String(msg.type || '');
 
         if (type === 'room:join' || type === 'room:create') {
           const player = sanitizePlayer(msg.player, clientId);
+          if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
+            sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+            return;
+          }
           if (!this.hostId) this.hostId = player.id;
           if (type === 'room:create' && msg.trackId) {
             this.trackId = sanitizeTrack(msg.trackId);
@@ -633,6 +760,7 @@ export class IceChuteRoomDO {
             if (list.length >= 2 && list.every((sp) => sp.ready)) {
               this.status = 'racing';
               this.raceSeed = `live_${roomCode}_${Date.now()}`;
+              this.raceStartedAt = Date.now();
               list.forEach((sp) => {
                 sp.finishTime = null;
                 sp.maxSpeedKmh = 0;
@@ -677,8 +805,12 @@ export class IceChuteRoomDO {
         } else if (type === 'race:finish') {
           const p = this.sessions.get(clientId);
           if (!p || this.status !== 'racing') return;
+          if (!hasFinishTelemetryEvidence(p, this.trackId)) {
+            sendJson(server, { type: 'error', message: 'Финиш не подтверждён телеметрией трассы' });
+            return;
+          }
           if (p.finishTime === null) {
-            p.finishTime = Math.max(10, Number(msg.finishTime) || 0);
+            p.finishTime = validatedFinishTime(msg.finishTime, this.raceStartedAt);
             p.maxSpeedKmh = Math.max(0, Number(msg.maxSpeedKmh) || 0);
             p.tricksDone = Math.max(0, Number(msg.tricksDone) || 0);
           }

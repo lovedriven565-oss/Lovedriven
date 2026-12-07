@@ -99,6 +99,7 @@ export interface SquadMember {
   bestTime: number | null;
   earnedForYou: number;
   joinedToday: boolean;
+  verified?: boolean;
 }
 
 export interface LeaderboardEntry {

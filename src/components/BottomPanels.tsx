@@ -47,7 +47,6 @@ interface BottomPanelsProps {
   onUpgrade: (stat: keyof UpgradeLevels) => void;
   onClaimQuest: (questId: string) => void;
   onBuyStarsPack: (packId: 'pass' | 'frost_box' | 'tickets') => void;
-  onSimulateInviteFriend: () => void;
   onShareAction: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
@@ -74,7 +73,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   onUpgrade,
   onClaimQuest,
   onBuyStarsPack,
-  onSimulateInviteFriend,
   onShareAction,
   onCreateRoom,
   onJoinRoom,
@@ -161,8 +159,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <span className="text-sky-300 font-mono-num">Рекорд {trackBest.toFixed(2)}с</span>
                 </>
               )}
-              <span aria-hidden="true">·</span>
-              <span>Упряжка +{profile.squad.length * 10}%</span>
             </div>
           </div>
 
@@ -441,6 +437,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               {profile.frostBalance} FROST
             </span>
           </div>
+          <p className="text-xs text-slate-400 mb-2.5">
+            В онлайн-дуэлях тюнинг нормализуется: решают линия, трюки и слипстрим, а не кошелёк.
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {upgradeRows.map((u) => {
@@ -569,10 +568,10 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div>
             <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
-              Лига дня · Фонд 3 400 FROST и 85 ★
+              Лига дня · локальная таблица
             </h3>
             <p className="text-xs text-slate-400">
-              Выплаты каждый день в 21:00 МСК · Топ-3 получают Telegram Stars
+              Выплаты Stars отключены до серверной проверки результатов
             </p>
           </div>
 
@@ -644,7 +643,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <div className="font-mono-num text-sm font-bold text-white">
                     {entry.bestTime.toFixed(2)}с
                   </div>
-                  <div className="text-[11px] font-mono-num text-amber-400">{entry.prizeHint}</div>
+                  {entry.prizeHint && (
+                    <div className="text-[11px] font-mono-num text-amber-400">{entry.prizeHint}</div>
+                  )}
                 </div>
               </div>
             ))}
@@ -707,20 +708,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Сезонный Stars Pass
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  ×1.5 к доходу FROST в каждом заезде, безлимит билетов в Лигу и доступ к призам.
+                  ×1.5 к доходу FROST после подключения серверной оплаты. Сейчас бонус не начисляется.
                 </p>
               </div>
               <button
                 type="button"
-                disabled={profile.starsPassActive}
+                disabled
                 onClick={() => onBuyStarsPack('pass')}
-                className={`min-h-[40px] w-full rounded-lg text-xs font-bold whitespace-nowrap ${
-                  profile.starsPassActive
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                }`}
+                className="min-h-[40px] w-full rounded-lg text-xs font-bold whitespace-nowrap bg-slate-800 text-slate-400"
               >
-                {profile.starsPassActive ? 'Активен' : 'Активировать за 99 ★'}
+                Скоро · 99 ★
               </button>
             </div>
 
@@ -731,15 +728,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Сундук Спринтера
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Мгновенно +1 000 FROST и +10 кристаллов для быстрой прокачки полозьев.
+                  Платёжный контур Stars ещё не подключён, поэтому бесплатное начисление отключено.
                 </p>
               </div>
               <button
                 type="button"
+                disabled
                 onClick={() => onBuyStarsPack('frost_box')}
-                className="min-h-[40px] w-full rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold whitespace-nowrap"
+                className="min-h-[40px] w-full rounded-lg bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap"
               >
-                Купить за 49 ★
+                Скоро · 49 ★
               </button>
             </div>
 
@@ -750,15 +748,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Пакет 10 Турнирных Билетов
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Дополнительные попытки побить рекорд Лиги дня и ворваться в топ-3.
+                  Дополнительные попытки появятся после серверного подтверждения оплаты Stars.
                 </p>
               </div>
               <button
                 type="button"
+                disabled
                 onClick={() => onBuyStarsPack('tickets')}
-                className="min-h-[40px] w-full rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold whitespace-nowrap"
+                className="min-h-[40px] w-full rounded-lg bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap"
               >
-                Пополнить за 25 ★
+                Скоро · 25 ★
               </button>
             </div>
           </div>
@@ -780,8 +779,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   const handleInviteTelegram = () => {
     onShareAction();
     const text = profile.bestTime
-      ? `Я пролетел «Ледяной Желоб» за ${profile.bestTime.toFixed(2)}с! Присоединяйся к моей упряжке в Telegram — получишь +10% к фарму FROST и поборешься за призы Лиги.`
-      : `Залетай в 3D-спуск на санях прямо в Telegram! Соревнуемся на живой ледяной колее за призы дня.`;
+      ? `Я пролетел «Ледяной Желоб» за ${profile.bestTime.toFixed(2)}с! Присоединяйся к моей упряжке в Telegram и попробуй побить моего призрака.`
+      : `Залетай в 3D-спуск на санях прямо в Telegram! Соревнуемся на живой ледяной колее и делимся призраками.`;
     shareViaTelegram(challengeReadyUrl, text);
   };
 
@@ -794,14 +793,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             Упряжка и реферальный буст
           </h3>
           <p className="text-xs text-slate-300 mt-0.5">
-            Каждый приглашённый друг даёт <span className="text-amber-400 font-semibold">+10% к доходу FROST</span> навсегда и 15% от его наград.
+            Ссылка приглашения уже реальная. FROST-бонус будет начисляться только после серверного подтверждения друга.
           </p>
         </div>
 
         <div className="text-left sm:text-right shrink-0">
-          <div className="text-xs text-slate-400">Текущий бонус упряжки</div>
+          <div className="text-xs text-slate-400">Проверенных друзей</div>
           <div className="font-mono-num text-xl font-bold text-amber-400">
-            +{profile.squad.length * 10}% FROST
+            {profile.squad.length}
           </div>
         </div>
       </div>
@@ -825,18 +824,15 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           {copiedInvite ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           {copiedInvite ? 'Скопировано' : 'Ссылка'}
         </button>
-
-        <button
-          type="button"
-          onClick={onSimulateInviteFriend}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/10 hover:bg-slate-800 text-slate-300 text-xs font-medium whitespace-nowrap shrink-0"
-        >
-          Тест: +1 друг
-        </button>
       </div>
 
       {/* Squad Roster */}
       <div className="divide-y divide-white/10 rounded-xl bg-slate-900/90 border border-white/10 overflow-hidden">
+        {profile.squad.length === 0 && (
+          <div className="px-4 py-4 text-sm text-slate-400">
+            Пока нет подтверждённых друзей. Отправьте ссылку — без фейковых бонусов и ботов.
+          </div>
+        )}
         {profile.squad.map((m) => (
           <div key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">

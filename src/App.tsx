@@ -107,6 +107,7 @@ export default function App() {
           selectedTrack: challengedGhost?.trackId || parsed.selectedTrack || 'glacier',
           name: identity.isTelegram ? identity.name : parsed.name || identity.name,
           handle: identity.isTelegram ? identity.handle : identity.handle,
+          squad: (parsed.squad || []).filter((member) => member.verified === true),
         };
       }
     } catch {
@@ -458,27 +459,10 @@ export default function App() {
   );
 
   const handleBuyStarsPack = useCallback(
-    (packId: 'pass' | 'frost_box' | 'tickets') => {
+    (_packId: 'pass' | 'frost_box' | 'tickets') => {
       soundEngine.unlock();
-      soundEngine.playFinish();
-      hapticNotify('success');
-
-      setProfile((prev) => {
-        if (packId === 'pass') {
-          showToast('Stars Pass активирован: ×1.5 к доходу FROST');
-          return { ...prev, starsPassActive: true, ticketsLeft: prev.ticketsLeft + 10 };
-        }
-        if (packId === 'frost_box') {
-          showToast('+1 000 FROST и +10 кристаллов зачислены');
-          return {
-            ...prev,
-            frostBalance: prev.frostBalance + 1000,
-            crystalsBalance: prev.crystalsBalance + 10,
-          };
-        }
-        showToast('+10 билетов Лиги добавлены');
-        return { ...prev, ticketsLeft: prev.ticketsLeft + 10 };
-      });
+      hapticNotify('warning');
+      showToast('Покупки Stars отключены до серверного подтверждения оплаты');
     },
     [showToast]
   );
@@ -491,34 +475,6 @@ export default function App() {
       ),
     }));
   }, []);
-
-  const handleSimulateInviteFriend = useCallback(() => {
-    soundEngine.unlock();
-    soundEngine.playOvertake();
-    hapticNotify('success');
-    const names = ['Влад Буран', 'Соня Сноу', 'Игорь Лёд', 'Лена Трасса', 'Ник Фрост'];
-    setProfile((prev) => {
-      const nextIdx = prev.squad.length;
-      const pick = names[nextIdx % names.length];
-      showToast(`${pick} присоединился к упряжке (+10% FROST)`);
-      return {
-        ...prev,
-        frostBalance: prev.frostBalance + 100,
-        ticketsLeft: prev.ticketsLeft + 1,
-        squad: [
-          ...prev.squad,
-          {
-            id: `sq_${Date.now()}`,
-            name: pick,
-            handle: `@rider_${nextIdx + 10}`,
-            bestTime: Number((39.5 + (nextIdx % 4) * 1.4).toFixed(2)),
-            earnedForYou: 100,
-            joinedToday: true,
-          },
-        ],
-      };
-    });
-  }, [showToast]);
 
   const handleClearChallenge = useCallback(() => {
     setChallengedGhost(null);
@@ -732,7 +688,6 @@ export default function App() {
                   onUpgrade={handleUpgrade}
                   onClaimQuest={handleClaimQuest}
                   onBuyStarsPack={handleBuyStarsPack}
-                  onSimulateInviteFriend={handleSimulateInviteFriend}
                   onShareAction={handleShareAction}
                   onCreateRoom={handleCreateRoom}
                   onJoinRoom={handleJoinRoom}
