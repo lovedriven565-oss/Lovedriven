@@ -23,6 +23,8 @@ npm run dev
 
 Приложение поднимается на `http://localhost:3000` (фронтенд + `/ws` + `/api/challenge`).
 
+Для локальных дуэлей вне Telegram создайте `.env` с `ALLOW_UNVERIFIED_CLIENTS=true`; без `TELEGRAM_BOT_TOKEN` сервер иначе отклоняет вход в комнаты. В продакшене этот флаг не включайте.
+
 Проверка типов и продакшен-сборка:
 
 ```bash

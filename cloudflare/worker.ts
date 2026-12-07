@@ -169,8 +169,9 @@ async function isVerifiedPlayerMessage(
   player: PlayerInput,
   env: Env
 ): Promise<boolean> {
+  if (env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
   const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!botToken || env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
+  if (!botToken) return false;
   const verifiedId = await verifyTelegramInitData(telegramInitDataFromMessage(msg), botToken);
   return verifiedId === player.id;
 }

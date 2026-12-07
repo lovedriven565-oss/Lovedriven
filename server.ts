@@ -153,8 +153,9 @@ function verifyTelegramInitData(initData: string, botToken: string): string | nu
 }
 
 function isVerifiedPlayerMessage(msg: Record<string, unknown>, player: PlayerInput): boolean {
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!botToken || process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
+  if (!botToken) return false;
   const verifiedId = verifyTelegramInitData(telegramInitDataFromMessage(msg), botToken);
   return verifiedId === player.id;
 }
