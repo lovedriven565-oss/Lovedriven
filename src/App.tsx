@@ -108,6 +108,7 @@ export default function App() {
           name: identity.isTelegram ? identity.name : parsed.name || identity.name,
           handle: identity.isTelegram ? identity.handle : identity.handle,
           squad: (parsed.squad || []).filter((member) => member.verified === true),
+          starsPassActive: false,
         };
       }
     } catch {
