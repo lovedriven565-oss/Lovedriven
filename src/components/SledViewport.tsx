@@ -11,6 +11,7 @@ import {
   trackCenterX,
   trackElevationY,
 } from '../data/gameData';
+import { createPostFx } from '../engine/postfx';
 import { createSnowParticleTexture } from '../engine/proceduralTextures';
 import {
   GhostSledRig,
@@ -375,6 +376,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 460);
+
+    const forceFx = new URLSearchParams(window.location.search).get('fx') === '1';
+    const postFx =
+      isSoftwareGl && !forceFx ? null : createPostFx(renderer, scene, camera, width, height);
+    let fxSpeedNorm = 0;
+    let fxBoost = 0;
 
     const hemiLight = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, trackId === 'aurora' ? 0.65 : 0.9);
     scene.add(hemiLight);
@@ -936,6 +943,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      postFx?.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
 
@@ -1764,6 +1772,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             true
           );
 
+          fxSpeedNorm = speedNorm;
+          fxBoost = boostHot ? 1 : 0;
+
           const targetFov =
             62 + speedNorm * 8 + (boostHot ? 10 : 0) + (inSlipstream ? 4 : 0) + (sim.comboCount >= 5 ? 4 : 0);
           camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, dt);
@@ -1983,7 +1994,14 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       pGeo.attributes.position.needsUpdate = true;
 
-      renderer.render(scene, camera);
+      if (postFx) {
+        postFx.setSpeedFx(fxSpeedNorm, fxBoost);
+        fxSpeedNorm *= 0.995;
+        fxBoost *= 0.99;
+        postFx.composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
 
       if (isSoftwareGl) {
         afterDraw(tick);
@@ -2030,6 +2048,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sprayMat.dispose();
       snowSpriteTex.dispose();
       envTex.dispose();
+      postFx?.dispose();
       renderer.dispose();
       if (canvasEl.parentNode === mount) {
         mount.removeChild(canvasEl);
