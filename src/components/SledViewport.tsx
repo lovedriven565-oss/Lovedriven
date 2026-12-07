@@ -378,8 +378,14 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 460);
 
     const forceFx = new URLSearchParams(window.location.search).get('fx') === '1';
+    const glCtx = renderer.getContext();
+    const halfFloatRenderable = !!(
+      glCtx.getExtension('EXT_color_buffer_float') || glCtx.getExtension('EXT_color_buffer_half_float')
+    );
     const postFx =
-      isSoftwareGl && !forceFx ? null : createPostFx(renderer, scene, camera, width, height);
+      (isSoftwareGl && !forceFx) || !halfFloatRenderable
+        ? null
+        : createPostFx(renderer, scene, camera, width, height);
     let fxSpeedNorm = 0;
     let fxBoost = 0;
 
