@@ -81,6 +81,11 @@ export interface RollingBoulder {
   mesh: THREE.Mesh;
 }
 
+export interface HeroPinePlacement {
+  matrix: THREE.Matrix4;
+  sourceIndex: number;
+}
+
 export interface TrackWorld {
   group: THREE.Group;
   curve: TrackCurveParams;
@@ -93,6 +98,8 @@ export interface TrackWorld {
   collectibles: CollectibleItem[];
   coinInstanced: THREE.InstancedMesh;
   crystalInstanced: THREE.InstancedMesh;
+  heroPinePlacements: HeroPinePlacement[];
+  proceduralPineMeshes: THREE.InstancedMesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
   dispose: () => void;
@@ -113,6 +120,7 @@ export function buildTrackWorld(
 
   const crystalLightAnchors: THREE.Vector3[] = [];
   const lanternLightAnchors: THREE.Vector3[] = [];
+  const heroPinePlacements: HeroPinePlacement[] = [];
 
   // Shared PBR Texture Maps (SRGB albedos + NoColorSpace normals/roughness)
   const snowTex = createSnowAlbedoTexture(maxAnisotropy);
@@ -432,6 +440,15 @@ export function buildTrackWorld(
     dummy.rotation.set(0, rng() * Math.PI * 2, 0);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
+
+    const maxHeroPines = isSoftwareGl ? 16 : 48;
+    if (
+      heroPinePlacements.length < maxHeroPines &&
+      placedTrees % 2 === 0 &&
+      offset < TRACK_HALF_WIDTH + 8
+    ) {
+      heroPinePlacements.push({ matrix: dummy.matrix.clone(), sourceIndex: placedTrees });
+    }
 
     trunkInst.setMatrixAt(placedTrees, dummy.matrix);
     cone1Inst.setMatrixAt(placedTrees, dummy.matrix);
@@ -1355,6 +1372,8 @@ export function buildTrackWorld(
     collectibles,
     coinInstanced,
     crystalInstanced,
+    heroPinePlacements,
+    proceduralPineMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
     crystalLightAnchors,
     lanternLightAnchors,
     dispose: () => {

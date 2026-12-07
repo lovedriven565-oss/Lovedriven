@@ -20,6 +20,7 @@ import {
   buildOnlineRivalSled,
   buildPlayerSled,
 } from '../engine/sledBuilder';
+import { GLB_ASSET_PATHS, loadNormalizedGlbMesh } from '../engine/glbAssets';
 import { TrackWorld, buildTrackWorld } from '../engine/trackWorld';
 import {
   GamePhase,
@@ -416,6 +417,42 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       isSoftwareGl
     );
     scene.add(trackWorld.group);
+
+    let heroPineLoadCancelled = false;
+    const heroPineInstancedMeshes: THREE.InstancedMesh[] = [];
+    let disposeHeroPineAsset: (() => void) | null = null;
+    void loadNormalizedGlbMesh(GLB_ASSET_PATHS.snowyPineHero, 7).then((asset) => {
+      if (!asset) return;
+      if (heroPineLoadCancelled || trackWorld.heroPinePlacements.length === 0) {
+        asset.dispose();
+        return;
+      }
+
+      const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+      trackWorld.heroPinePlacements.forEach((placement) => {
+        trackWorld.proceduralPineMeshes.forEach((mesh) => {
+          mesh.setMatrixAt(placement.sourceIndex, hiddenMatrix);
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+      });
+
+      const instanceMatrix = new THREE.Matrix4();
+      const chunkSize = 8;
+      for (let start = 0; start < trackWorld.heroPinePlacements.length; start += chunkSize) {
+        const placements = trackWorld.heroPinePlacements.slice(start, start + chunkSize);
+        const instanced = new THREE.InstancedMesh(asset.geometry, asset.material, placements.length);
+        placements.forEach((placement, index) => {
+          instanceMatrix.copy(placement.matrix).multiply(asset.localMatrix);
+          instanced.setMatrixAt(index, instanceMatrix);
+        });
+        instanced.castShadow = !isSoftwareGl;
+        instanced.receiveShadow = true;
+        instanced.computeBoundingSphere();
+        scene.add(instanced);
+        heroPineInstancedMeshes.push(instanced);
+      }
+      disposeHeroPineAsset = asset.dispose;
+    });
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
@@ -2015,6 +2052,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());
+      heroPineLoadCancelled = true;
+      heroPineInstancedMeshes.forEach((mesh) => scene.remove(mesh));
+      disposeHeroPineAsset?.();
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();
