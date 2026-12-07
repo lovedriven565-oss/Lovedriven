@@ -39,6 +39,10 @@ interface RoomPlayer {
   flipProgress: number;
   nitroActive: boolean;
   speedKmh: number;
+  telemetrySamples?: number;
+  lastTelemetryAt?: number;
+  lastTelemetryZ?: number;
+  invalidTelemetry?: boolean;
   emote: string | null;
   emoteAt: number;
 }
@@ -58,7 +62,8 @@ const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RACE_COUNTDOWN_SECONDS = 2.6;
 const FINISH_NETWORK_GRACE_SECONDS = 0.75;
 const MIN_FINISH_SECONDS = 20;
-const MAX_FINISH_SECONDS = 180;
+const MAX_TELEMETRY_SPEED_MPS = 240;
+const MIN_FINISH_TELEMETRY_SAMPLES = 10;
 const TRACK_LENGTHS: Record<TrackModeId, number> = {
   glacier: 3900,
   aurora: 4050,
@@ -68,19 +73,60 @@ const TRACK_LENGTHS: Record<TrackModeId, number> = {
 };
 const FINISH_TELEMETRY_RATIO = 0.95;
 
+function ingestRaceTelemetry(
+  player: RoomPlayer,
+  msg: Record<string, unknown>,
+  trackId: TrackModeId,
+  raceStartedAt: number | null
+): boolean {
+  const z = Number(msg.z);
+  const trackLength = TRACK_LENGTHS[trackId];
+  const now = Date.now();
+  const lastZ = player.lastTelemetryZ ?? player.z;
+
+  if (!Number.isFinite(z) || z < -2 || z > trackLength * 1.08 || z < lastZ - 5) {
+    player.invalidTelemetry = true;
+    return false;
+  }
+  if (raceStartedAt) {
+    const activeSeconds = Math.max(0, (now - raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS);
+    if (z > activeSeconds * MAX_TELEMETRY_SPEED_MPS + 10) {
+      player.invalidTelemetry = true;
+      return false;
+    }
+  }
+
+  player.telemetrySamples = (player.telemetrySamples || 0) + 1;
+  player.lastTelemetryAt = now;
+  player.lastTelemetryZ = z;
+  player.z = z;
+  player.x = Number(msg.x) || 0;
+  player.y = Number(msg.y) || 0;
+  player.vx = Number(msg.vx) || 0;
+  player.roll = Number(msg.roll) || 0;
+  player.flipProgress = Number(msg.flipProgress) || 0;
+  player.nitroActive = Boolean(msg.nitroActive);
+  player.speedKmh = Number(msg.speedKmh) || 0;
+  return true;
+}
+
 function hasFinishTelemetryEvidence(player: RoomPlayer, trackId: TrackModeId): boolean {
-  return player.z >= TRACK_LENGTHS[trackId] * FINISH_TELEMETRY_RATIO;
+  return (
+    !player.invalidTelemetry &&
+    (player.telemetrySamples || 0) >= MIN_FINISH_TELEMETRY_SAMPLES &&
+    player.z >= TRACK_LENGTHS[trackId] * FINISH_TELEMETRY_RATIO
+  );
 }
 
 function validatedFinishTime(reported: unknown, raceStartedAt: number | null): number {
   const raw = Number(reported);
-  const clientTime = Number.isFinite(raw) ? raw : MAX_FINISH_SECONDS;
+  const clientTime = Number.isFinite(raw) ? raw : 0;
   if (!raceStartedAt) {
-    return Math.min(MAX_FINISH_SECONDS, Math.max(MIN_FINISH_SECONDS, clientTime));
+    return Math.max(MIN_FINISH_SECONDS, clientTime);
   }
   const serverObserved = (Date.now() - raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS - FINISH_NETWORK_GRACE_SECONDS;
   const floor = Math.max(MIN_FINISH_SECONDS, serverObserved);
-  return Number(Math.min(MAX_FINISH_SECONDS, Math.max(clientTime, floor)).toFixed(2));
+  return Number(Math.max(clientTime, floor).toFixed(2));
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -356,9 +402,10 @@ export class MatchmakerDO {
     if (list.length < 2) return;
     if (!list.every((p) => p.ready)) return;
 
+    const startedAt = Date.now();
     room.status = 'racing';
-    room.raceSeed = `live_${room.code}_${Date.now()}`;
-    room.raceStartedAt = Date.now();
+    room.raceSeed = `live_${room.code}_${startedAt}`;
+    room.raceStartedAt = startedAt;
     list.forEach((p) => {
       p.finishTime = null;
       p.maxSpeedKmh = 0;
@@ -371,6 +418,10 @@ export class MatchmakerDO {
       p.flipProgress = 0;
       p.nitroActive = false;
       p.speedKmh = 0;
+      p.telemetrySamples = 0;
+      p.lastTelemetryAt = startedAt + RACE_COUNTDOWN_SECONDS * 1000;
+      p.lastTelemetryZ = 0;
+      p.invalidTelemetry = false;
       p.emote = null;
     });
 
@@ -636,14 +687,7 @@ export class MatchmakerDO {
 
         if (type === 'race:telemetry') {
           if (room.status !== 'racing') return;
-          sender.z = Number(msg.z) || 0;
-          sender.x = Number(msg.x) || 0;
-          sender.y = Number(msg.y) || 0;
-          sender.vx = Number(msg.vx) || 0;
-          sender.roll = Number(msg.roll) || 0;
-          sender.flipProgress = Number(msg.flipProgress) || 0;
-          sender.nitroActive = Boolean(msg.nitroActive);
-          sender.speedKmh = Number(msg.speedKmh) || 0;
+          if (!ingestRaceTelemetry(sender, msg, room.trackId, room.raceStartedAt)) return;
           this.broadcastRivalsTelemetry(room, clientId);
           return;
         }
@@ -759,13 +803,18 @@ export class IceChuteRoomDO {
             this.broadcastRoomState(roomCode);
             const list = Array.from(this.sessions.values());
             if (list.length >= 2 && list.every((sp) => sp.ready)) {
+              const startedAt = Date.now();
               this.status = 'racing';
-              this.raceSeed = `live_${roomCode}_${Date.now()}`;
-              this.raceStartedAt = Date.now();
+              this.raceSeed = `live_${roomCode}_${startedAt}`;
+              this.raceStartedAt = startedAt;
               list.forEach((sp) => {
                 sp.finishTime = null;
                 sp.maxSpeedKmh = 0;
                 sp.tricksDone = 0;
+                sp.telemetrySamples = 0;
+                sp.lastTelemetryAt = startedAt + RACE_COUNTDOWN_SECONDS * 1000;
+                sp.lastTelemetryZ = 0;
+                sp.invalidTelemetry = false;
               });
               this.broadcastAll({
                 type: 'race:start',
@@ -779,14 +828,7 @@ export class IceChuteRoomDO {
         } else if (type === 'race:telemetry') {
           const p = this.sessions.get(clientId);
           if (!p || this.status !== 'racing') return;
-          p.z = Number(msg.z) || 0;
-          p.x = Number(msg.x) || 0;
-          p.y = Number(msg.y) || 0;
-          p.vx = Number(msg.vx) || 0;
-          p.roll = Number(msg.roll) || 0;
-          p.flipProgress = Number(msg.flipProgress) || 0;
-          p.nitroActive = Boolean(msg.nitroActive);
-          p.speedKmh = Number(msg.speedKmh) || 0;
+          if (!ingestRaceTelemetry(p, msg, this.trackId, this.raceStartedAt)) return;
           this.broadcastRivals(clientId);
         } else if (type === 'race:event') {
           const p = this.sessions.get(clientId);
