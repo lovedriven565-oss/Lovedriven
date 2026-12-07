@@ -454,6 +454,30 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       disposeHeroPineAsset = asset.dispose;
     });
 
+    let finishArchLoadCancelled = false;
+    let finishArchMesh: THREE.Mesh | null = null;
+    let disposeFinishArchAsset: (() => void) | null = null;
+    void loadNormalizedGlbMesh(GLB_ASSET_PATHS.finishArch, 15.2).then((asset) => {
+      if (!asset) return;
+      if (finishArchLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      const mesh = new THREE.Mesh(asset.geometry, asset.material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(trackWorld.finishArchMatrix).multiply(asset.localMatrix);
+      mesh.castShadow = !isSoftwareGl;
+      mesh.receiveShadow = true;
+      mesh.geometry.computeBoundingSphere();
+      scene.add(mesh);
+      finishArchMesh = mesh;
+      disposeFinishArchAsset = asset.dispose;
+      trackWorld.proceduralFinishArchMeshes.forEach((fallbackMesh) => {
+        fallbackMesh.visible = false;
+      });
+    });
+
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
     const zColors = {
@@ -2055,6 +2079,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       heroPineLoadCancelled = true;
       heroPineInstancedMeshes.forEach((mesh) => scene.remove(mesh));
       disposeHeroPineAsset?.();
+      finishArchLoadCancelled = true;
+      if (finishArchMesh) scene.remove(finishArchMesh);
+      disposeFinishArchAsset?.();
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();
