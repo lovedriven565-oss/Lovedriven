@@ -1,9 +1,36 @@
 import React, { useState } from 'react';
-import { Check, Copy, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
+import { Check, Copy, Lightbulb, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
 import { TRACK_CONFIGS } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
 import { buildChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
+
+function getCoachTips(summary: RunSummary): string[] {
+  const tips: string[] = [];
+  const trackLength = TRACK_CONFIGS[summary.trackId].length;
+  const rutRatio = summary.iceRutMeters / Math.max(1, trackLength);
+
+  if (summary.crashCount >= 2) {
+    tips.push('Удары стоят больше времени, чем спокойный вход. Перед валуном смещайся заранее на полширины саней, а не в последний момент.');
+  } else if (summary.crashCount === 1) {
+    tips.push('Один удар уже можно убрать: после встречной глыбы или валуна отпусти резкий поворот и сначала выровняй сани.');
+  }
+
+  if (rutRatio < 0.055) {
+    tips.push('Голубая колея даёт и разгон, и nitro. В каньоне входи в неё раньше, даже если ради этого придётся пропустить монету сбоку.');
+  } else if (summary.tricksDone === 0) {
+    tips.push('На прямом трамплине жми трюк один раз и смотри в точку приземления; чистое одиночное сальто быстрее, чем пропущенный разгон.');
+  } else if (summary.peakCombo < 3) {
+    tips.push('Комбо растёт от связки на одной прямой: колея, ворота, затем near-miss. Не разрывай серию резким поиском монет.');
+  } else if (summary.nearMissCount >= 4) {
+    tips.push('Риск уже работает на тебя. Следующий шаг — не добавлять ещё больше риска, а держать ту же линию стабильнее от заезда к заезду.');
+  }
+
+  if (tips.length === 0) {
+    tips.push('Линия уже хорошая. Сравни себя с призраком и найди один поворот, где он входит внутрь раньше тебя.');
+  }
+  return tips.slice(0, 2);
+}
 
 interface PostRunModalProps {
   summary: RunSummary;
@@ -28,6 +55,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const serverFinishTime = ownRoomResult?.finishTime ?? null;
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
+  const coachTips = getCoachTips(summary);
 
   const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
   const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
@@ -133,6 +161,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <div className="font-mono-num text-base font-bold text-white mt-0.5">
               {summary.overtakes} обг. · {summary.tricksDone} трюк.
             </div>
+            <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
+              {summary.crashCount} удар. · {summary.nearMissCount} впритирку
+            </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
             <div className="text-slate-400">Заработано в Лиге</div>
@@ -144,6 +175,20 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 вкл. +{summary.frostSquadBonus} от упряжки
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-xl bg-gradient-to-br from-amber-400/12 to-sky-400/10 border border-amber-300/20 p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+            <Lightbulb className="w-3.5 h-3.5" />
+            Тренер после заезда
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {coachTips.map((tip) => (
+              <div key={tip} className="text-xs leading-relaxed text-slate-200">
+                {tip}
+              </div>
+            ))}
           </div>
         </div>
 

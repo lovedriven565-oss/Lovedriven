@@ -156,6 +156,8 @@ export interface RunSummary {
   iceRutMeters: number;
   tricksDone: number;
   overtakes: number;
+  crashCount: number;
+  nearMissCount: number;
   maxSpeedKmh: number;
   peakCombo: number;
   beatFriendName: string | null;
