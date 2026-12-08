@@ -1055,6 +1055,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
 
       // Smoothly interpolate lighting, fog, exposure, sky, and local crystal/lantern glow across the 3 zones
       const activeZ = curPhase === 'racing' ? sim.z : 0;
@@ -1220,7 +1221,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         headLight.target.updateMatrixWorld();
       } else if (curPhase === 'racing') {
         if (sim.countdownTimer > 0) {
-          sim.countdownTimer -= dt;
+          sim.countdownTimer -= raceClockDt;
           const sec = Math.ceil(sim.countdownTimer);
           if (sec < sim.lastBeepSec && sec >= 1) {
             sim.lastBeepSec = sec;
@@ -1236,7 +1237,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
         const isActive = sim.countdownTimer <= 0 && !sim.finished;
         if (isActive) {
-          sim.elapsedTime += dt;
+          sim.elapsedTime += raceClockDt;
 
           let targetSteer = 0;
           if (input.leftKey) targetSteer += 1;
