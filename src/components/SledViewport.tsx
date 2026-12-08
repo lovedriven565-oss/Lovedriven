@@ -1515,29 +1515,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           if (sim.edgeRiskCooldown > 0) {
             sim.edgeRiskCooldown = Math.max(0, sim.edgeRiskCooldown - dt);
           }
-          const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
-          const edgeSide = sim.localX >= 0 ? 1 : -1;
-          const inEdgeRisk = !sim.airborne && edgeDistance < 0.78 && sim.speed > 38;
-          if (inEdgeRisk) {
-            if (sim.edgeRiskSide !== edgeSide) {
-              sim.edgeRiskSide = edgeSide;
-              sim.edgeRiskTimer = 0;
-            }
-            sim.edgeRiskTimer += dt;
-          } else if (edgeDistance > 1.35) {
-            if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
-              sim.edgeRiskCooldown = 4.2;
-              bumpCombo();
-              const bonus = 12 * sim.comboCount;
-              sim.frostEarned += bonus;
-              sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
-              setBanner(`У САМОГО БОРТА! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
-              soundEngine.playNearMiss();
-              hapticImpact('light');
-            }
-            sim.edgeRiskTimer = 0;
-            sim.edgeRiskSide = 0;
-          }
 
           const worldCenter = trackCenterX(sim.z, trackWorld.curve);
           const worldX = worldCenter + sim.localX;
@@ -1612,6 +1589,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
                 sim.wasFever = false;
+                sim.edgeRiskTimer = 0;
+                sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('УДАР О ВАЛУН · КОМБО СБРОШЕНО');
                 soundEngine.playCrash();
@@ -1645,6 +1624,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
                 sim.wasFever = false;
+                sim.edgeRiskTimer = 0;
+                sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('НАКРЫЛО ГЛЫБОЙ · КОМБО СБРОШЕНО');
                 soundEngine.playCrash();
@@ -1663,6 +1644,30 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
               }
+            }
+
+            const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
+            const edgeSide = sim.localX >= 0 ? 1 : -1;
+            const inEdgeRisk = edgeDistance < 0.78 && sim.speed > 38;
+            if (inEdgeRisk) {
+              if (sim.edgeRiskSide !== edgeSide) {
+                sim.edgeRiskSide = edgeSide;
+                sim.edgeRiskTimer = 0;
+              }
+              sim.edgeRiskTimer += dt;
+            } else if (edgeDistance > 1.35) {
+              if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
+                sim.edgeRiskCooldown = 4.2;
+                bumpCombo();
+                const bonus = 12 * sim.comboCount;
+                sim.frostEarned += bonus;
+                sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
+                setBanner(`У САМОГО БОРТА! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                soundEngine.playNearMiss();
+                hapticImpact('light');
+              }
+              sim.edgeRiskTimer = 0;
+              sim.edgeRiskSide = 0;
             }
 
             // Turbo Ice Boost Pads
