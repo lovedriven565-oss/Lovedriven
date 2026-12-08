@@ -1060,10 +1060,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const tick = () => {
       if (disposed) return;
       const rawDelta = clock.getDelta();
-      if (sim.hitStopTimer > 0) {
+      const hitStopActive = sim.hitStopTimer > 0;
+      if (hitStopActive) {
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
       }
-      const dt = Math.min(rawDelta, 0.05) * (sim.hitStopTimer > 0 ? 0.18 : 1);
+      const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
