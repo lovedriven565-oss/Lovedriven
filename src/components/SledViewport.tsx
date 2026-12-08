@@ -480,37 +480,50 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     let scenicDecorLoadCancelled = false;
     const scenicDecorEntries: Array<{ mesh: THREE.Mesh; dispose: () => void }> = [];
+    const scenicDecorTimeouts: number[] = [];
     const loadScenicDecor = (
       url: string,
       targetHeight: number,
       placementMatrix: THREE.Matrix4,
-      widthScale = 1
+      widthScale = 1,
+      loadDelayMs = 0
     ) => {
-      void loadNormalizedGlbMesh(url, targetHeight).then((asset) => {
-        if (!asset) return;
-        if (scenicDecorLoadCancelled) {
-          asset.dispose();
-          return;
-        }
+      const startLoad = () => {
+        void loadNormalizedGlbMesh(url, targetHeight).then((asset) => {
+          if (!asset) return;
+          if (scenicDecorLoadCancelled) {
+            asset.dispose();
+            return;
+          }
 
-        const mesh = new THREE.Mesh(asset.geometry, asset.material);
-        mesh.matrixAutoUpdate = false;
-        mesh.matrix.copy(placementMatrix);
-        if (widthScale !== 1) {
-          mesh.matrix.multiply(new THREE.Matrix4().makeScale(widthScale, 1, 1));
-        }
-        mesh.matrix.multiply(asset.localMatrix);
-        mesh.castShadow = !isSoftwareGl;
-        mesh.receiveShadow = true;
-        mesh.geometry.computeBoundingSphere();
-        scene.add(mesh);
-        scenicDecorEntries.push({ mesh, dispose: asset.dispose });
-      });
+          const mesh = new THREE.Mesh(asset.geometry, asset.material);
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.copy(placementMatrix);
+          if (widthScale !== 1) {
+            mesh.matrix.multiply(new THREE.Matrix4().makeScale(widthScale, 1, 1));
+          }
+          mesh.matrix.multiply(asset.localMatrix);
+          mesh.castShadow = !isSoftwareGl;
+          mesh.receiveShadow = true;
+          mesh.geometry.computeBoundingSphere();
+          scene.add(mesh);
+          scenicDecorEntries.push({ mesh, dispose: asset.dispose });
+        });
+      };
+
+      if (loadDelayMs > 0) {
+        scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+      } else {
+        startLoad();
+      }
     };
 
     loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 17, trackWorld.canyonGateMatrix, 1.18);
-    loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix);
-    loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix);
+    loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
+    loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
+    loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
+    loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
+    loadScenicDecor(GLB_ASSET_PATHS.finishPodium, 3.2, trackWorld.finishPodiumMatrix, 1, 5600);
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
@@ -2228,6 +2241,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       if (finishArchMesh) scene.remove(finishArchMesh);
       disposeFinishArchAsset?.();
       scenicDecorLoadCancelled = true;
+      scenicDecorTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
       scenicDecorEntries.forEach((entry) => {
         scene.remove(entry.mesh);
         entry.dispose();

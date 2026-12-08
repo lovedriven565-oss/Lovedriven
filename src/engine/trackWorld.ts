@@ -104,6 +104,9 @@ export interface TrackWorld {
   canyonGateMatrix: THREE.Matrix4;
   frozenWaterfallMatrix: THREE.Matrix4;
   clockTowerMatrix: THREE.Matrix4;
+  iceBridgeMatrix: THREE.Matrix4;
+  cocoaFireMatrix: THREE.Matrix4;
+  finishPodiumMatrix: THREE.Matrix4;
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
@@ -554,12 +557,14 @@ export function buildTrackWorld(
     return plateauY * zp.plateauWeight + canyonY * zp.canyonWeight + villageY * zp.villageWeight;
   };
 
+  const trackTangentYaw = (z: number) =>
+    Math.atan((trackCenterX(z + 2, curve) - trackCenterX(z - 2, curve)) / 4);
+
   const makeScenicMatrix = (z: number, side: 1 | -1, outsideOffset: number, yOffset = 0) => {
     const cx = trackCenterX(z, curve);
-    const tangent = (trackCenterX(z + 2, curve) - trackCenterX(z - 2, curve)) / 4;
-    const trackYaw = Math.atan(tangent);
-    const lateralX = side * (TRACK_HALF_WIDTH + outsideOffset);
-    const yaw = trackYaw - side * Math.PI * 0.5;
+    const trackYaw = trackTangentYaw(z);
+    const lateralX = -side * (TRACK_HALF_WIDTH + outsideOffset);
+    const yaw = trackYaw + side * Math.PI * 0.5;
     const matrix = new THREE.Matrix4().makeRotationY(yaw);
     matrix.setPosition(
       cx + lateralX * Math.cos(trackYaw),
@@ -649,6 +654,7 @@ export function buildTrackWorld(
   group.add(cBaseInst, shardMainInst, shardSideInst);
 
   // 4C. Monumental Ice Cave Spanning Arches inside Zone 2
+  const iceBridgeZ = canyonStartZ + canyonSpan * 0.58;
   const iceArchCount = trackId === 'canyon' ? 10 : 6;
   const icePillarGeo = new THREE.CylinderGeometry(1.7, 2.7, 13.5, 7);
   const iceBeamGeo = new THREE.BoxGeometry(34, 3.2, 4.4);
@@ -658,6 +664,7 @@ export function buildTrackWorld(
 
   for (let i = 0; i < iceArchCount; i++) {
     const az = canyonStartZ + ((i + 0.5) / iceArchCount) * canyonSpan;
+    if (Math.abs(az - iceBridgeZ) < 70) continue;
     const cx = trackCenterX(az, curve);
     const cy = trackElevationY(az, curve);
 
@@ -666,7 +673,8 @@ export function buildTrackWorld(
 
     [-15.4, 15.4].forEach((px, pIdx) => {
       const pillar = new THREE.Mesh(icePillarGeo, glacialIceMat);
-      pillar.position.set(px, 6.2, 0);
+      pillar.position.set(px, 8.9, 0);
+      pillar.scale.y = 1.45;
       pillar.rotation.z = pIdx === 0 ? -0.14 : 0.14;
       pillar.castShadow = true;
       caveArch.add(pillar);
@@ -677,14 +685,14 @@ export function buildTrackWorld(
     });
 
     const span = new THREE.Mesh(iceBeamGeo, glacialIceMat);
-    span.position.set(0, 12.2, 0);
+    span.position.set(0, 17.4, 0);
     span.castShadow = true;
     caveArch.add(span);
 
     // Hanging icicles underneath the arch ceiling
     for (let k = -3; k <= 3; k++) {
       const icicle = new THREE.Mesh(icicleGeo, glacialIceMat);
-      icicle.position.set(k * 3.8, 9.6 - Math.abs(k % 2) * 0.4, (k % 2) * 0.8);
+      icicle.position.set(k * 3.8, 14.8 - Math.abs(k % 2) * 0.4, (k % 2) * 0.8);
       icicle.rotation.x = Math.PI;
       caveArch.add(icicle);
     }
@@ -703,10 +711,19 @@ export function buildTrackWorld(
     0.15
   );
 
+  const iceBridgeMatrix = new THREE.Matrix4().makeRotationY(trackTangentYaw(iceBridgeZ));
+  iceBridgeMatrix.setPosition(
+    trackCenterX(iceBridgeZ, curve),
+    trackElevationY(iceBridgeZ, curve) + 5.5,
+    iceBridgeZ
+  );
+
   const villageStartZ = c2Frac * trackLength;
   const villageEndZ = trackLength - 45;
   const villageSpan = Math.max(200, villageEndZ - villageStartZ);
   const clockTowerMatrix = makeScenicMatrix(villageStartZ + 72, -1, 4.4, 0.2);
+  const cocoaFireMatrix = makeScenicMatrix(villageStartZ + 240, 1, 4.8, 0.1);
+  const finishPodiumMatrix = makeScenicMatrix(trackLength - 92, 1, 4.8, 0.15);
 
   const timberMat = new THREE.MeshStandardMaterial({
     map: timberAlbedoTex,
@@ -1443,6 +1460,9 @@ export function buildTrackWorld(
     canyonGateMatrix,
     frozenWaterfallMatrix,
     clockTowerMatrix,
+    iceBridgeMatrix,
+    cocoaFireMatrix,
+    finishPodiumMatrix,
     proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,

@@ -11,6 +11,9 @@ export const GLB_ASSET_PATHS = {
   heroRider: '/models/hero_rider.glb',
   frozenWaterfall: '/models/frozen_waterfall.glb',
   clockTower: '/models/clock_tower.glb',
+  iceBridge: '/models/ice_bridge.glb',
+  cocoaFire: '/models/cocoa_fire.glb',
+  finishPodium: '/models/finish_podium.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();
