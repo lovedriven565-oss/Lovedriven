@@ -101,6 +101,7 @@ export interface TrackWorld {
   heroPinePlacements: HeroPinePlacement[];
   proceduralPineMeshes: THREE.InstancedMesh[];
   finishArchMatrix: THREE.Matrix4;
+  canyonGateMatrix: THREE.Matrix4;
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
@@ -520,6 +521,12 @@ export function buildTrackWorld(
   const canyonStartZ = c1Frac * trackLength;
   const canyonEndZ = c2Frac * trackLength;
   const canyonSpan = Math.max(180, canyonEndZ - canyonStartZ);
+  const canyonGateZ = canyonStartZ + 110;
+  const canyonGateCx = trackCenterX(canyonGateZ, curve);
+  const canyonGateTangent =
+    (trackCenterX(canyonGateZ + 2, curve) - trackCenterX(canyonGateZ - 2, curve)) / 4;
+  const canyonGateMatrix = new THREE.Matrix4().makeRotationY(Math.atan(canyonGateTangent));
+  canyonGateMatrix.setPosition(canyonGateCx, trackElevationY(canyonGateZ, curve), canyonGateZ);
 
   for (let i = 0; i < spireMax; i++) {
     const z = canyonStartZ - 20 + (i / spireMax) * (canyonSpan + 40);
@@ -1034,6 +1041,7 @@ export function buildTrackWorld(
   for (let attempt = 0; attempt < 420 && placedRocks < rockCount; attempt++) {
     const z = 140 + rng() * (trackLength - 240);
     if (ramps.some((r) => Math.abs(r.z - z) < 28)) continue;
+    if (Math.abs(z - canyonGateZ) < 38) continue;
 
     const cx = trackCenterX(z, curve);
     const rutX = iceRutOffsetX(z, curve);
@@ -1344,6 +1352,7 @@ export function buildTrackWorld(
   for (let i = 0; i < rollingCount; i++) {
     const rz = 420 + (i / rollingCount) * (trackLength - 620);
     if (ramps.some((r) => Math.abs(r.z - rz) < 35)) continue;
+    if (Math.abs(rz - canyonGateZ) < 45) continue;
     const cx = trackCenterX(rz, curve);
     const wy = trackElevationY(rz, curve);
     const mesh = new THREE.Mesh(snowballGeo, snowballMat);
@@ -1382,6 +1391,7 @@ export function buildTrackWorld(
     heroPinePlacements,
     proceduralPineMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
     finishArchMatrix,
+    canyonGateMatrix,
     proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,

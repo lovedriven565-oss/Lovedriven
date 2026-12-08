@@ -20,7 +20,7 @@ import {
   buildOnlineRivalSled,
   buildPlayerSled,
 } from '../engine/sledBuilder';
-import { GLB_ASSET_PATHS, loadNormalizedGlbMesh } from '../engine/glbAssets';
+import { GLB_ASSET_PATHS, loadNormalizedGlbMesh, loadNormalizedGlbScene } from '../engine/glbAssets';
 import { TrackWorld, buildTrackWorld } from '../engine/trackWorld';
 import {
   GamePhase,
@@ -478,6 +478,30 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       });
     });
 
+    let canyonGateLoadCancelled = false;
+    let canyonGateMesh: THREE.Mesh | null = null;
+    let disposeCanyonGateAsset: (() => void) | null = null;
+    void loadNormalizedGlbMesh(GLB_ASSET_PATHS.canyonGate, 17).then((asset) => {
+      if (!asset) return;
+      if (canyonGateLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      const mesh = new THREE.Mesh(asset.geometry, asset.material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix
+        .copy(trackWorld.canyonGateMatrix)
+        .multiply(new THREE.Matrix4().makeScale(1.18, 1, 1))
+        .multiply(asset.localMatrix);
+      mesh.castShadow = !isSoftwareGl;
+      mesh.receiveShadow = true;
+      mesh.geometry.computeBoundingSphere();
+      scene.add(mesh);
+      canyonGateMesh = mesh;
+      disposeCanyonGateAsset = asset.dispose;
+    });
+
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
     const zColors = {
@@ -513,6 +537,22 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let sledRig: SledRig = buildPlayerSled(propsRef.current.skinId, maxAnisotropy);
     scene.add(sledRig.root);
 
+    let heroRiderLoadCancelled = false;
+    let heroRiderMixer: THREE.AnimationMixer | null = null;
+    let disposeHeroRiderAsset: (() => void) | null = null;
+    let heroRiderObject: THREE.Group | null = null;
+
+    const attachHeroRider = () => {
+      if (!heroRiderObject) return;
+      sledRig.riderGroup.children.forEach((child) => {
+        child.visible = false;
+      });
+      if (heroRiderObject.parent !== sledRig.riderGroup) {
+        sledRig.riderGroup.add(heroRiderObject);
+      }
+      heroRiderObject.visible = true;
+    };
+
     rebuildSledRef.current = (newSkin: SledSkinId) => {
       const oldPos = sledRig.root.position.clone();
       const oldRot = sledRig.root.rotation.clone();
@@ -522,7 +562,26 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
+      attachHeroRider();
     };
+
+    void loadNormalizedGlbScene(GLB_ASSET_PATHS.heroRider, 1.3).then((asset) => {
+      if (!asset) return;
+      if (heroRiderLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      heroRiderObject = asset.object;
+      heroRiderObject.position.set(0, -0.03, -0.08);
+      const clip = asset.animations[0];
+      if (clip) {
+        heroRiderMixer = new THREE.AnimationMixer(asset.object);
+        heroRiderMixer.clipAction(clip).play();
+      }
+      disposeHeroRiderAsset = asset.dispose;
+      attachHeroRider();
+    });
 
     const ghostColors = [0x38bdf8, 0xa855f7, 0xfbbf24, 0xf97316];
     let ghostRigs: Array<{ ghost: GhostRun; rig: GhostSledRig; passed: boolean }> = [];
@@ -1065,6 +1124,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
       }
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
+      heroRiderMixer?.update(dt);
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
@@ -2142,6 +2202,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       window.removeEventListener('resize', onResize);
 
       skyDome.dispose();
+      heroRiderLoadCancelled = true;
+      if (heroRiderObject) {
+        heroRiderObject.parent?.remove(heroRiderObject);
+      }
+      disposeHeroRiderAsset?.();
+      heroRiderMixer = null;
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());
@@ -2151,6 +2217,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       finishArchLoadCancelled = true;
       if (finishArchMesh) scene.remove(finishArchMesh);
       disposeFinishArchAsset?.();
+      canyonGateLoadCancelled = true;
+      if (canyonGateMesh) scene.remove(canyonGateMesh);
+      disposeCanyonGateAsset?.();
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();

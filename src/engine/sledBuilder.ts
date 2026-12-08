@@ -218,12 +218,12 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
   bodyGroup.add(tailLed);
 
   const handlePost = new THREE.Mesh(handlePostGeo, darkTrimMat);
-  handlePost.position.set(0, 0.54, 0.56);
+  handlePost.position.set(0, 0.54, 0.28);
   handlePost.rotation.x = -0.35;
   bodyGroup.add(handlePost);
 
   const handleBar = new THREE.Mesh(handleBarGeo, runnerMat);
-  handleBar.position.set(0, 0.69, 0.49);
+  handleBar.position.set(0, 0.69, 0.2);
   bodyGroup.add(handleBar);
 
   [-0.49, 0.49].forEach((sx) => {

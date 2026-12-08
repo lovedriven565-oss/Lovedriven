@@ -8,6 +8,7 @@ export const GLB_ASSET_PATHS = {
   canyonGate: '/models/canyon_gate.glb',
   finishArch: '/models/finish_arch.glb',
   snowyPineHero: '/models/snowy_pine_hero.glb',
+  heroRider: '/models/hero_rider.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();
@@ -53,6 +54,55 @@ export async function loadNormalizedGlbModel(
     root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     container.add(root);
     return container;
+  } catch {
+    return null;
+  }
+}
+
+export interface NormalizedGlbScene {
+  object: THREE.Group;
+  animations: THREE.AnimationClip[];
+  dispose: () => void;
+}
+
+export async function loadNormalizedGlbScene(
+  url: string,
+  targetHeight: number
+): Promise<NormalizedGlbScene | null> {
+  try {
+    const probe = await fetch(url, { method: 'HEAD' });
+    if (!probe.ok) return null;
+
+    const gltf = await sharedLoader.loadAsync(url);
+    const root = gltf.scene;
+    if (!root) return null;
+
+    root.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const scale = targetHeight / Math.max(0.001, size.y);
+    const container = new THREE.Group();
+    root.scale.setScalar(scale);
+    root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    container.add(root);
+
+    return {
+      object: container,
+      animations: gltf.animations,
+      dispose: () => disposeGlbObject(container),
+    };
   } catch {
     return null;
   }
