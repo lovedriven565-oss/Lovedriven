@@ -12,6 +12,17 @@ function resolveWsUrl(): string {
   return `${proto}//${window.location.host}/ws`;
 }
 
+function isAuthTransportSafe(urlString: string): boolean {
+  try {
+    const url = new URL(urlString, window.location.href);
+    if (url.protocol === 'wss:') return true;
+    if (url.protocol !== 'ws:') return false;
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 class MultiplayerClient {
   private ws: WebSocket | null = null;
   private status: 'disconnected' | 'connecting' | 'connected' = 'disconnected';
@@ -105,7 +116,8 @@ class MultiplayerClient {
   }
 
   private send(payload: Record<string, unknown>, includeAuth = false) {
-    const initData = includeAuth ? getTelegramInitData() : '';
+    const transportSafe = isAuthTransportSafe(this.ws?.url ?? resolveWsUrl());
+    const initData = includeAuth && transportSafe ? getTelegramInitData() : '';
     const raw = JSON.stringify(initData ? { ...payload, auth: { initData } } : payload);
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.pendingQueue.push(raw);
