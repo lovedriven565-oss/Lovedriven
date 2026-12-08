@@ -3,6 +3,8 @@ class SoundEngine {
   private muted = false;
   private snowGain: GainNode | null = null;
   private snowFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
   private iceOsc: OscillatorNode | null = null;
   private iceGain: GainNode | null = null;
   private loopActive = false;
@@ -11,6 +13,7 @@ class SoundEngine {
     this.muted = muted;
     if (muted && this.ctx) {
       if (this.snowGain) this.snowGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      if (this.windGain) this.windGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       if (this.iceGain) this.iceGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     }
   }
@@ -61,6 +64,16 @@ class SoundEngine {
       whiteNoise.connect(filter);
       filter.connect(gain);
       gain.connect(this.ctx.destination);
+
+      const windFilter = this.ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 520;
+      windFilter.Q.value = 0.55;
+      const windGain = this.ctx.createGain();
+      windGain.gain.value = 0;
+      whiteNoise.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(this.ctx.destination);
       whiteNoise.start();
 
       const iceOsc = this.ctx.createOscillator();
@@ -74,6 +87,8 @@ class SoundEngine {
 
       this.snowFilter = filter;
       this.snowGain = gain;
+      this.windFilter = windFilter;
+      this.windGain = windGain;
       this.iceOsc = iceOsc;
       this.iceGain = iceGain;
       this.loopActive = true;
@@ -83,8 +98,13 @@ class SoundEngine {
   }
 
   public updateCarve(speedNorm: number, steerAbs: number, onIce: boolean, airborne: boolean, racing: boolean) {
-    if (!this.ctx || !this.snowGain || !this.snowFilter || !this.iceGain || !this.iceOsc) return;
+    if (!this.ctx || !this.snowGain || !this.snowFilter || !this.windGain || !this.windFilter || !this.iceGain || !this.iceOsc) return;
     const now = this.ctx.currentTime;
+    const windTarget =
+      this.muted || !racing ? 0 : Math.min(0.105, 0.012 + Math.pow(speedNorm, 1.35) * 0.068 + (airborne ? 0.018 : 0));
+    this.windGain.gain.setTargetAtTime(windTarget, now, 0.08);
+    this.windFilter.frequency.setTargetAtTime(360 + speedNorm * 980, now, 0.08);
+
     if (this.muted || !racing || airborne) {
       this.snowGain.gain.setTargetAtTime(0, now, 0.06);
       this.iceGain.gain.setTargetAtTime(0, now, 0.06);
@@ -132,6 +152,41 @@ class SoundEngine {
 
   public playClick() {
     this.playTone(540, 720, 0.05, 'triangle', 0.07);
+  }
+
+  private playNoiseBurst(duration: number, freqStart: number, freqEnd: number, volume: number) {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const length = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      const fade = 1 - i / length;
+      data[i] = (Math.random() * 2 - 1) * fade;
+    }
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(freqStart, now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    source.start(now);
+  }
+
+  public playNearMiss() {
+    this.playNoiseBurst(0.22, 1650, 360, 0.13);
   }
 
   public playCountdown(go: boolean) {

@@ -732,6 +732,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       y: 0,
       vy: 0,
       airborne: false,
+      airTime: 0,
+      hitStopTimer: 0,
       flipProgress: 0,
       flipsTarget: 0,
       flipsDoneThisJump: 0,
@@ -746,6 +748,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       landingBoostTimer: 0,
       iceRutMeters: 0,
       iceRutStreakSec: 0,
+      edgeRiskTimer: 0,
+      edgeRiskCooldown: 0,
+      edgeRiskSide: 0,
       tricksDone: 0,
       overtakes: 0,
       frostEarned: 0,
@@ -832,6 +837,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.y = trackElevationY(0, trackWorld.curve);
       sim.vy = 0;
       sim.airborne = false;
+      sim.airTime = 0;
+      sim.hitStopTimer = 0;
       sim.flipProgress = 0;
       sim.flipsTarget = 0;
       sim.flipsDoneThisJump = 0;
@@ -846,6 +853,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.landingBoostTimer = 0;
       sim.iceRutMeters = 0;
       sim.iceRutStreakSec = 0;
+      sim.edgeRiskTimer = 0;
+      sim.edgeRiskCooldown = 0;
+      sim.edgeRiskSide = 0;
       sim.tricksDone = 0;
       sim.overtakes = 0;
       sim.frostEarned = 0;
@@ -1050,7 +1060,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const tick = () => {
       if (disposed) return;
       const rawDelta = clock.getDelta();
-      const dt = Math.min(rawDelta, 0.05);
+      if (sim.hitStopTimer > 0) {
+        sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
+      }
+      const dt = Math.min(rawDelta, 0.05) * (sim.hitStopTimer > 0 ? 0.18 : 1);
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
@@ -1498,6 +1511,33 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             sim.vx = Math.abs(sim.vx) * 0.4;
           }
 
+          if (sim.edgeRiskCooldown > 0) {
+            sim.edgeRiskCooldown = Math.max(0, sim.edgeRiskCooldown - dt);
+          }
+          const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
+          const edgeSide = sim.localX >= 0 ? 1 : -1;
+          const inEdgeRisk = !sim.airborne && edgeDistance < 0.78 && sim.speed > 38;
+          if (inEdgeRisk) {
+            if (sim.edgeRiskSide !== edgeSide) {
+              sim.edgeRiskSide = edgeSide;
+              sim.edgeRiskTimer = 0;
+            }
+            sim.edgeRiskTimer += dt;
+          } else if (edgeDistance > 1.35) {
+            if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
+              sim.edgeRiskCooldown = 4.2;
+              bumpCombo();
+              const bonus = 12 * sim.comboCount;
+              sim.frostEarned += bonus;
+              sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
+              setBanner(`У САМОГО БОРТА! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+              soundEngine.playNearMiss();
+              hapticImpact('light');
+            }
+            sim.edgeRiskTimer = 0;
+            sim.edgeRiskSide = 0;
+          }
+
           const worldCenter = trackCenterX(sim.z, trackWorld.curve);
           const worldX = worldCenter + sim.localX;
           const groundY =
@@ -1512,6 +1552,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 Math.abs(worldX - ramp.x) < ramp.width * 0.52
               ) {
                 sim.airborne = true;
+                sim.airTime = 0;
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.045);
                 sim.vy = 12.2 + sim.speed * 0.14;
                 sim.flipProgress = 0;
                 sim.flipsTarget = 0;
@@ -1525,6 +1567,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
 
           if (sim.airborne) {
+            sim.airTime += dt;
             sim.vy -= 26.0 * dt;
             sim.y += sim.vy * dt;
             if (sim.flipProgress < sim.flipsTarget) {
@@ -1534,11 +1577,14 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.y = groundY;
               sim.airborne = false;
               sim.vy = 0;
+              const landingAirTime = sim.airTime;
+              sim.airTime = 0;
               soundEngine.playLandingSnow();
               spawnSprayBurst(worldX, groundY, sim.z, 26, 7.2, 5.2, sim.speed);
               if (sim.flipsDoneThisJump > 0) {
                 sim.landingBoostTimer = 1.05;
                 sim.camShake = 0.16;
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
                 soundEngine.playLandingBoost();
                 setBanner('ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · РАЗГОН!');
               }
@@ -1546,7 +1592,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.flipsTarget = 0;
               sim.flipsDoneThisJump = 0;
               sim.camBounceY = -0.35;
-              hapticImpact('light');
+              hapticImpact(landingAirTime > 1.05 ? 'heavy' : landingAirTime > 0.55 ? 'medium' : 'light');
             }
           } else {
             sim.y = groundY;
@@ -1579,6 +1625,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.waveCharge = Math.min(100, sim.waveCharge + 12);
                 spawnSprayBurst(worldX, sim.y, sim.z, 12, 5.4, 3.6, sim.speed);
                 setBanner(`ВПРИТИРКУ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('light');
               }
@@ -1611,6 +1658,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.waveCharge = Math.min(100, sim.waveCharge + 22);
                 spawnSprayBurst(worldX, sim.y, sim.z, 16, 6.2, 4.2, sim.speed);
                 setBanner(`ОТ ЛАВИНЫ ВПРИТИРКУ! +${bonus} FROST`, 1.15);
+                soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
               }
@@ -1843,10 +1891,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, dt);
           camera.updateProjectionMatrix();
 
-          const camBack = 6.5 + (boostHot ? 0.9 : 0);
-          const camUp = 3.15 + sim.camBounceY;
-          const shakeX = sim.camShake > 0.01 ? (Math.random() - 0.5) * sim.camShake : 0;
-          const shakeY = sim.camShake > 0.01 ? (Math.random() - 0.5) * sim.camShake : 0;
+          const camBack = 6.9 - speedNorm * 0.95 + (boostHot ? 0.45 : 0);
+          const camUp = 3.35 - speedNorm * 0.62 + sim.camBounceY;
+          const speedVibration = sim.airborne ? 0 : speedNorm * speedNorm * 0.055;
+          const shakeAmp = sim.camShake + speedVibration;
+          const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
+          const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
 
           const desiredCamPos = _vecA.set(
             worldX - sim.vx * 0.08 + shakeX,
