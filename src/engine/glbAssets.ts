@@ -9,6 +9,8 @@ export const GLB_ASSET_PATHS = {
   finishArch: '/models/finish_arch.glb',
   snowyPineHero: '/models/snowy_pine_hero.glb',
   heroRider: '/models/hero_rider.glb',
+  frozenWaterfall: '/models/frozen_waterfall.glb',
+  clockTower: '/models/clock_tower.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();

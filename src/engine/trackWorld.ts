@@ -102,6 +102,8 @@ export interface TrackWorld {
   proceduralPineMeshes: THREE.InstancedMesh[];
   finishArchMatrix: THREE.Matrix4;
   canyonGateMatrix: THREE.Matrix4;
+  frozenWaterfallMatrix: THREE.Matrix4;
+  clockTowerMatrix: THREE.Matrix4;
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
@@ -528,6 +530,45 @@ export function buildTrackWorld(
   const canyonGateMatrix = new THREE.Matrix4().makeRotationY(Math.atan(canyonGateTangent));
   canyonGateMatrix.setPosition(canyonGateCx, trackElevationY(canyonGateZ, curve), canyonGateZ);
 
+  const estimateTerrainYOffset = (z: number, localX: number) => {
+    const absX = Math.abs(localX);
+    if (absX <= TRACK_HALF_WIDTH) {
+      return Math.pow(absX / TRACK_HALF_WIDTH, 2.4) * 1.95;
+    }
+
+    const zp = computeZoneProgress(Math.max(0, z), trackLength, cfg.zoneCutoffs);
+    const xFrac = localX / totalWidth + 0.5;
+    const ix = xFrac * xSegments;
+    const cliffDist = absX - TRACK_HALF_WIDTH;
+    const undulation = Math.sin(z * 0.065 + ix * 1.1) * 1.7;
+    const crag = Math.sin(z * 0.14 + ix * 2.1) * 2.1;
+
+    const plateauY = 1.95 + Math.pow(cliffDist * 0.24, 1.38) * 3.1 + undulation;
+    const canyonY = 1.95 + Math.pow(cliffDist * 0.38, 1.52) * 6.4 + crag;
+    const villageY =
+      1.95 +
+      Math.min(3.4, cliffDist * 0.34) +
+      Math.max(0, cliffDist - 12) * 0.52 +
+      undulation * 0.45;
+
+    return plateauY * zp.plateauWeight + canyonY * zp.canyonWeight + villageY * zp.villageWeight;
+  };
+
+  const makeScenicMatrix = (z: number, side: 1 | -1, outsideOffset: number, yOffset = 0) => {
+    const cx = trackCenterX(z, curve);
+    const tangent = (trackCenterX(z + 2, curve) - trackCenterX(z - 2, curve)) / 4;
+    const trackYaw = Math.atan(tangent);
+    const lateralX = side * (TRACK_HALF_WIDTH + outsideOffset);
+    const yaw = trackYaw - side * Math.PI * 0.5;
+    const matrix = new THREE.Matrix4().makeRotationY(yaw);
+    matrix.setPosition(
+      cx + lateralX * Math.cos(trackYaw),
+      trackElevationY(z, curve) + estimateTerrainYOffset(z, lateralX) + yOffset,
+      z - lateralX * Math.sin(trackYaw)
+    );
+    return matrix;
+  };
+
   for (let i = 0; i < spireMax; i++) {
     const z = canyonStartZ - 20 + (i / spireMax) * (canyonSpan + 40);
     const side = i % 2 === 0 ? 1 : -1;
@@ -655,9 +696,17 @@ export function buildTrackWorld(
   // =========================================================================
   // ZONE 3 BIOME: Alpine Timber Village, Warm Lanterns & Wooden Slalom Arches
   // =========================================================================
+  const frozenWaterfallMatrix = makeScenicMatrix(
+    canyonStartZ + canyonSpan * 0.48,
+    1,
+    5.8,
+    0.15
+  );
+
   const villageStartZ = c2Frac * trackLength;
   const villageEndZ = trackLength - 45;
   const villageSpan = Math.max(200, villageEndZ - villageStartZ);
+  const clockTowerMatrix = makeScenicMatrix(villageStartZ + 72, -1, 4.4, 0.2);
 
   const timberMat = new THREE.MeshStandardMaterial({
     map: timberAlbedoTex,
@@ -1392,6 +1441,8 @@ export function buildTrackWorld(
     proceduralPineMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
     finishArchMatrix,
     canyonGateMatrix,
+    frozenWaterfallMatrix,
+    clockTowerMatrix,
     proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,

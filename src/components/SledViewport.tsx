@@ -478,29 +478,39 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       });
     });
 
-    let canyonGateLoadCancelled = false;
-    let canyonGateMesh: THREE.Mesh | null = null;
-    let disposeCanyonGateAsset: (() => void) | null = null;
-    void loadNormalizedGlbMesh(GLB_ASSET_PATHS.canyonGate, 17).then((asset) => {
-      if (!asset) return;
-      if (canyonGateLoadCancelled) {
-        asset.dispose();
-        return;
-      }
+    let scenicDecorLoadCancelled = false;
+    const scenicDecorEntries: Array<{ mesh: THREE.Mesh; dispose: () => void }> = [];
+    const loadScenicDecor = (
+      url: string,
+      targetHeight: number,
+      placementMatrix: THREE.Matrix4,
+      widthScale = 1
+    ) => {
+      void loadNormalizedGlbMesh(url, targetHeight).then((asset) => {
+        if (!asset) return;
+        if (scenicDecorLoadCancelled) {
+          asset.dispose();
+          return;
+        }
 
-      const mesh = new THREE.Mesh(asset.geometry, asset.material);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix
-        .copy(trackWorld.canyonGateMatrix)
-        .multiply(new THREE.Matrix4().makeScale(1.18, 1, 1))
-        .multiply(asset.localMatrix);
-      mesh.castShadow = !isSoftwareGl;
-      mesh.receiveShadow = true;
-      mesh.geometry.computeBoundingSphere();
-      scene.add(mesh);
-      canyonGateMesh = mesh;
-      disposeCanyonGateAsset = asset.dispose;
-    });
+        const mesh = new THREE.Mesh(asset.geometry, asset.material);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(placementMatrix);
+        if (widthScale !== 1) {
+          mesh.matrix.multiply(new THREE.Matrix4().makeScale(widthScale, 1, 1));
+        }
+        mesh.matrix.multiply(asset.localMatrix);
+        mesh.castShadow = !isSoftwareGl;
+        mesh.receiveShadow = true;
+        mesh.geometry.computeBoundingSphere();
+        scene.add(mesh);
+        scenicDecorEntries.push({ mesh, dispose: asset.dispose });
+      });
+    };
+
+    loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 17, trackWorld.canyonGateMatrix, 1.18);
+    loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix);
+    loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix);
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
@@ -2217,9 +2227,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       finishArchLoadCancelled = true;
       if (finishArchMesh) scene.remove(finishArchMesh);
       disposeFinishArchAsset?.();
-      canyonGateLoadCancelled = true;
-      if (canyonGateMesh) scene.remove(canyonGateMesh);
-      disposeCanyonGateAsset?.();
+      scenicDecorLoadCancelled = true;
+      scenicDecorEntries.forEach((entry) => {
+        scene.remove(entry.mesh);
+        entry.dispose();
+      });
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();
