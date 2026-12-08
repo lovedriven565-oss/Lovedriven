@@ -1056,6 +1056,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
       const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
+      const racersVisible = curPhase !== 'menu';
+      ghostRigs.forEach((g) => {
+        g.rig.root.visible = racersVisible;
+      });
+      onlineRivalRigs.forEach((r) => {
+        r.rig.rig.root.visible = racersVisible;
+      });
 
       // Smoothly interpolate lighting, fog, exposure, sky, and local crystal/lantern glow across the 3 zones
       const activeZ = curPhase === 'racing' ? sim.z : 0;

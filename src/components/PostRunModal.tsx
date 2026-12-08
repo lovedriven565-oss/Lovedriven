@@ -24,9 +24,13 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const trackName = TRACK_CONFIGS[summary.trackId].name;
+  const ownRoomResult = summary.isOnlineDuel ? roomResults?.find((r) => r.id === playerId) : null;
+  const serverFinishTime = ownRoomResult?.finishTime ?? null;
+  const displayFinishTime = serverFinishTime ?? summary.finishTime;
+  const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
 
   const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
-  const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
+  const shareText = `Я пролетел «${trackName}» за ${displayFinishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
 
   const resolveBestChallengeUrl = async () => {
     const shortId = await saveShortChallenge(summary.recordedGhost);
@@ -69,8 +73,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
               {trackName} · {summary.isNewBest ? 'Новый рекорд' : 'Финиш'}
             </div>
             <div className="font-mono-num text-4xl font-extrabold text-white mt-1">
-              {summary.finishTime.toFixed(2)}с
+              {displayFinishTime.toFixed(2)}с
             </div>
+            {serverAdjusted && <div className="text-[11px] text-slate-400 mt-0.5">зачётное время сервера</div>}
           </div>
 
           <div className="text-right">
@@ -100,7 +105,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 }`}
               >
                 <span className="truncate">
-                  #{r.rank} · {r.name}
+                  #{r.rank} · {r.name} <span className="text-slate-500 font-normal">{r.handle}</span>
                 </span>
                 <span className="font-mono-num text-amber-400 shrink-0">
                   {r.finishTime !== null ? `${r.finishTime.toFixed(2)}с` : 'Едет...'}
