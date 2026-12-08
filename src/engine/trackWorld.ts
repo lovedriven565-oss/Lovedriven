@@ -81,6 +81,11 @@ export interface RollingBoulder {
   mesh: THREE.Mesh;
 }
 
+export interface HeroPinePlacement {
+  matrix: THREE.Matrix4;
+  sourceIndex: number;
+}
+
 export interface TrackWorld {
   group: THREE.Group;
   curve: TrackCurveParams;
@@ -93,6 +98,10 @@ export interface TrackWorld {
   collectibles: CollectibleItem[];
   coinInstanced: THREE.InstancedMesh;
   crystalInstanced: THREE.InstancedMesh;
+  heroPinePlacements: HeroPinePlacement[];
+  proceduralPineMeshes: THREE.InstancedMesh[];
+  finishArchMatrix: THREE.Matrix4;
+  proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
   dispose: () => void;
@@ -113,6 +122,7 @@ export function buildTrackWorld(
 
   const crystalLightAnchors: THREE.Vector3[] = [];
   const lanternLightAnchors: THREE.Vector3[] = [];
+  const heroPinePlacements: HeroPinePlacement[] = [];
 
   // Shared PBR Texture Maps (SRGB albedos + NoColorSpace normals/roughness)
   const snowTex = createSnowAlbedoTexture(maxAnisotropy);
@@ -432,6 +442,15 @@ export function buildTrackWorld(
     dummy.rotation.set(0, rng() * Math.PI * 2, 0);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
+
+    const maxHeroPines = isSoftwareGl ? 16 : 48;
+    if (
+      heroPinePlacements.length < maxHeroPines &&
+      placedTrees % 2 === 0 &&
+      offset < TRACK_HALF_WIDTH + 8
+    ) {
+      heroPinePlacements.push({ matrix: dummy.matrix.clone(), sourceIndex: placedTrees });
+    }
 
     trunkInst.setMatrixAt(placedTrees, dummy.matrix);
     cone1Inst.setMatrixAt(placedTrees, dummy.matrix);
@@ -1150,6 +1169,8 @@ export function buildTrackWorld(
   const finY = trackElevationY(trackLength, curve);
   const archGroup = new THREE.Group();
   archGroup.position.set(finCx, finY, trackLength);
+  const finishArchMatrix = new THREE.Matrix4().makeTranslation(finCx, finY, trackLength);
+  const proceduralFinishArchMeshes: THREE.Mesh[] = [];
 
   const postGeo = new THREE.CylinderGeometry(0.45, 0.54, 9.2, 12);
   const postMat = new THREE.MeshPhysicalMaterial({
@@ -1195,10 +1216,12 @@ export function buildTrackWorld(
     post.position.set(px, 4.6, 0);
     post.castShadow = true;
     archGroup.add(post);
+    proceduralFinishArchMeshes.push(post);
 
     const beacon = new THREE.Mesh(beaconGeo, warmGlassMat);
     beacon.position.set(px, 9.4, 0);
     archGroup.add(beacon);
+    proceduralFinishArchMeshes.push(beacon);
 
     const stand = new THREE.Mesh(standGeo, timberMat);
     stand.position.set(px * 1.38, 2.2, -3.5);
@@ -1208,6 +1231,7 @@ export function buildTrackWorld(
   const banner = new THREE.Mesh(bannerGeo, bannerMat);
   banner.position.set(0, 8.2, 0);
   archGroup.add(banner);
+  proceduralFinishArchMeshes.push(banner);
 
   const finLine = new THREE.Mesh(finLineGeo, finLineMat);
   finLine.position.set(0, 0.14, 0);
@@ -1355,6 +1379,10 @@ export function buildTrackWorld(
     collectibles,
     coinInstanced,
     crystalInstanced,
+    heroPinePlacements,
+    proceduralPineMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
+    finishArchMatrix,
+    proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,
     dispose: () => {

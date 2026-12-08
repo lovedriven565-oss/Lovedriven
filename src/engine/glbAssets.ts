@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const GLB_ASSET_PATHS = {
   sledHero: '/models/sled_hero.glb',
   alpineChalet: '/models/alpine_chalet.glb',
   canyonGate: '/models/canyon_gate.glb',
   finishArch: '/models/finish_arch.glb',
+  snowyPineHero: '/models/snowy_pine_hero.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();
+sharedLoader.setMeshoptDecoder(MeshoptDecoder);
 
 /**
  * Loads an optional .glb model (e.g. generated in Mesh AI / Meshy),
@@ -53,6 +56,41 @@ export async function loadNormalizedGlbModel(
   } catch {
     return null;
   }
+}
+
+export interface NormalizedGlbMesh {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  localMatrix: THREE.Matrix4;
+  dispose: () => void;
+}
+
+export async function loadNormalizedGlbMesh(
+  url: string,
+  targetHeight: number
+): Promise<NormalizedGlbMesh | null> {
+  const container = await loadNormalizedGlbModel(url, targetHeight);
+  if (!container) return null;
+
+  container.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  container.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      meshes.push(child as THREE.Mesh);
+    }
+  });
+  const sourceMesh = meshes[0];
+  if (!sourceMesh || Array.isArray(sourceMesh.material)) {
+    disposeGlbObject(container);
+    return null;
+  }
+
+  return {
+    geometry: sourceMesh.geometry,
+    material: sourceMesh.material,
+    localMatrix: sourceMesh.matrixWorld.clone(),
+    dispose: () => disposeGlbObject(container),
+  };
 }
 
 export function disposeGlbObject(root: THREE.Object3D): void {
