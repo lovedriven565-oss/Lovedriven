@@ -14,6 +14,8 @@ export const GLB_ASSET_PATHS = {
   iceBridge: '/models/ice_bridge.glb',
   cocoaFire: '/models/cocoa_fire.glb',
   finishPodium: '/models/finish_podium.glb',
+  crystalCluster: '/models/crystal_cluster.glb',
+  iceGuardian: '/models/ice_guardian.glb',
   villageSpectator: '/models/village_spectator.glb',
 } as const;
 

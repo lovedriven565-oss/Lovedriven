@@ -107,6 +107,8 @@ export interface TrackWorld {
   iceBridgeMatrix: THREE.Matrix4;
   cocoaFireMatrix: THREE.Matrix4;
   finishPodiumMatrix: THREE.Matrix4;
+  crystalClusterMatrices: THREE.Matrix4[];
+  iceGuardianMatrix: THREE.Matrix4;
   spectatorMatrices: THREE.Matrix4[];
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
@@ -717,6 +719,22 @@ export function buildTrackWorld(
     trackCenterX(iceBridgeZ, curve),
     trackElevationY(iceBridgeZ, curve) + 5.5,
     iceBridgeZ
+  );
+
+  const scaleScenicMatrix = (matrix: THREE.Matrix4, scale: number) =>
+    matrix.clone().multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
+  const crystalClusterMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.16, 1, 3.2, -0.34), 1),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.3, -1, 2.8, -0.34), 0.86),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.43, 1, 3.7, -0.34), 1.12),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.69, -1, 3.3, -0.34), 0.94),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.94, 1, 2.9, -0.34), 0.9),
+  ];
+  const iceGuardianMatrix = makeScenicMatrix(
+    canyonStartZ + canyonSpan * 0.84,
+    1,
+    3.1,
+    0.2
   );
 
   const villageStartZ = c2Frac * trackLength;
@@ -1469,6 +1487,8 @@ export function buildTrackWorld(
     iceBridgeMatrix,
     cocoaFireMatrix,
     finishPodiumMatrix,
+    crystalClusterMatrices,
+    iceGuardianMatrix,
     spectatorMatrices,
     proceduralFinishArchMeshes,
     crystalLightAnchors,
