@@ -601,8 +601,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let disposeHeroRiderAsset: (() => void) | null = null;
     let heroRiderObject: THREE.Group | null = null;
 
-    const attachHeroSled = () => {
+    const attachHeroSled = (skinId: SledSkinId = propsRef.current.skinId) => {
       if (!heroSledObject) return;
+      if (skinId !== 'classic_wood') {
+        heroSledObject.visible = false;
+        return;
+      }
       sledRig.bodyGroup.children.forEach((child) => {
         if (
           child !== sledRig.riderGroup &&
@@ -655,7 +659,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
-      attachHeroSled();
+      attachHeroSled(newSkin);
       attachHeroRider();
     };
 
@@ -2001,12 +2005,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             seg.position.x = Math.sin(elapsedGlobal * (12 + speedNorm * 14) + idx * 0.9) * (0.06 + idx * 0.05);
           });
           const boostHot = sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0;
-          const heroBoostScale = heroSledObject ? 0.78 : 1;
-          const heroFlameScale = heroSledObject ? 0.82 : 1;
+          const heroSledActive = heroSledObject?.visible === true;
+          const heroBoostScale = heroSledActive ? 0.78 : 1;
+          const heroFlameScale = heroSledActive ? 0.82 : 1;
           sledRig.boosterGlows.forEach((g) => {
             const mat = g.material as THREE.MeshStandardMaterial;
-            mat.emissiveIntensity = boostHot ? (heroSledObject ? 2.35 : 3.5) : 0.45 + speedNorm * 0.7;
-            g.scale.setScalar((boostHot ? (heroSledObject ? 1.35 : 1.7) : 1.0) * heroBoostScale);
+            mat.emissiveIntensity = boostHot ? (heroSledActive ? 2.35 : 3.5) : 0.45 + speedNorm * 0.7;
+            g.scale.setScalar((boostHot ? (heroSledActive ? 1.35 : 1.7) : 1.0) * heroBoostScale);
           });
           sledRig.boosterFlames.forEach((f, idx) => {
             const fMat = f.material as THREE.MeshBasicMaterial;
