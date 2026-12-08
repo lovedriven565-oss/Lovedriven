@@ -593,10 +593,47 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let sledRig: SledRig = buildPlayerSled(propsRef.current.skinId, maxAnisotropy);
     scene.add(sledRig.root);
 
+    let heroSledLoadCancelled = false;
+    let disposeHeroSledAsset: (() => void) | null = null;
+    let heroSledObject: THREE.Group | null = null;
     let heroRiderLoadCancelled = false;
     let heroRiderMixer: THREE.AnimationMixer | null = null;
     let disposeHeroRiderAsset: (() => void) | null = null;
     let heroRiderObject: THREE.Group | null = null;
+
+    const attachHeroSled = () => {
+      if (!heroSledObject) return;
+      sledRig.bodyGroup.children.forEach((child) => {
+        if (
+          child !== sledRig.riderGroup &&
+          child !== heroSledObject &&
+          !sledRig.boosterGlows.includes(child as THREE.Mesh) &&
+          !sledRig.boosterFlames.includes(child as THREE.Mesh) &&
+          !sledRig.boosterNozzles.includes(child as THREE.Mesh)
+        ) {
+          child.visible = false;
+        }
+      });
+      if (heroSledObject.parent !== sledRig.bodyGroup) {
+        sledRig.bodyGroup.add(heroSledObject);
+      }
+      heroSledObject.visible = true;
+      sledRig.boosterNozzles.forEach((nozzle) => {
+        nozzle.scale.setScalar(0.78);
+        nozzle.position.z = -1.18;
+        nozzle.position.y = 0.3;
+      });
+      sledRig.boosterGlows.forEach((glow) => {
+        glow.scale.setScalar(0.78);
+        glow.position.z = -1.34;
+        glow.position.y = 0.3;
+      });
+      sledRig.boosterFlames.forEach((flame) => {
+        flame.scale.setScalar(0.82);
+        flame.position.z = -1.33;
+        flame.position.y = 0.3;
+      });
+    };
 
     const attachHeroRider = () => {
       if (!heroRiderObject) return;
@@ -618,8 +655,24 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
+      attachHeroSled();
       attachHeroRider();
     };
+
+    void loadNormalizedGlbScene(GLB_ASSET_PATHS.sledHero, 1).then((asset) => {
+      if (!asset) return;
+      if (heroSledLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      heroSledObject = asset.object;
+      heroSledObject.rotation.y = Math.PI / 2;
+      heroSledObject.scale.y = 0.75;
+      heroSledObject.position.set(0, 0.01, -0.04);
+      disposeHeroSledAsset = asset.dispose;
+      attachHeroSled();
+    });
 
     void loadNormalizedGlbScene(GLB_ASSET_PATHS.heroRider, 1.3).then((asset) => {
       if (!asset) return;
@@ -1948,16 +2001,19 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             seg.position.x = Math.sin(elapsedGlobal * (12 + speedNorm * 14) + idx * 0.9) * (0.06 + idx * 0.05);
           });
           const boostHot = sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0;
+          const heroBoostScale = heroSledObject ? 0.78 : 1;
+          const heroFlameScale = heroSledObject ? 0.82 : 1;
           sledRig.boosterGlows.forEach((g) => {
             const mat = g.material as THREE.MeshStandardMaterial;
-            mat.emissiveIntensity = boostHot ? 3.5 : 0.45 + speedNorm * 0.7;
-            g.scale.setScalar(boostHot ? 1.7 : 1.0);
+            mat.emissiveIntensity = boostHot ? (heroSledObject ? 2.35 : 3.5) : 0.45 + speedNorm * 0.7;
+            g.scale.setScalar((boostHot ? (heroSledObject ? 1.35 : 1.7) : 1.0) * heroBoostScale);
           });
           sledRig.boosterFlames.forEach((f, idx) => {
             const fMat = f.material as THREE.MeshBasicMaterial;
             if (boostHot) {
               fMat.opacity = 0.72 + Math.sin(elapsedGlobal * 42 + idx) * 0.18;
-              f.scale.set(1, 1, 0.9 + Math.sin(elapsedGlobal * 50) * 0.25);
+              const flamePulse = 0.9 + Math.sin(elapsedGlobal * 50) * 0.25;
+              f.scale.set(heroFlameScale, heroFlameScale, heroFlameScale * flamePulse);
             } else {
               fMat.opacity = THREE.MathUtils.damp(fMat.opacity, 0, 14, dt);
             }
@@ -2294,6 +2350,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       window.removeEventListener('resize', onResize);
 
       skyDome.dispose();
+      heroSledLoadCancelled = true;
+      if (heroSledObject) {
+        heroSledObject.parent?.remove(heroSledObject);
+      }
+      disposeHeroSledAsset?.();
       heroRiderLoadCancelled = true;
       if (heroRiderObject) {
         heroRiderObject.parent?.remove(heroRiderObject);

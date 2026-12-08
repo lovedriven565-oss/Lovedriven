@@ -14,6 +14,7 @@ export interface SledRig {
   scarfSegments: THREE.Mesh[];
   boosterGlows: THREE.Mesh[];
   boosterFlames: THREE.Mesh[];
+  boosterNozzles: THREE.Mesh[];
   shadowPlane: THREE.Mesh;
   dispose: () => void;
 }
@@ -248,11 +249,13 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
 
   const boosterGlows: THREE.Mesh[] = [];
   const boosterFlames: THREE.Mesh[] = [];
+  const boosterNozzles: THREE.Mesh[] = [];
   [-0.25, 0.25].forEach((bx) => {
     const nozzle = new THREE.Mesh(nozzleGeo, darkTrimMat);
     nozzle.position.set(bx, 0.34, -1.3);
     nozzle.castShadow = true;
     bodyGroup.add(nozzle);
+    boosterNozzles.push(nozzle);
 
     const glow = new THREE.Mesh(glowGeo, boosterMat);
     glow.position.set(bx, 0.34, -1.49);
@@ -352,6 +355,7 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
     scarfSegments,
     boosterGlows,
     boosterFlames,
+    boosterNozzles,
     shadowPlane,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
