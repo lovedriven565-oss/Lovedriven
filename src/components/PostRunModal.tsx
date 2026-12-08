@@ -30,7 +30,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
 
   const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
-  const shareText = `Я пролетел «${trackName}» за ${displayFinishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
+  const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
 
   const resolveBestChallengeUrl = async () => {
     const shortId = await saveShortChallenge(summary.recordedGhost);
