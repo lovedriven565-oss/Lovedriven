@@ -17,6 +17,7 @@ export const GLB_ASSET_PATHS = {
   crystalCluster: '/models/crystal_cluster.glb',
   iceGuardian: '/models/ice_guardian.glb',
   villageSpectator: '/models/village_spectator.glb',
+  snowFoxMascot: '/models/snow_fox_mascot.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();

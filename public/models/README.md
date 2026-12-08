@@ -18,6 +18,7 @@
 - `crystal_cluster.glb` — hero-кластер магических ледяных кристаллов каньона (высота ~3.1 м, instanced вне playable width).
 - `ice_guardian.glb` — добрый монументальный ледяной страж каньона (высота ~6.4 м, вне playable width).
 - `village_spectator.glb` — rigged житель деревни с cheer/wave/victory анимациями для финиша и тёплой точки какао (высота ~1.35 м).
+- `snow_fox_mascot.glb` — rigged снежная лиса-маскот у тёплой точки какао (высота ~0.72 м, quadruped idle/sit/sniff анимации).
 
 ## Требования под Telegram WebView (60 FPS)
 

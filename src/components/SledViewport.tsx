@@ -731,6 +731,39 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
     spectatorsTimeoutId = window.setTimeout(loadSpectators, 5800);
 
+    let snowFoxLoadCancelled = false;
+    let snowFoxTimeoutId: number | null = null;
+    let disposeSnowFoxAsset: (() => void) | null = null;
+    let snowFoxObject: THREE.Object3D | null = null;
+    let snowFoxMixer: THREE.AnimationMixer | null = null;
+
+    const loadSnowFox = () => {
+      void loadNormalizedGlbScene(GLB_ASSET_PATHS.snowFoxMascot, 0.72).then((asset) => {
+        if (!asset) return;
+        if (snowFoxLoadCancelled) {
+          asset.dispose();
+          return;
+        }
+
+        snowFoxObject = asset.object;
+        snowFoxObject.matrixAutoUpdate = false;
+        snowFoxObject.matrix.copy(trackWorld.snowFoxMatrix);
+        scene.add(snowFoxObject);
+
+        const clip =
+          asset.animations.find((candidate) => candidate.name.toLowerCase().includes('idle')) ??
+          asset.animations[0];
+        if (clip) {
+          snowFoxMixer = new THREE.AnimationMixer(snowFoxObject);
+          const action = snowFoxMixer.clipAction(clip);
+          action.play();
+          action.time = clip.duration * 0.22;
+        }
+        disposeSnowFoxAsset = asset.dispose;
+      });
+    };
+    snowFoxTimeoutId = window.setTimeout(loadSnowFox, 6400);
+
     const ghostColors = [0x38bdf8, 0xa855f7, 0xfbbf24, 0xf97316];
     let ghostRigs: Array<{ ghost: GhostRun; rig: GhostSledRig; passed: boolean }> = [];
     let onlineRivalRigs: Array<{
@@ -1274,6 +1307,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach((mixer) => mixer.update(dt));
+      snowFoxMixer?.update(dt);
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
@@ -2373,6 +2407,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       spectatorObjects.forEach((spectator) => scene.remove(spectator));
       disposeSpectatorsAsset?.();
       spectatorMixers.length = 0;
+      snowFoxLoadCancelled = true;
+      if (snowFoxTimeoutId !== null) {
+        window.clearTimeout(snowFoxTimeoutId);
+      }
+      if (snowFoxObject) {
+        scene.remove(snowFoxObject);
+      }
+      disposeSnowFoxAsset?.();
+      snowFoxMixer = null;
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());
