@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   SLED_SKINS,
   TRACK_CONFIGS,
@@ -606,6 +607,41 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       attachHeroRider();
     });
 
+    let spectatorsLoadCancelled = false;
+    let spectatorsTimeoutId: number | null = null;
+    let disposeSpectatorsAsset: (() => void) | null = null;
+    const spectatorObjects: THREE.Object3D[] = [];
+    const spectatorMixers: THREE.AnimationMixer[] = [];
+
+    const loadSpectators = () => {
+      void loadNormalizedGlbScene(GLB_ASSET_PATHS.villageSpectator, 1.35).then((asset) => {
+        if (!asset) return;
+        if (spectatorsLoadCancelled) {
+          asset.dispose();
+          return;
+        }
+
+        trackWorld.spectatorMatrices.forEach((placementMatrix, index) => {
+          const spectator = cloneSkeleton(asset.object);
+          spectator.matrixAutoUpdate = false;
+          spectator.matrix.copy(placementMatrix);
+          scene.add(spectator);
+          spectatorObjects.push(spectator);
+
+          const clip = asset.animations[index % asset.animations.length];
+          if (clip) {
+            const mixer = new THREE.AnimationMixer(spectator);
+            const action = mixer.clipAction(clip);
+            action.play();
+            action.time = (clip.duration * ((index + 1) / (trackWorld.spectatorMatrices.length + 1)));
+            spectatorMixers.push(mixer);
+          }
+        });
+        disposeSpectatorsAsset = asset.dispose;
+      });
+    };
+    spectatorsTimeoutId = window.setTimeout(loadSpectators, 5800);
+
     const ghostColors = [0x38bdf8, 0xa855f7, 0xfbbf24, 0xf97316];
     let ghostRigs: Array<{ ghost: GhostRun; rig: GhostSledRig; passed: boolean }> = [];
     let onlineRivalRigs: Array<{
@@ -1148,6 +1184,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
       heroRiderMixer?.update(dt);
+      spectatorMixers.forEach((mixer) => mixer.update(dt));
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
@@ -2231,6 +2268,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       disposeHeroRiderAsset?.();
       heroRiderMixer = null;
+      spectatorsLoadCancelled = true;
+      if (spectatorsTimeoutId !== null) {
+        window.clearTimeout(spectatorsTimeoutId);
+      }
+      spectatorObjects.forEach((spectator) => scene.remove(spectator));
+      disposeSpectatorsAsset?.();
+      spectatorMixers.length = 0;
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());

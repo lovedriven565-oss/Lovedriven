@@ -14,6 +14,7 @@ export const GLB_ASSET_PATHS = {
   iceBridge: '/models/ice_bridge.glb',
   cocoaFire: '/models/cocoa_fire.glb',
   finishPodium: '/models/finish_podium.glb',
+  villageSpectator: '/models/village_spectator.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();
