@@ -1130,34 +1130,14 @@ export function buildTrackWorld(
   const railMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
   disposables.push(rampGeo, rampMat, rampTrimGeo, rampTrimMat, railGeo, railMat);
 
+  const rampPlacements: Array<{ x: number; y: number; z: number }> = [];
   for (let rz = 270; rz < trackLength - 180; rz += cfg.rampSpacing) {
     const cx = trackCenterX(rz, curve);
     const rx = (rng() - 0.5) * 11;
     const wx = cx + rx;
     const wy = trackElevationY(rz, curve) + Math.pow(Math.abs(rx) / TRACK_HALF_WIDTH, 2.4) * 1.95;
 
-    const rampGroup = new THREE.Group();
-    rampGroup.position.set(wx, wy + 0.18, rz);
-    rampGroup.rotation.x = -0.32;
-
-    const deck = new THREE.Mesh(rampGeo, rampMat);
-    deck.castShadow = true;
-    deck.receiveShadow = true;
-    rampGroup.add(deck);
-
-    [-2.2, 2.2].forEach((sx) => {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(sx, 0.36, 0);
-      rampGroup.add(rail);
-    });
-
-    [-1.4, 0.6, 2.65].forEach((cz) => {
-      const lip = new THREE.Mesh(rampTrimGeo, rampTrimMat);
-      lip.position.set(0, 0.33, cz);
-      rampGroup.add(lip);
-    });
-
-    group.add(rampGroup);
+    rampPlacements.push({ x: wx, y: wy + 0.18, z: rz });
     ramps.push({
       z: rz,
       x: wx,
@@ -1166,6 +1146,47 @@ export function buildTrackWorld(
       height: 1.5,
     });
   }
+
+  const rampDeckInst = new THREE.InstancedMesh(rampGeo, rampMat, rampPlacements.length);
+  const rampRailInst = new THREE.InstancedMesh(railGeo, railMat, rampPlacements.length * 2);
+  const rampLipInst = new THREE.InstancedMesh(rampTrimGeo, rampTrimMat, rampPlacements.length * 3);
+  rampDeckInst.castShadow = true;
+  rampDeckInst.receiveShadow = true;
+
+  const rampBase = new THREE.Object3D();
+  const rampLocalMatrix = new THREE.Matrix4();
+  const writeRampInstance = (
+    instanced: THREE.InstancedMesh,
+    index: number,
+    placement: { x: number; y: number; z: number },
+    localX: number,
+    localY: number,
+    localZ: number
+  ) => {
+    rampBase.position.set(placement.x, placement.y, placement.z);
+    rampBase.rotation.set(-0.32, 0, 0);
+    rampBase.scale.set(1, 1, 1);
+    rampBase.updateMatrix();
+    rampLocalMatrix.identity().setPosition(localX, localY, localZ);
+    instanced.setMatrixAt(index, rampBase.matrix.clone().multiply(rampLocalMatrix));
+  };
+
+  let rampRailIdx = 0;
+  let rampLipIdx = 0;
+  rampPlacements.forEach((placement, index) => {
+    writeRampInstance(rampDeckInst, index, placement, 0, 0, 0);
+    [-2.2, 2.2].forEach((sx) => {
+      writeRampInstance(rampRailInst, rampRailIdx++, placement, sx, 0.36, 0);
+    });
+    [-1.4, 0.6, 2.65].forEach((cz) => {
+      writeRampInstance(rampLipInst, rampLipIdx++, placement, 0, 0.33, cz);
+    });
+  });
+
+  [rampDeckInst, rampRailInst, rampLipInst].forEach((instanced) => {
+    instanced.computeBoundingSphere();
+    group.add(instanced);
+  });
 
   // 7. Snow-Capped PBR Granite Boulders
   const rocks: ObstacleRock[] = [];
