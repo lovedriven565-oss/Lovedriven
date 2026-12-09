@@ -584,6 +584,37 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let scenicDecorLoadCancelled = false;
     const scenicDecorEntries: Array<{ mesh: THREE.Mesh; dispose: () => void }> = [];
     const scenicDecorTimeouts: number[] = [];
+    const scenicDecorLoadQueue: Array<{
+      triggerZ: number;
+      staggerMs: number;
+      startLoad: () => void;
+      scheduled: boolean;
+    }> = [];
+    let scenicLoaderZ = 0;
+
+    const queueScenicDecorLoad = (
+      placementMatrices: THREE.Matrix4[],
+      staggerMs: number,
+      startLoad: () => void
+    ) => {
+      if (placementMatrices.length === 0) return;
+      const firstZ = Math.min(...placementMatrices.map((matrix) => matrix.elements[14]));
+      scenicDecorLoadQueue.push({
+        triggerZ: firstZ - 560,
+        staggerMs,
+        startLoad,
+        scheduled: false,
+      });
+    };
+
+    const pumpScenicDecorLoads = () => {
+      scenicDecorLoadQueue.forEach((entry) => {
+        if (entry.scheduled || scenicLoaderZ < entry.triggerZ) return;
+        entry.scheduled = true;
+        scenicDecorTimeouts.push(window.setTimeout(entry.startLoad, entry.staggerMs));
+      });
+    };
+
     const loadScenicDecor = (
       url: string,
       targetHeight: number,
@@ -614,11 +645,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         });
       };
 
-      if (loadDelayMs > 0) {
-        scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
-      } else {
-        startLoad();
-      }
+      queueScenicDecorLoad([placementMatrix], loadDelayMs, startLoad);
     };
 
     const loadCrystalClusters = (loadDelayMs: number) => {
@@ -648,7 +675,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           scenicDecorEntries.push({ mesh: instanced, dispose: asset.dispose });
         });
       };
-      scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+      queueScenicDecorLoad(trackWorld.crystalClusterMatrices, loadDelayMs, startLoad);
     };
 
     const loadInstancedScenicDecor = (
@@ -679,7 +706,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           scenicDecorEntries.push({ mesh: instanced, dispose: asset.dispose });
         });
       };
-      scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+      queueScenicDecorLoad(placementMatrices, loadDelayMs, startLoad);
     };
 
     loadInstancedScenicDecor(GLB_ASSET_PATHS.alpineChalet, 5.2, trackWorld.alpineChaletMatrices, 0);
@@ -839,7 +866,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     });
 
     let spectatorsLoadCancelled = false;
-    let spectatorsTimeoutId: number | null = null;
     let disposeSpectatorsAsset: (() => void) | null = null;
     const spectatorObjects: THREE.Object3D[] = [];
     const spectatorMixers: THREE.AnimationMixer[] = [];
@@ -871,7 +897,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         disposeSpectatorsAsset = asset.dispose;
       });
     };
-    spectatorsTimeoutId = window.setTimeout(loadSpectators, 5800);
+    queueScenicDecorLoad(trackWorld.spectatorMatrices, 800, loadSpectators);
 
     let snowFoxLoadCancelled = false;
     let snowFoxTimeoutId: number | null = null;
@@ -1700,6 +1726,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      scenicLoaderZ = sim.z;
+      pumpScenicDecorLoads();
       updateAdaptiveQuality(rawDelta, curPhase === 'racing');
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
@@ -2824,9 +2852,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       disposeHeroRiderAsset?.();
       heroRiderMixer = null;
       spectatorsLoadCancelled = true;
-      if (spectatorsTimeoutId !== null) {
-        window.clearTimeout(spectatorsTimeoutId);
-      }
       spectatorObjects.forEach((spectator) => scene.remove(spectator));
       disposeSpectatorsAsset?.();
       spectatorMixers.length = 0;
