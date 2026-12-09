@@ -1350,6 +1350,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
     };
+    let gameplayElapsed = 0;
     let pendingPerfectLanding = false;
 
     const setBanner = (msg: string, dur = 1.4) => {
@@ -1685,7 +1686,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
-    let gameplayElapsed = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
