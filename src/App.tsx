@@ -18,8 +18,10 @@ import {
   SLED_SKINS,
   TRACK_CONFIGS,
   ZONE_LABELS,
+  VILLAGE_RESTORATION_NODES,
   buildClubGhosts,
   createDefaultProfile,
+  evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
 } from './data/gameData';
@@ -35,6 +37,7 @@ import {
   SledSkinId,
   TrackModeId,
   UpgradeLevels,
+  VillageNodeId,
 } from './types/game';
 import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
@@ -107,6 +110,11 @@ function normalizeProfileSnapshot(
     handle: identity.isTelegram ? identity.handle : identity.handle,
     squad: (parsed.squad || []).filter((member) => member.verified === true),
     starsPassActive: false,
+    restoredVillageNodes: Array.isArray(parsed.restoredVillageNodes)
+      ? parsed.restoredVillageNodes.filter((nodeId): nodeId is VillageNodeId =>
+          VILLAGE_RESTORATION_NODES.some((node) => node.id === nodeId)
+        )
+      : defaults.restoredVillageNodes,
   };
 }
 
@@ -147,6 +155,9 @@ export default function App() {
   );
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [visibleRestoredVillageNodes, setVisibleRestoredVillageNodes] = useState<VillageNodeId[]>(
+    () => profile.restoredVillageNodes || []
+  );
 
   // Real-time Online Duel state
   const [wsStatus, setWsStatus] = useState<'disconnected' | 'connecting' | 'connected'>('disconnected');
@@ -409,6 +420,12 @@ export default function App() {
     setProfile((prev) => ({ ...prev, selectedTrack: trackId }));
   }, []);
 
+  useEffect(() => {
+    if (phase === 'menu') {
+      setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
+    }
+  }, [phase, profile.restoredVillageNodes]);
+
   const handleStartRace = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playClick();
@@ -418,9 +435,10 @@ export default function App() {
     setRoomResults(null);
     setSummary(null);
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
+    setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
     setRunKey((k) => k + 1);
     setPhase('racing');
-  }, [profile.selectedTrack]);
+  }, [profile.selectedTrack, profile.restoredVillageNodes]);
 
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
@@ -453,6 +471,8 @@ export default function App() {
         );
       }
 
+      const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
+
       setProfile((prev) => {
         const updatedQuests = prev.quests.map((q) => {
           if (q.type === 'ice_meters') {
@@ -477,6 +497,11 @@ export default function App() {
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
 
+        const restoredVillageNodes = [...(prev.restoredVillageNodes || [])];
+        newlyRestoredNodes.forEach((node) => {
+          if (!restoredVillageNodes.includes(node.id)) restoredVillageNodes.push(node.id);
+        });
+
         return {
           ...prev,
           frostBalance: prev.frostBalance + runSummary.frostTotal,
@@ -490,10 +515,21 @@ export default function App() {
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,
+          restoredVillageNodes,
         };
       });
+
+      if (newlyRestoredNodes.length > 0) {
+        soundEngine.playCrystal();
+        hapticNotify('success');
+        showToast(
+          newlyRestoredNodes.length === 1
+            ? `Деревня восстановлена: ${newlyRestoredNodes[0].title}`
+            : `Деревня оживает: +${newlyRestoredNodes.length} улучшения`
+        );
+      }
     },
-    []
+    [showToast]
   );
 
   const handleSelectSkin = useCallback((skinId: SledSkinId) => {
@@ -685,6 +721,7 @@ export default function App() {
         trackId={profile.selectedTrack}
         skinId={profile.selectedSkin}
         upgrades={profile.upgrades}
+        restoredVillageNodes={visibleRestoredVillageNodes}
         ghosts={activeGhosts}
         isOnlineDuel={isOnlineRaceActive}
         onlineRoster={onlineRoster}

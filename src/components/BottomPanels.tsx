@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Gift,
+  Home,
   Lock,
   Radio,
   Share2,
@@ -14,7 +15,13 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { SLED_SKINS, TRACK_CONFIGS, buildDailyLeaderboard, getUpgradeCost } from '../data/gameData';
+import {
+  SLED_SKINS,
+  TRACK_CONFIGS,
+  VILLAGE_RESTORATION_NODES,
+  buildDailyLeaderboard,
+  getUpgradeCost,
+} from '../data/gameData';
 import {
   ActiveTab,
   GhostRun,
@@ -85,7 +92,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedRoom, setCopiedRoom] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [leagueSubTab, setLeagueSubTab] = useState<'leaders' | 'quests' | 'shop'>('leaders');
+  const [leagueSubTab, setLeagueSubTab] = useState<'leaders' | 'quests' | 'village' | 'shop'>('leaders');
 
   if (activeTab === 'race') {
     const activeTrack = TRACK_CONFIGS[profile.selectedTrack];
@@ -596,6 +603,15 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setLeagueSubTab('village')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+                leagueSubTab === 'village' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Деревня
+            </button>
+            <button
+              type="button"
               onClick={() => setLeagueSubTab('shop')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
                 leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
@@ -696,6 +712,71 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {leagueSubTab === 'village' && (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-white flex items-center gap-2">
+                    <Home className="w-4 h-4 text-emerald-300" />
+                    Восстановление деревни
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Узлы открываются заездами и мастерством, не деньгами. Каждый добавляет тёплую деталь к финишу.
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono-num text-xl font-bold text-emerald-300">
+                    {(profile.restoredVillageNodes || []).length}/{VILLAGE_RESTORATION_NODES.length}
+                  </div>
+                  <div className="text-[11px] text-slate-400">узлов</div>
+                </div>
+              </div>
+              <div className="mt-3 h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400"
+                  style={{
+                    width: `${Math.round(((profile.restoredVillageNodes || []).length / VILLAGE_RESTORATION_NODES.length) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {VILLAGE_RESTORATION_NODES.map((node) => {
+                const unlocked = (profile.restoredVillageNodes || []).includes(node.id);
+                return (
+                  <div
+                    key={node.id}
+                    className={`rounded-xl border p-3.5 ${
+                      unlocked
+                        ? 'bg-emerald-500/12 border-emerald-400/35'
+                        : 'bg-slate-900/90 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white flex items-center gap-2">
+                          {unlocked ? (
+                            <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                          ) : (
+                            <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+                          )}
+                          {node.title}
+                        </div>
+                        <p className="text-xs text-slate-300 mt-1">{node.description}</p>
+                      </div>
+                    </div>
+                    <div className={`text-[11px] mt-2 ${unlocked ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      {unlocked ? 'Видно у финиша в следующем спуске' : node.unlockHint}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

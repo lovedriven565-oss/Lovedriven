@@ -163,6 +163,20 @@ export interface RunSummary {
   recordedGhost: GhostRun;
 }
 
+export type VillageNodeId =
+  | 'lit_lanterns'
+  | 'cocoa_stall'
+  | 'bridge_repair'
+  | 'tree_decor'
+  | 'resident_returns'
+  | 'tower_bell'
+  | 'firewood_stack'
+  | 'market_awning'
+  | 'star_garland'
+  | 'bench_circle'
+  | 'rink_lights'
+  | 'village_square';
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -182,6 +196,7 @@ export interface PlayerProfile {
   squad: SquadMember[];
   ticketsLeft: number;
   muted: boolean;
+  restoredVillageNodes: VillageNodeId[];
 }
 
 export type GamePhase = 'menu' | 'racing' | 'finished';

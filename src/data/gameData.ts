@@ -4,10 +4,12 @@ import {
   LeaderboardEntry,
   PlayerProfile,
   QuestItem,
+  RunSummary,
   SledSkin,
   SledSkinId,
   TrackConfig,
   TrackModeId,
+  VillageNodeId,
   ZonePhase,
 } from '../types/game';
 
@@ -357,7 +359,7 @@ export const TRACK_CONFIGS: Record<TrackModeId, TrackConfig> = {
 
 export function getTodaySeed(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
 }
 
 export function hashSeed(seedStr: string): number {
@@ -613,6 +615,132 @@ export function createInitialQuests(): QuestItem[] {
   ];
 }
 
+export interface VillageRestorationNode {
+  id: VillageNodeId;
+  title: string;
+  description: string;
+  unlockHint: string;
+}
+
+export const VILLAGE_RESTORATION_NODES: VillageRestorationNode[] = [
+  {
+    id: 'lit_lanterns',
+    title: 'Первые огни',
+    description: 'Тёплые фонари встречают каждый финиш.',
+    unlockHint: 'Заверши любой спуск',
+  },
+  {
+    id: 'cocoa_stall',
+    title: 'Какао-стойка',
+    description: 'У финиша появляется стойка с горячим какао.',
+    unlockHint: 'Заверши 2 спуска',
+  },
+  {
+    id: 'bridge_repair',
+    title: 'Мост через ручей',
+    description: 'Жители снова проходят к финишной площади короткой дорогой.',
+    unlockHint: 'Финишируй в каньоне',
+  },
+  {
+    id: 'tree_decor',
+    title: 'Ёлка у финиша',
+    description: 'Собранные кристаллы становятся огоньками на деревенской ёлке.',
+    unlockHint: 'Собери 8 кристаллов за один спуск',
+  },
+  {
+    id: 'resident_returns',
+    title: 'Первый житель вернулся',
+    description: 'На площади снова кто-то ждёт гонщиков.',
+    unlockHint: 'Поставь личный рекорд',
+  },
+  {
+    id: 'tower_bell',
+    title: 'Колокол башни',
+    description: 'Башня встречает финишёров вечерним светом.',
+    unlockHint: 'Финишируй в деревенском курорте',
+  },
+  {
+    id: 'firewood_stack',
+    title: 'Запас дров',
+    description: 'У домов появляются аккуратные поленницы для тёплых вечеров.',
+    unlockHint: 'Проедь 120 м по ледяной колее за спуск',
+  },
+  {
+    id: 'market_awning',
+    title: 'Рыночный навес',
+    description: 'Маленькая ярмарка открывается у финишной площади.',
+    unlockHint: 'Заверши 5 спусков',
+  },
+  {
+    id: 'star_garland',
+    title: 'Звёздная гирлянда',
+    description: 'Над финишем загорается гирлянда северного сияния.',
+    unlockHint: 'Финишируй под северным сиянием',
+  },
+  {
+    id: 'bench_circle',
+    title: 'Скамейки у костра',
+    description: 'После трюкового финиша есть где собраться и обсудить линию.',
+    unlockHint: 'Выполни трюк и финишируй',
+  },
+  {
+    id: 'rink_lights',
+    title: 'Огни катка',
+    description: 'Детский каток рядом с трассой снова светится вечером.',
+    unlockHint: 'Финишируй на пике',
+  },
+  {
+    id: 'village_square',
+    title: 'Живая площадь',
+    description: 'Финишная площадь становится тёплым центром деревни.',
+    unlockHint: 'Поставь рекорды на 3 трассах и заверши 7 спусков',
+  },
+];
+
+export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunSummary): VillageRestorationNode[] {
+  const unlocked = new Set<VillageNodeId>(profile.restoredVillageNodes || []);
+  const totalRunsAfter = profile.totalRuns + 1;
+  const bestTimesAfter = {
+    ...profile.bestTimes,
+    [summary.trackId]:
+      profile.bestTimes?.[summary.trackId] === null || summary.finishTime < (profile.bestTimes?.[summary.trackId] ?? Infinity)
+        ? summary.finishTime
+        : profile.bestTimes?.[summary.trackId] ?? null,
+  };
+  const tracksWithBest = Object.values(bestTimesAfter).filter((time) => time != null).length;
+
+  const isUnlocked = (id: VillageNodeId): boolean => {
+    switch (id) {
+      case 'lit_lanterns':
+        return true;
+      case 'cocoa_stall':
+        return totalRunsAfter >= 2;
+      case 'bridge_repair':
+        return summary.trackId === 'canyon' || profile.bestTimes?.canyon != null;
+      case 'tree_decor':
+        return summary.crystalsEarned >= 8;
+      case 'resident_returns':
+        return summary.isNewBest;
+      case 'tower_bell':
+        return summary.trackId === 'village' || profile.bestTimes?.village != null;
+      case 'firewood_stack':
+        return summary.iceRutMeters >= 120;
+      case 'market_awning':
+        return totalRunsAfter >= 5;
+      case 'star_garland':
+        return summary.trackId === 'aurora' || profile.bestTimes?.aurora != null;
+      case 'bench_circle':
+        return summary.tricksDone >= 1;
+      case 'rink_lights':
+        return summary.trackId === 'peak' || profile.bestTimes?.peak != null;
+      case 'village_square':
+        return totalRunsAfter >= 7 && tracksWithBest >= 3;
+    }
+  };
+
+  return VILLAGE_RESTORATION_NODES.filter((node) => !unlocked.has(node.id) && isUnlocked(node.id));
+}
+
 export function createDefaultProfile(identity: { id: string; name: string; handle: string }): PlayerProfile {
   return {
     id: identity.id,
@@ -643,6 +771,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     squad: [],
     ticketsLeft: 5,
     muted: false,
+    restoredVillageNodes: [],
   };
 }
 

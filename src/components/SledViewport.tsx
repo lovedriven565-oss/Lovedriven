@@ -22,6 +22,7 @@ import {
 } from '../engine/sledBuilder';
 import { GLB_ASSET_PATHS, loadNormalizedGlbMesh } from '../engine/glbAssets';
 import { TrackWorld, buildTrackWorld } from '../engine/trackWorld';
+import { buildVillageRestorationScene } from '../engine/villageRestorationScene';
 import {
   GamePhase,
   GhostRun,
@@ -31,6 +32,7 @@ import {
   SledSkinId,
   TrackModeId,
   UpgradeLevels,
+  VillageNodeId,
   ZonePhase,
 } from '../types/game';
 import { LiveRivalTelemetry } from '../types/multiplayer';
@@ -50,6 +52,7 @@ interface SledViewportProps {
   trackId: TrackModeId;
   skinId: SledSkinId;
   upgrades: UpgradeLevels;
+  restoredVillageNodes: VillageNodeId[];
   ghosts: GhostRun[];
   isOnlineDuel: boolean;
   onlineRoster: OnlineRivalRosterItem[];
@@ -250,6 +253,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
   trackId,
   skinId,
   upgrades,
+  restoredVillageNodes,
   ghosts,
   isOnlineDuel,
   onlineRoster,
@@ -319,6 +323,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
   const rebuildSledRef = useRef<((skin: SledSkinId) => void) | null>(null);
   const resetRaceRef = useRef<(() => void) | null>(null);
+  const restorationKey = restoredVillageNodes.join('|');
 
   useEffect(() => {
     rebuildSledRef.current?.(skinId);
@@ -417,6 +422,14 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       isSoftwareGl
     );
     scene.add(trackWorld.group);
+
+    const villageRestoration = buildVillageRestorationScene(
+      restoredVillageNodes,
+      trackWorld.curve,
+      trackWorld.trackLength,
+      !isSoftwareGl
+    );
+    scene.add(villageRestoration.group);
 
     let heroPineLoadCancelled = false;
     const heroPineInstancedMeshes: THREE.InstancedMesh[] = [];
@@ -2151,6 +2164,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       finishArchLoadCancelled = true;
       if (finishArchMesh) scene.remove(finishArchMesh);
       disposeFinishArchAsset?.();
+      scene.remove(villageRestoration.group);
+      villageRestoration.dispose();
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();
@@ -2171,7 +2186,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         mount.removeChild(canvasEl);
       }
     };
-  }, [trackSeed, trackId]);
+  }, [trackSeed, trackId, restorationKey]);
 
   return (
     <div
