@@ -100,6 +100,8 @@ function normalizeProfileSnapshot(
   identity: ReturnType<typeof getTelegramUserIdentity>,
   preferredTrack?: TrackModeId
 ): PlayerProfile {
+  const bestGhost = parsed.bestGhost ?? null;
+  const latestGhost = parsed.latestGhost?.id === bestGhost?.id ? null : parsed.latestGhost ?? null;
   return {
     ...defaults,
     ...parsed,
@@ -119,6 +121,8 @@ function normalizeProfileSnapshot(
     selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
     name: identity.isTelegram ? identity.name : parsed.name || identity.name,
     handle: identity.isTelegram ? identity.handle : identity.handle,
+    bestGhost,
+    latestGhost,
     squad: (parsed.squad || []).filter((member) => member.verified === true),
     starsPassActive: false,
     restoredVillageNodes: Array.isArray(parsed.restoredVillageNodes)
@@ -626,7 +630,11 @@ export default function App() {
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
           bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
-          latestGhost: runSummary.isOnlineDuel ? prev.latestGhost : runSummary.recordedGhost,
+          latestGhost: runSummary.isOnlineDuel
+            ? prev.latestGhost
+            : runSummary.isNewBest
+              ? null
+              : runSummary.recordedGhost,
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,
