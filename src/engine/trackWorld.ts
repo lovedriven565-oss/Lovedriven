@@ -123,6 +123,7 @@ export interface TrackWorld {
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
+  terrainYOffsetAt: (z: number, localX: number) => number;
   dispose: () => void;
 }
 
@@ -1592,6 +1593,7 @@ export function buildTrackWorld(
     proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,
+    terrainYOffsetAt: estimateTerrainYOffset,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

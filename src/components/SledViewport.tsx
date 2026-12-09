@@ -2183,7 +2183,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
           const edgeSurfaceY =
             trackElevationY(sim.z, trackWorld.curve) +
-            Math.pow(Math.min(Math.abs(sim.localX), PLAYABLE_HALF_WIDTH) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+            trackWorld.terrainYOffsetAt(sim.z, sim.localX);
           const touchesEdgeSurface = !sim.airborne || sim.y <= edgeSurfaceY + EDGE_CONTACT_HEIGHT;
 
           if (Math.abs(sim.localX) > PLAYABLE_HALF_WIDTH && touchesEdgeSurface) {
