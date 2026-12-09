@@ -145,6 +145,7 @@ export default function App() {
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
 
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
+  const recordedDuelDiaryRunRef = useRef<string | null>(null);
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
 
@@ -270,6 +271,30 @@ export default function App() {
       });
     }
   }, [deepLink.roomCode, profile.id, profile.name, profile.handle, profile.selectedSkin]);
+
+  useEffect(() => {
+    if (!summary?.isOnlineDuel || !roomResults) return;
+    const ownResult = roomResults.find((result) => result.id === profile.id);
+    if (ownResult?.finishTime == null) return;
+    if (recordedDuelDiaryRunRef.current === summary.recordedGhost.id) return;
+    recordedDuelDiaryRunRef.current = summary.recordedGhost.id;
+
+    const officialFinishTime = ownResult.finishTime;
+    setProfile((prev) => {
+      const existingHistory = prev.raceHistory?.[summary.trackId] ?? [];
+      const lastTime = existingHistory[existingHistory.length - 1];
+      if (lastTime !== undefined && Math.abs(lastTime - officialFinishTime) < 0.005) {
+        return prev;
+      }
+      return {
+        ...prev,
+        raceHistory: {
+          ...prev.raceHistory,
+          [summary.trackId]: [...existingHistory, officialFinishTime].slice(-8),
+        },
+      };
+    });
+  }, [roomResults, summary, profile.id]);
 
   const activeTrackSeed = isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : dailySeed;
 
@@ -580,6 +605,17 @@ export default function App() {
   ];
 
   const currentTrackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+  const summaryTrackHistory = summary ? (profile.raceHistory[summary.trackId] ?? []) : [];
+  const summaryOfficialFinishTime = summary?.isOnlineDuel
+    ? (roomResults?.find((result) => result.id === profile.id)?.finishTime ?? null)
+    : null;
+  const summaryLastHistoryTime = summaryTrackHistory[summaryTrackHistory.length - 1];
+  const diaryIncludesCurrent = summary
+    ? !summary.isOnlineDuel ||
+      (summaryOfficialFinishTime !== null &&
+        summaryLastHistoryTime !== undefined &&
+        Math.abs(summaryLastHistoryTime - summaryOfficialFinishTime) < 0.005)
+    : false;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-slate-950 select-none">
@@ -788,7 +824,8 @@ export default function App() {
       {phase === 'finished' && summary && (
         <PostRunModal
           summary={summary}
-          raceHistory={profile.raceHistory[summary.trackId] ?? []}
+          raceHistory={summaryTrackHistory}
+          historyIncludesCurrent={diaryIncludesCurrent}
           roomResults={roomResults}
           playerId={profile.id}
           onRaceAgain={() => {

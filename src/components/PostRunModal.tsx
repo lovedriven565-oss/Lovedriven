@@ -39,6 +39,7 @@ function getCoachTips(summary: RunSummary): string[] {
 interface PostRunModalProps {
   summary: RunSummary;
   raceHistory: number[];
+  historyIncludesCurrent: boolean;
   roomResults: RoomResultEntry[] | null;
   playerId: string;
   onRaceAgain: () => void;
@@ -49,6 +50,7 @@ interface PostRunModalProps {
 export const PostRunModal: React.FC<PostRunModalProps> = ({
   summary,
   raceHistory,
+  historyIncludesCurrent,
   roomResults,
   playerId,
   onRaceAgain,
@@ -62,12 +64,13 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
   const coachTips = getCoachTips(summary);
-  const history = raceHistory.length > 0 ? raceHistory.slice(-8) : [summary.finishTime];
-  const fastestHistory = Math.min(...history);
-  const slowestHistory = Math.max(...history);
+  const history =
+    raceHistory.length > 0 ? raceHistory.slice(-8) : historyIncludesCurrent ? [summary.finishTime] : [];
+  const fastestHistory = history.length > 0 ? Math.min(...history) : summary.finishTime;
+  const slowestHistory = history.length > 0 ? Math.max(...history) : summary.finishTime;
   const historyRange = Math.max(0.01, slowestHistory - fastestHistory);
-  const previousRunTime = history.length > 1 ? history[history.length - 2] : null;
-  const progressDelta = previousRunTime === null ? null : previousRunTime - summary.finishTime;
+  const previousRunTime = historyIncludesCurrent && history.length > 1 ? history[history.length - 2] : null;
+  const progressDelta = previousRunTime === null ? null : previousRunTime - displayFinishTime;
   const wisdomLines = [
     'Быстрее — не всегда раньше. Ровная линия — тоже скорость.',
     'Сначала спокойные руки, потом смелая линия.',
@@ -197,6 +200,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         </div>
 
+        {history.length > 0 && (
         <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="text-[11px] font-semibold text-sky-300">Дневник гонщика</div>
@@ -209,7 +213,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           <div className="mt-2.5 flex h-11 items-end gap-1.5" aria-label="Последние результаты на этой трассе">
             {history.map((time, index) => {
               const barHeight = 9 + ((slowestHistory - time) / historyRange) * 25;
-              const isCurrent = index === history.length - 1;
+              const isCurrent = historyIncludesCurrent && index === history.length - 1;
               return (
                 <div
                   key={`${time.toFixed(2)}-${index}`}
@@ -231,6 +235,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <span>лучший {fastestHistory.toFixed(2)}с</span>
           </div>
         </div>
+        )}
 
         <div className="mt-4 rounded-xl bg-gradient-to-br from-amber-400/12 to-sky-400/10 border border-amber-300/20 p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
