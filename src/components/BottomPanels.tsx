@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Check,
   Copy,
+  Flag,
   Gift,
   Home,
   Lock,
@@ -20,6 +21,8 @@ import {
   TRACK_CONFIGS,
   VILLAGE_RESTORATION_NODES,
   buildDailyLeaderboard,
+  getDailyGoal,
+  getDailyGoalStateForDate,
   getUpgradeCost,
 } from '../data/gameData';
 import {
@@ -41,6 +44,7 @@ import {
 interface BottomPanelsProps {
   activeTab: ActiveTab;
   profile: PlayerProfile;
+  dailySeed: string;
   challengedGhost: GhostRun | null;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   roomState: RoomStatePayload | null;
@@ -67,6 +71,7 @@ interface BottomPanelsProps {
 export const BottomPanels: React.FC<BottomPanelsProps> = ({
   activeTab,
   profile,
+  dailySeed,
   challengedGhost,
   wsStatus,
   roomState,
@@ -97,6 +102,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   if (activeTab === 'race') {
     const activeTrack = TRACK_CONFIGS[profile.selectedTrack];
     const trackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+    const dailyGoal = getDailyGoal(dailySeed);
+    const dailyGoalState = getDailyGoalStateForDate(profile.dailyGoal, dailySeed);
 
     return (
       <div className="space-y-3.5">
@@ -146,6 +153,31 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               </button>
             );
           })}
+        </div>
+
+        <div className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 ${
+          dailyGoalState.completed
+            ? 'bg-emerald-500/12 border-emerald-400/35'
+            : 'bg-slate-900/85 border-amber-400/25'
+        }`}>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <Flag className="w-3.5 h-3.5" />
+              Цель дня · общая для всех по UTC
+            </div>
+            <div className="text-sm font-semibold text-white mt-0.5 truncate">{dailyGoal.title}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              Награда: {dailyGoal.rewardFrost} FROST + {dailyGoal.rewardCrystals} кристалл
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className={`font-mono-num text-lg font-bold ${dailyGoalState.completed ? 'text-emerald-300' : 'text-white'}`}>
+              {dailyGoalState.completed
+                ? 'Готово'
+                : `${Math.floor(dailyGoalState.progress)}/${dailyGoal.target}${dailyGoal.usesMeters ? ' м' : ''}`}
+            </div>
+            <div className="text-[11px] text-slate-400">сегодня</div>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

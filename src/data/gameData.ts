@@ -1,4 +1,6 @@
 import {
+  DailyGoalState,
+  DailyGoalType,
   GhostRun,
   GhostSample,
   LeaderboardEntry,
@@ -369,6 +371,100 @@ export function hashSeed(seedStr: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+export interface DailyGoalDefinition {
+  type: DailyGoalType;
+  title: string;
+  target: number;
+  rewardFrost: number;
+  rewardCrystals: number;
+  usesMeters: boolean;
+}
+
+export function getDailyGoal(seed: string): DailyGoalDefinition {
+  const goals: DailyGoalDefinition[] = [
+    {
+      type: 'crystals',
+      title: 'Собери 6 кристаллов',
+      target: 6,
+      rewardFrost: 120,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+    {
+      type: 'ice_rut',
+      title: 'Проедь 140 м по ледяной колее',
+      target: 140,
+      rewardFrost: 150,
+      rewardCrystals: 1,
+      usesMeters: true,
+    },
+    {
+      type: 'tricks',
+      title: 'Выполни 2 трюка с трамплина',
+      target: 2,
+      rewardFrost: 140,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+    {
+      type: 'overtakes',
+      title: 'Обгони 2 призраков в слипстриме',
+      target: 2,
+      rewardFrost: 160,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+  ];
+  return goals[hashSeed(`daily-goal:${seed}`) % goals.length];
+}
+
+export function normalizeDailyGoalState(raw: unknown): DailyGoalState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { date: '', progress: 0, completed: false };
+  }
+  const value = raw as Partial<DailyGoalState>;
+  return {
+    date: typeof value.date === 'string' ? value.date : '',
+    progress: Number.isFinite(value.progress) ? Math.max(0, Math.min(9999, Number(value.progress))) : 0,
+    completed: value.completed === true,
+  };
+}
+
+export function getDailyGoalStateForDate(state: DailyGoalState | undefined, date: string): DailyGoalState {
+  const normalized = normalizeDailyGoalState(state);
+  if (normalized.date !== date) return { date, progress: 0, completed: false };
+  return normalized;
+}
+
+export function advanceDailyGoal(
+  state: DailyGoalState | undefined,
+  date: string,
+  summary: RunSummary
+): { state: DailyGoalState; newlyCompleted: boolean; goal: DailyGoalDefinition } {
+  const goal = getDailyGoal(date);
+  const current = getDailyGoalStateForDate(state, date);
+  const metric =
+    goal.type === 'crystals'
+      ? summary.crystalsEarned
+      : goal.type === 'ice_rut'
+        ? summary.iceRutMeters
+        : goal.type === 'tricks'
+          ? summary.tricksDone
+          : summary.overtakes;
+
+  if (current.completed) {
+    return { state: current, newlyCompleted: false, goal };
+  }
+
+  const progress = Math.min(goal.target, current.progress + Math.max(0, metric));
+  const completed = progress >= goal.target;
+  return {
+    state: { date, progress, completed },
+    newlyCompleted: completed,
+    goal,
+  };
 }
 
 export function createRng(seedNum: number): () => number {
@@ -772,6 +868,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     ticketsLeft: 5,
     muted: false,
     restoredVillageNodes: [],
+    dailyGoal: { date: '', progress: 0, completed: false },
   };
 }
 

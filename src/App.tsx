@@ -19,11 +19,13 @@ import {
   TRACK_CONFIGS,
   ZONE_LABELS,
   VILLAGE_RESTORATION_NODES,
+  advanceDailyGoal,
   buildClubGhosts,
   createDefaultProfile,
   evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
+  normalizeDailyGoalState,
 } from './data/gameData';
 import { multiplayerClient } from './services/multiplayerClient';
 import { loadServerProfile, saveServerProfile } from './services/profileClient';
@@ -115,6 +117,7 @@ function normalizeProfileSnapshot(
           VILLAGE_RESTORATION_NODES.some((node) => node.id === nodeId)
         )
       : defaults.restoredVillageNodes,
+    dailyGoal: normalizeDailyGoalState(parsed.dailyGoal),
   };
 }
 
@@ -472,6 +475,7 @@ export default function App() {
       }
 
       const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
+      const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, runSummary);
 
       setProfile((prev) => {
         const updatedQuests = prev.quests.map((q) => {
@@ -504,8 +508,14 @@ export default function App() {
 
         return {
           ...prev,
-          frostBalance: prev.frostBalance + runSummary.frostTotal,
-          crystalsBalance: prev.crystalsBalance + runSummary.crystalsEarned,
+          frostBalance:
+            prev.frostBalance +
+            runSummary.frostTotal +
+            (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardFrost : 0),
+          crystalsBalance:
+            prev.crystalsBalance +
+            runSummary.crystalsEarned +
+            (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardCrystals : 0),
           bestTime: isGlobalOrGlacierBest ? runSummary.finishTime : prev.bestTime,
           bestTimes: {
             ...prev.bestTimes,
@@ -516,20 +526,30 @@ export default function App() {
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,
           restoredVillageNodes,
+          dailyGoal: dailyGoalAdvance.state,
         };
       });
 
+      const successMessages: string[] = [];
+      if (dailyGoalAdvance.newlyCompleted) {
+        successMessages.push(
+          `Цель дня выполнена: +${dailyGoalAdvance.goal.rewardFrost} FROST и +${dailyGoalAdvance.goal.rewardCrystals} кристалл`
+        );
+      }
       if (newlyRestoredNodes.length > 0) {
-        soundEngine.playCrystal();
-        hapticNotify('success');
-        showToast(
+        successMessages.push(
           newlyRestoredNodes.length === 1
             ? `Деревня восстановлена: ${newlyRestoredNodes[0].title}`
             : `Деревня оживает: +${newlyRestoredNodes.length} улучшения`
         );
       }
+      if (successMessages.length > 0) {
+        soundEngine.playCrystal();
+        hapticNotify('success');
+        showToast(successMessages.join(' · '));
+      }
     },
-    [showToast]
+    [dailySeed, showToast]
   );
 
   const handleSelectSkin = useCallback((skinId: SledSkinId) => {
@@ -817,6 +837,7 @@ export default function App() {
                 <BottomPanels
                   activeTab={activeTab}
                   profile={profile}
+                  dailySeed={dailySeed}
                   challengedGhost={challengedGhost}
                   wsStatus={wsStatus}
                   roomState={roomState}

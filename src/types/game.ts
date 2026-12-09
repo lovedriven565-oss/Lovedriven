@@ -177,6 +177,14 @@ export type VillageNodeId =
   | 'rink_lights'
   | 'village_square';
 
+export type DailyGoalType = 'crystals' | 'ice_rut' | 'tricks' | 'overtakes';
+
+export interface DailyGoalState {
+  date: string;
+  progress: number;
+  completed: boolean;
+}
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -197,6 +205,7 @@ export interface PlayerProfile {
   ticketsLeft: number;
   muted: boolean;
   restoredVillageNodes: VillageNodeId[];
+  dailyGoal: DailyGoalState;
 }
 
 export type GamePhase = 'menu' | 'racing' | 'finished';
