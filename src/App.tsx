@@ -122,7 +122,7 @@ function normalizeProfileSnapshot(
 }
 
 export default function App() {
-  const dailySeed = useMemo(() => getTodaySeed(), []);
+  const [dailySeed, setDailySeed] = useState(() => getTodaySeed());
   const identity = useMemo(() => getTelegramUserIdentity(), []);
   const deepLink = useMemo(() => parseLaunchDeepLink(), []);
 
@@ -151,6 +151,17 @@ export default function App() {
 
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [runKey, setRunKey] = useState(1);
+
+  useEffect(() => {
+    if (phase !== 'menu') return;
+    const syncDailySeed = () => {
+      const currentSeed = getTodaySeed();
+      setDailySeed((prev) => (prev === currentSeed ? prev : currentSeed));
+    };
+    syncDailySeed();
+    const timer = window.setInterval(syncDailySeed, 30_000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
   const [activeTab, setActiveTab] = useState<ActiveTab>(deepLink.roomCode ? 'duel' : 'race');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(() =>
@@ -443,6 +454,7 @@ export default function App() {
     setRoomResults(null);
     setSummary(null);
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
+    setDailySeed(getTodaySeed());
     setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
     setRunKey((k) => k + 1);
     setPhase('racing');
