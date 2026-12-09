@@ -18,6 +18,8 @@ export const GLB_ASSET_PATHS = {
   iceGuardian: '/models/ice_guardian.glb',
   villageSpectator: '/models/village_spectator.glb',
   snowFoxMascot: '/models/snow_fox_mascot.glb',
+  villageLantern: '/models/village_lantern.glb',
+  snowman: '/models/snowman.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();

@@ -650,6 +650,38 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
     };
 
+    const loadInstancedScenicDecor = (
+      url: string,
+      targetHeight: number,
+      placementMatrices: THREE.Matrix4[],
+      loadDelayMs: number
+    ) => {
+      const startLoad = () => {
+        void loadNormalizedGlbMesh(url, targetHeight).then((asset) => {
+          if (!asset) return;
+          if (scenicDecorLoadCancelled) {
+            asset.dispose();
+            return;
+          }
+
+          const instanced = new THREE.InstancedMesh(asset.geometry, asset.material, placementMatrices.length);
+          const instanceMatrix = new THREE.Matrix4();
+          placementMatrices.forEach((placementMatrix, index) => {
+            instanceMatrix.copy(placementMatrix).multiply(asset.localMatrix);
+            instanced.setMatrixAt(index, instanceMatrix);
+          });
+          instanced.instanceMatrix.needsUpdate = true;
+          instanced.frustumCulled = false;
+          instanced.castShadow = !isSoftwareGl;
+          instanced.receiveShadow = true;
+          scene.add(instanced);
+          scenicDecorEntries.push({ mesh: instanced, dispose: asset.dispose });
+        });
+      };
+      scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+    };
+
+    loadInstancedScenicDecor(GLB_ASSET_PATHS.alpineChalet, 5.2, trackWorld.alpineChaletMatrices, 0);
     loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
     loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
     loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
@@ -658,6 +690,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
     loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
     loadScenicDecor(GLB_ASSET_PATHS.finishPodium, 3.2, trackWorld.finishPodiumMatrix, 1, 5600);
+    loadInstancedScenicDecor(GLB_ASSET_PATHS.villageLantern, 3.3, trackWorld.villageLanternMatrices, 6200);
+    loadInstancedScenicDecor(GLB_ASSET_PATHS.snowman, 1.35, trackWorld.snowmanMatrices, 6800);
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
