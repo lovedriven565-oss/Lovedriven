@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
@@ -148,7 +149,9 @@ interface StoredProfileRecord {
   updatedAt: number;
 }
 
-const PROFILE_STORE_PATH = path.resolve(__dirname, 'data', 'profiles.json');
+const PROFILE_STORE_PATH = process.env.PROFILE_STORE_PATH
+  ? path.resolve(process.env.PROFILE_STORE_PATH)
+  : path.resolve(os.homedir(), '.ice-chute', 'profiles.json');
 const storedProfiles = new Map<string, StoredProfileRecord>();
 
 function loadStoredProfiles() {
