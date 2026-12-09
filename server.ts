@@ -149,6 +149,19 @@ const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const CHALLENGE_RATE_WINDOW_MS = 60_000;
 const CHALLENGE_RATE_LIMIT = 12;
 
+const challengeWritesCleanup = setInterval(() => {
+  const now = Date.now();
+  challengeWrites.forEach((timestamps, key) => {
+    const recent = timestamps.filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+    if (recent.length === 0) {
+      challengeWrites.delete(key);
+    } else {
+      challengeWrites.set(key, recent);
+    }
+  });
+}, CHALLENGE_RATE_WINDOW_MS);
+challengeWritesCleanup.unref?.();
+
 interface StoredProfileRecord {
   profile: Record<string, unknown>;
   updatedAt: number;

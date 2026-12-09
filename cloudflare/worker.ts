@@ -658,8 +658,22 @@ export class MatchmakerDO {
     }
   }
 
+  private pruneChallengeWrites(now: number) {
+    this.challengeWrites.forEach((timestamps, key) => {
+      const recent = timestamps.filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+      if (recent.length === 0) {
+        this.challengeWrites.delete(key);
+      } else {
+        this.challengeWrites.set(key, recent);
+      }
+    });
+  }
+
   private isChallengeWriteLimited(rateKey: string): boolean {
     const now = Date.now();
+    if (this.challengeWrites.size >= 256) {
+      this.pruneChallengeWrites(now);
+    }
     const recent = (this.challengeWrites.get(rateKey) || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
     if (recent.length >= CHALLENGE_RATE_LIMIT) {
       this.challengeWrites.set(rateKey, recent);
