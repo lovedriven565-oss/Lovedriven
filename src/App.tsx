@@ -458,7 +458,14 @@ export default function App() {
   const masterLineGhost = useMemo(() => {
     if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
     // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
-    const candidates = activeGhosts.filter(
+    const recordedGhosts = Array.from(
+      new Map(
+        [profile.latestGhost, ...activeGhosts]
+          .filter((ghost): ghost is GhostRun => Boolean(ghost))
+          .map((ghost) => [ghost.id, ghost])
+      ).values()
+    );
+    const candidates = recordedGhosts.filter(
       (ghost) =>
         ghost.samples.length > 4 &&
         ghost.isSyntheticClub !== true &&
@@ -474,6 +481,7 @@ export default function App() {
     activeGhosts,
     activeTrackSeed,
     profile.selectedTrack,
+    profile.latestGhost,
   ]);
 
   const onlineRoster = useMemo(() => {
@@ -617,6 +625,7 @@ export default function App() {
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
           bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
+          latestGhost: runSummary.isOnlineDuel ? prev.latestGhost : runSummary.recordedGhost,
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,

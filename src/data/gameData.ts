@@ -907,6 +907,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     },
     selectedTrack: 'glacier',
     bestGhost: null,
+    latestGhost: null,
     totalRuns: 0,
     masterLineEnabled: false,
     selectedSkin: 'classic_wood',

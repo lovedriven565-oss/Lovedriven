@@ -206,6 +206,7 @@ export interface PlayerProfile {
   masteryBadges: Record<TrackModeId, MasteryChallengeId[]>;
   selectedTrack: TrackModeId;
   bestGhost: GhostRun | null;
+  latestGhost: GhostRun | null;
   totalRuns: number;
   masterLineEnabled: boolean;
   selectedSkin: SledSkinId;
