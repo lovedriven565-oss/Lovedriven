@@ -2621,17 +2621,19 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           streakGeo.attributes.position.needsUpdate = true;
 
           // Snow spray behind sled
+          sprayMat.size = 0.5 + speedNorm * 0.26 + (boostHot ? 0.16 : 0);
+          sprayMat.opacity = 0.68 + speedNorm * 0.18 + (boostHot ? 0.12 : 0);
           for (let i = 0; i < sprayCount; i++) {
             sprayLife[i] -= dt * 2.4;
             if (sprayLife[i] <= 0 && !sim.airborne && sim.speed > 8) {
-              sprayLife[i] = 0.5 + Math.random() * 0.5;
+              sprayLife[i] = 0.46 + Math.random() * 0.42;
               const side = i % 2 === 0 ? -0.5 : 0.5;
-              sprayPos[i * 3] = worldX + side + (Math.random() - 0.5) * 0.4;
-              sprayPos[i * 3 + 1] = sim.y + 0.2;
-              sprayPos[i * 3 + 2] = sim.z - 1.1;
-              sprayVel[i * 3] = (Math.random() - 0.5) * 2.5 - sim.vx * 0.22;
-              sprayVel[i * 3 + 1] = 1.6 + Math.random() * 2.6;
-              sprayVel[i * 3 + 2] = -sim.speed * 0.25;
+              sprayPos[i * 3] = worldX + side + (Math.random() - 0.5) * 0.46;
+              sprayPos[i * 3 + 1] = sim.y + 0.18;
+              sprayPos[i * 3 + 2] = sim.z - 1.15;
+              sprayVel[i * 3] = (Math.random() - 0.5) * (2.7 + speedNorm * 1.4) - sim.vx * 0.28;
+              sprayVel[i * 3 + 1] = 1.45 + speedNorm * 1.15 + Math.random() * (2.3 + speedNorm * 1.1);
+              sprayVel[i * 3 + 2] = -sim.speed * (boostHot ? 0.34 : 0.27);
             } else if (sprayLife[i] > 0) {
               sprayPos[i * 3] += sprayVel[i * 3] * dt;
               sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt;
@@ -2652,12 +2654,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           );
 
           const targetFov =
-            62 + speedNorm * 8 + (boostHot ? 10 : 0) + (inSlipstream ? 4 : 0) + (sim.comboCount >= 5 ? 4 : 0);
-          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 6, dt);
+            66 + speedNorm * 7 + (boostHot ? 9 : 0) + (inSlipstream ? 3 : 0) + (sim.comboCount >= 5 ? 3 : 0);
+          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, dt);
           camera.updateProjectionMatrix();
 
-          const camBack = 6.9 - speedNorm * 0.95 + (boostHot ? 0.45 : 0);
-          const camUp = 3.35 - speedNorm * 0.62 + sim.camBounceY;
+          const camBack = 6.25 - speedNorm * 1.1 + (boostHot ? 0.35 : 0);
+          const camUp = 3.0 - speedNorm * 0.75 + sim.camBounceY;
           const speedVibration = sim.airborne ? 0 : speedNorm * speedNorm * 0.055;
           const shakeAmp = sim.camShake + speedVibration;
           const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
@@ -2670,11 +2672,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           );
           camera.position.lerp(desiredCamPos, 1 - Math.exp(-10 * dt));
 
-          const aheadY = trackElevationY(sim.z + 18, trackWorld.curve);
+          const aheadY = trackElevationY(sim.z + 20, trackWorld.curve);
           const lookTarget = _vecB.set(
-            trackCenterX(sim.z + 18, trackWorld.curve) * 0.28 + worldX * 0.72,
-            aheadY + 1.85,
-            sim.z + 18
+            trackCenterX(sim.z + 20, trackWorld.curve) * 0.28 + worldX * 0.72,
+            aheadY + 1.45,
+            sim.z + 20
           );
           camera.lookAt(lookTarget);
 
