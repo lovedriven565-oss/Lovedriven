@@ -125,7 +125,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as PlayerProfile;
-        if (parsed.id === identity.id) {
+        if (parsed.id === identity.id || !identity.isTelegram) {
           return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
         }
       }
