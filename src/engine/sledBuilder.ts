@@ -365,6 +365,7 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
 
 export interface GhostSledRig {
   root: THREE.Group;
+  labelSprite: THREE.Sprite;
   dispose: () => void;
 }
 
@@ -436,6 +437,7 @@ export function buildGhostSled(label: string, isFriend: boolean, colorHex: numbe
 
   return {
     root,
+    labelSprite: sprite,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

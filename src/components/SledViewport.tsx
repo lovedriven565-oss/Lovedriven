@@ -1683,7 +1683,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       renderer.compile(scene, camera);
     }
 
-    const clock = new THREE.Clock();
+    let lastFrameNow = performance.now();
+    let elapsedGlobal = 0;
     let frameId = 0;
     let disposed = false;
 
@@ -1727,7 +1728,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const tick = () => {
       if (disposed) return;
-      const rawDelta = clock.getDelta();
+      const now = performance.now();
+      const rawDelta = Math.max(0, (now - lastFrameNow) / 1000);
+      lastFrameNow = now;
+      elapsedGlobal += rawDelta;
       const hitStopActive = sim.hitStopTimer > 0;
       if (hitStopActive) {
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
@@ -1739,7 +1743,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       spectatorMixers.forEach(({ mixer, placementZ }) => {
         if (placementZ - sim.z < 240) mixer.update(dt);
       });
-      const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
@@ -2079,6 +2082,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               }
             });
           } else {
+            const labelCandidates: Array<{ sprite: THREE.Sprite; distance: number }> = [];
             ghostRigs.forEach((g) => {
               const sample = sampleGhostAtTime(g.ghost, sim.elapsedTime);
               if (sample.z > leadRivalZ) leadRivalZ = sample.z;
@@ -2093,6 +2097,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               g.rig.root.rotation.set(cfg.slope, 0, sample.roll);
 
               const dz = sample.z - sim.z;
+              labelCandidates.push({
+                sprite: g.rig.labelSprite,
+                distance: Math.abs(dz) + Math.abs(sample.x - sim.localX) * 0.4,
+              });
               if (dz > 0) aheadCount++;
 
               if (dz > 3.5 && dz < 26 && Math.abs(sample.x - sim.localX) < 2.8) {
@@ -2116,6 +2124,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 hapticNotify('success');
               }
             });
+            labelCandidates
+              .sort((a, b) => a.distance - b.distance)
+              .forEach((candidate, index) => {
+                candidate.sprite.visible = index < 2 && candidate.distance < 95;
+              });
           }
 
           if (inSlipstream) {
@@ -2815,6 +2828,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           ghostRigs.forEach((g, idx) => {
             g.rig.root.position.set(cx + (idx - 1) * 2.4, cy + 0.04, 1.5 + idx * 0.8);
             g.rig.root.rotation.set(cfg.slope, 0, 0);
+            g.rig.labelSprite.visible = false;
           });
           onlineRivalRigs.forEach((r, idx) => {
             const sx = (idx % 2 === 0 ? 1 : -1) * 2.2;

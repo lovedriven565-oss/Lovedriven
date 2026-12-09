@@ -738,7 +738,7 @@ export function createInitialQuests(): QuestItem[] {
     },
     {
       id: 'q_share',
-      title: 'Брось вызов другу в Telegram',
+      title: 'Приведи друга по своей ссылке',
       target: 1,
       progress: 0,
       rewardFrost: 300,

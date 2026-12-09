@@ -80,11 +80,12 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   ];
   const wisdomLine = wisdomLines[Math.abs(Math.floor(summary.finishTime * 10)) % wisdomLines.length];
 
-  const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
+  const attributedGhost = { ...summary.recordedGhost, creatorId: playerId };
+  const fallbackChallengeUrl = buildChallengeShareUrl(attributedGhost);
   const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
 
   const resolveBestChallengeUrl = async () => {
-    const shortId = await saveShortChallenge(summary.recordedGhost);
+    const shortId = await saveShortChallenge(attributedGhost);
     if (shortId) {
       return buildShortChallengeShareUrl(shortId);
     }

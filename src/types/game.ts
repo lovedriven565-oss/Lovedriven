@@ -81,6 +81,7 @@ export interface GhostRun {
   isChallengedFriend?: boolean;
   isSyntheticClub?: boolean;
   isCompacted?: boolean;
+  creatorId?: string;
   samples: GhostSample[];
 }
 

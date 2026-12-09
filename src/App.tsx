@@ -29,7 +29,7 @@ import {
   normalizeDailyGoalState,
 } from './data/gameData';
 import { multiplayerClient } from './services/multiplayerClient';
-import { loadServerProfile, saveServerProfile } from './services/profileClient';
+import { loadReferralCount, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
 import {
   ActiveTab,
   GamePhase,
@@ -53,6 +53,7 @@ import {
   hapticNotify,
   hapticSelection,
   initTelegramApp,
+  isTelegramVersionAtLeast,
   parseLaunchDeepLink,
 } from './utils/telegram';
 
@@ -326,6 +327,50 @@ export default function App() {
     }, 2800);
   }, []);
 
+  const syncReferralQuest = useCallback(async () => {
+    const count = await loadReferralCount(identity.id);
+    if (count === null) return;
+    setProfile((prev) => {
+      let changed = false;
+      const quests = prev.quests.map((quest) => {
+        if (quest.type !== 'share') return quest;
+        const progress = Math.min(quest.target, count);
+        const title = 'Приведи друга по своей ссылке';
+        if (quest.progress === progress && quest.title === title) return quest;
+        changed = true;
+        return { ...quest, progress, title };
+      });
+      return changed ? { ...prev, quests } : prev;
+    });
+  }, [identity.id]);
+
+  useEffect(() => {
+    if (!deepLink.refId || deepLink.refId === identity.id) return;
+    void reportReferralOpen(identity.id, deepLink.refId);
+  }, [deepLink.refId, identity.id]);
+
+  useEffect(() => {
+    const referrerId = challengedGhost?.creatorId;
+    if (!referrerId || referrerId === identity.id) return;
+    void reportReferralOpen(identity.id, referrerId);
+  }, [challengedGhost?.creatorId, identity.id]);
+
+  const shareQuestIncomplete = profile.quests.some((quest) => quest.type === 'share' && quest.progress < quest.target);
+
+  useEffect(() => {
+    if (!shareQuestIncomplete) return;
+    let cancelled = false;
+    const sync = async () => {
+      if (!cancelled) await syncReferralQuest();
+    };
+    void sync();
+    const timer = window.setInterval(sync, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [syncReferralQuest, shareQuestIncomplete]);
+
   useEffect(() => {
     initTelegramApp();
     soundEngine.setMuted(profile.muted);
@@ -375,6 +420,7 @@ export default function App() {
   useEffect(() => {
     const tg = getTelegramWebApp();
     if (!tg) return;
+    if (!isTelegramVersionAtLeast(tg, '6.2')) return;
     if (phase === 'racing') {
       tg.enableClosingConfirmation?.();
     } else {
@@ -384,8 +430,9 @@ export default function App() {
   }, [phase]);
 
   useEffect(() => {
-    const backButton = getTelegramWebApp()?.BackButton;
-    if (!backButton) return;
+    const tg = getTelegramWebApp();
+    const backButton = tg?.BackButton;
+    if (!tg || !backButton || !isTelegramVersionAtLeast(tg, '6.1')) return;
 
     const handleBack = () => {
       if (phase === 'racing') {
@@ -949,13 +996,8 @@ export default function App() {
   );
 
   const handleShareAction = useCallback(() => {
-    setProfile((prev) => ({
-      ...prev,
-      quests: prev.quests.map((q) =>
-        q.type === 'share' ? { ...q, progress: Math.max(q.progress, 1) } : q
-      ),
-    }));
-  }, []);
+    void syncReferralQuest();
+  }, [syncReferralQuest]);
 
   const handleClearChallenge = useCallback(() => {
     setChallengedGhost(null);
@@ -1099,7 +1141,7 @@ export default function App() {
         <>
           <header className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 tg-safe-top bg-slate-950/85 border-b border-white/10">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="font-display text-base sm:text-lg font-extrabold text-white tracking-tight whitespace-nowrap shrink-0">
+              <span className="hidden min-[380px]:inline font-display text-base sm:text-lg font-extrabold text-white tracking-tight whitespace-nowrap shrink-0">
                 Ледяной Желоб
               </span>
               <span className="hidden sm:inline text-xs text-slate-400 truncate">
@@ -1212,6 +1254,7 @@ export default function App() {
                       <button
                         key={t.id}
                         type="button"
+                        aria-label={t.label}
                         onClick={() => {
                           soundEngine.unlock();
                           soundEngine.playClick();
@@ -1225,7 +1268,7 @@ export default function App() {
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span>{t.label}</span>
+                        <span className="hidden min-[420px]:inline">{t.label}</span>
                         {unclaimedQuests > 0 && (
                           <span
                             className={`font-mono-num text-[11px] font-bold ${

@@ -143,6 +143,7 @@ const clientToRoom = new Map<string, string>();
 const clientSockets = new Map<string, WebSocket>();
 const matchmakingQueue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
 const storedChallenges = new Map<string, StoredChallenge>();
+const referralOpens = new Map<string, Map<string, number>>();
 const challengeWrites = new Map<string, number[]>();
 const CHALLENGE_MAX_BYTES = 16 * 1024;
 const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -564,6 +565,35 @@ async function startServer() {
       return;
     }
     res.json(record);
+  });
+
+  app.post('/api/referral/open', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const referrerId = typeof req.body?.referrerId === 'string' ? req.body.referrerId.trim().slice(0, 40) : '';
+    if (!referrerId || referrerId === playerId) {
+      res.status(400).json({ error: 'Invalid referrerId' });
+      return;
+    }
+    const opens = referralOpens.get(referrerId) || new Map<string, number>();
+    const recorded = !opens.has(playerId);
+    if (recorded) {
+      opens.set(playerId, Date.now());
+      referralOpens.set(referrerId, opens);
+    }
+    res.json({ count: opens.size, recorded });
+  });
+
+  app.post('/api/referral/status', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    res.json({ count: referralOpens.get(playerId)?.size || 0 });
   });
 
   app.post('/api/challenge', (req, res) => {

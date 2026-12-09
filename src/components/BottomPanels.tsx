@@ -144,9 +144,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <button
             type="button"
             onClick={onStartRace}
-            className="min-h-[54px] px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg shrink-0"
+            className="min-h-[54px] px-5 sm:px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg shrink-0"
           >
-            {challengedGhost ? 'Принять вызов' : 'Поехали'}
+            {challengedGhost ? (
+              <>
+                <span className="min-[420px]:hidden">Вызов</span>
+                <span className="hidden min-[420px]:inline">Принять вызов</span>
+              </>
+            ) : (
+              'Поехали'
+            )}
           </button>
         </div>
 
@@ -971,8 +978,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
       shareViaTelegram(inviteUrl, text);
       return;
     }
-    const shortId = await saveShortChallenge(challengeGhost);
-    shareViaTelegram(shortId ? buildShortChallengeShareUrl(shortId) : buildChallengeShareUrl(challengeGhost), text);
+    const attributedGhost = { ...challengeGhost, creatorId: profile.id };
+    const shortId = await saveShortChallenge(attributedGhost);
+    shareViaTelegram(shortId ? buildShortChallengeShareUrl(shortId) : buildChallengeShareUrl(attributedGhost), text);
   };
 
   return (

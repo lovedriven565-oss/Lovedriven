@@ -25,6 +25,8 @@ interface TelegramWebApp {
   onEvent?: (eventType: string, callback: () => void) => void;
   offEvent?: (eventType: string, callback: () => void) => void;
   BackButton?: TelegramBackButton;
+  version?: string;
+  isVersionAtLeast?: (version: string) => boolean;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
@@ -54,27 +56,51 @@ export function getTelegramWebApp(): TelegramWebApp | null {
   return window.Telegram?.WebApp ?? null;
 }
 
+export function isTelegramVersionAtLeast(tg: TelegramWebApp, minimum: string): boolean {
+  try {
+    if (typeof tg.isVersionAtLeast === 'function') {
+      return tg.isVersionAtLeast(minimum);
+    }
+  } catch {
+    // Fall through to numeric comparison
+  }
+  const parse = (value: string) => value.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const actual = parse(tg.version || '0.0');
+  const required = parse(minimum);
+  for (let i = 0; i < Math.max(actual.length, required.length); i++) {
+    const a = actual[i] || 0;
+    const b = required[i] || 0;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+
 export function initTelegramApp(): void {
   const tg = getTelegramWebApp();
   if (!tg) return;
   try {
     tg.ready?.();
     tg.expand?.();
-    tg.disableVerticalSwipes?.();
-    tg.setHeaderColor?.('#060b16');
-    tg.setBackgroundColor?.('#060b16');
+    if (isTelegramVersionAtLeast(tg, '7.7')) {
+      tg.disableVerticalSwipes?.();
+    }
+    if (isTelegramVersionAtLeast(tg, '6.1')) {
+      tg.setHeaderColor?.('#060b16');
+      tg.setBackgroundColor?.('#060b16');
+    }
   } catch {
     // Graceful fallback outside Telegram container
   }
+  if (!isTelegramVersionAtLeast(tg, '8.0')) return;
   try {
     tg.requestFullscreen?.();
   } catch {
-    // Fullscreen can be unavailable in older Telegram clients
+    // Fullscreen can be unavailable even in supported clients
   }
   try {
     tg.lockOrientation?.('portrait');
   } catch {
-    // Orientation lock can require newer Telegram clients
+    // Orientation lock can require a platform-specific implementation
   }
 }
 
@@ -156,7 +182,8 @@ export function parseLaunchDeepLink(): LaunchDeepLink {
 
 export function hapticImpact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light'): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.impactOccurred(style);
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.impactOccurred(style);
   } catch {
     // Ignore outside TG
   }
@@ -164,7 +191,8 @@ export function hapticImpact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'so
 
 export function hapticNotify(type: 'error' | 'success' | 'warning'): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.notificationOccurred(type);
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.notificationOccurred(type);
   } catch {
     // Ignore outside TG
   }
@@ -172,7 +200,8 @@ export function hapticNotify(type: 'error' | 'success' | 'warning'): void {
 
 export function hapticSelection(): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.selectionChanged();
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.selectionChanged();
   } catch {
     // Ignore outside TG
   }
@@ -222,6 +251,7 @@ export function encodeChallengeToken(ghost: GhostRun): string {
   const payload = {
     n: ghost.racerName.slice(0, 18),
     h: ghost.handle.slice(0, 20),
+    c: ghost.creatorId?.slice(0, 40),
     k: ghost.skinId,
     f: Math.round(ghost.finishTime * 100),
     d: ghost.seed,
@@ -254,6 +284,7 @@ export function decodeChallengeToken(token: string): GhostRun | null {
       id: `challenge_${raw.f}`,
       racerName: String(raw.n || 'Соперник'),
       handle: String(raw.h || '@challenger'),
+      creatorId: typeof raw.c === 'string' && raw.c.trim() ? raw.c.slice(0, 40) : undefined,
       skinId: (raw.k as SledSkinId) || 'arctic_carbon',
       finishTime: Number(raw.f) / 100,
       seed: raw.d,

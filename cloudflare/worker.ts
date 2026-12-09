@@ -327,6 +327,7 @@ function sanitizeChallengeGhost(raw: unknown): Record<string, unknown> | null {
     id: typeof ghost.id === 'string' ? ghost.id.slice(0, 48) : `challenge_${Date.now()}`,
     racerName: typeof ghost.racerName === 'string' && ghost.racerName.trim() ? ghost.racerName.trim().slice(0, 22) : 'Соперник',
     handle: typeof ghost.handle === 'string' && ghost.handle.trim() ? ghost.handle.trim().slice(0, 24) : '@rider',
+    creatorId: typeof ghost.creatorId === 'string' && ghost.creatorId.trim() ? ghost.creatorId.trim().slice(0, 40) : undefined,
     skinId: sanitizeSkin(ghost.skinId),
     finishTime: Number(finishTime.toFixed(2)),
     seed,
@@ -448,7 +449,11 @@ export default {
       return new Response(res.body, { status: res.status, headers });
     }
 
-    if (url.pathname === '/api/challenge' || url.pathname.startsWith('/api/challenge/')) {
+    if (
+      url.pathname === '/api/challenge' ||
+      url.pathname.startsWith('/api/challenge/') ||
+      url.pathname.startsWith('/api/referral/')
+    ) {
       const id = env.MATCHMAKER.idFromName('global-hub');
       const stub = env.MATCHMAKER.get(id);
       const res = await stub.fetch(request);
@@ -733,8 +738,44 @@ export class MatchmakerDO {
     }
   }
 
+  private async referralCount(referrerId: string): Promise<number> {
+    const record = await this.state.storage.get<{ referees?: Record<string, number> }>(`ref_${referrerId}`);
+    return Object.keys(record?.referees || {}).length;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+
+    if ((url.pathname === '/api/referral/open' || url.pathname === '/api/referral/status') && request.method === 'POST') {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+      }
+      const playerId = await apiPlayerIdFromRequest(request, body, this.env);
+      if (!playerId) {
+        return Response.json({ error: 'Telegram profile auth failed' }, { status: 401 });
+      }
+
+      if (url.pathname === '/api/referral/status') {
+        return Response.json({ count: await this.referralCount(playerId) });
+      }
+
+      const referrerId = typeof body.referrerId === 'string' ? body.referrerId.trim().slice(0, 40) : '';
+      if (!referrerId || referrerId === playerId) {
+        return Response.json({ error: 'Invalid referrerId' }, { status: 400 });
+      }
+      const key = `ref_${referrerId}`;
+      const existing = await this.state.storage.get<{ referees?: Record<string, number> }>(key);
+      const referees = { ...(existing?.referees || {}) };
+      const recorded = referees[playerId] === undefined;
+      if (recorded) {
+        referees[playerId] = Date.now();
+        await this.state.storage.put(key, { referees });
+      }
+      return Response.json({ count: Object.keys(referees).length, recorded });
+    }
 
     if (url.pathname === '/api/challenge' && request.method === 'POST') {
       const contentLength = Number(request.headers.get('content-length') || 0);
