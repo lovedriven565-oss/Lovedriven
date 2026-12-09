@@ -549,7 +549,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
     };
 
-    loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 17, trackWorld.canyonGateMatrix, 1.18);
+    loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
     loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
     loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
     loadCrystalClusters(2400);

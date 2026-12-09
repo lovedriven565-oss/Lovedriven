@@ -531,11 +531,6 @@ export function buildTrackWorld(
   const canyonEndZ = c2Frac * trackLength;
   const canyonSpan = Math.max(180, canyonEndZ - canyonStartZ);
   const canyonGateZ = canyonStartZ + 110;
-  const canyonGateCx = trackCenterX(canyonGateZ, curve);
-  const canyonGateTangent =
-    (trackCenterX(canyonGateZ + 2, curve) - trackCenterX(canyonGateZ - 2, curve)) / 4;
-  const canyonGateMatrix = new THREE.Matrix4().makeRotationY(Math.atan(canyonGateTangent));
-  canyonGateMatrix.setPosition(canyonGateCx, trackElevationY(canyonGateZ, curve), canyonGateZ);
 
   const estimateTerrainYOffset = (z: number, localX: number) => {
     const absX = Math.abs(localX);
@@ -577,6 +572,8 @@ export function buildTrackWorld(
     );
     return matrix;
   };
+
+  const canyonGateMatrix = makeScenicMatrix(canyonGateZ, 1, 8.5, 0.2);
 
   for (let i = 0; i < spireMax; i++) {
     const z = canyonStartZ - 20 + (i / spireMax) * (canyonSpan + 40);
