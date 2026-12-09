@@ -601,7 +601,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const firstZ = Math.min(...placementMatrices.map((matrix) => matrix.elements[14]));
       scenicDecorLoadQueue.push({
         triggerZ: firstZ - 560,
-        staggerMs,
+        staggerMs: Math.min(1200, staggerMs),
         startLoad,
         scheduled: false,
       });
