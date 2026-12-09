@@ -165,6 +165,24 @@ export default function App() {
   const profileServerReadyRef = useRef(false);
   const profileSaveTimerRef = useRef<number | null>(null);
   const lastServerProfileJsonRef = useRef<string | null>(null);
+  const profileSaveInFlightRef = useRef(false);
+  const queuedProfileSaveRef = useRef<PlayerProfile | null>(null);
+
+  const queueServerProfileSave = (snapshot: PlayerProfile): void => {
+    if (profileSaveInFlightRef.current) {
+      queuedProfileSaveRef.current = snapshot;
+      return;
+    }
+
+    profileSaveInFlightRef.current = true;
+    void saveServerProfile(snapshot).then((record) => {
+      profileSaveInFlightRef.current = false;
+      if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
+      const queued = queuedProfileSaveRef.current;
+      queuedProfileSaveRef.current = null;
+      if (queued) queueServerProfileSave(queued);
+    });
+  };
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -218,10 +236,7 @@ export default function App() {
         lastServerProfileJsonRef.current = JSON.stringify(normalizedRemote);
         setProfile(normalizedRemote);
       } else {
-        const snapshot = latestProfileRef.current;
-        void saveServerProfile(snapshot).then((record) => {
-          if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
-        });
+        queueServerProfileSave(latestProfileRef.current);
       }
       profileServerReadyRef.current = true;
     });
@@ -247,15 +262,19 @@ export default function App() {
       // Ignore quota errors
     }
 
-    if (!profileServerReadyRef.current || !serialized || serialized === lastServerProfileJsonRef.current) return;
+    const hasPendingProfileSave = profileSaveInFlightRef.current || queuedProfileSaveRef.current !== null;
+    if (
+      !profileServerReadyRef.current ||
+      !serialized ||
+      (serialized === lastServerProfileJsonRef.current && !hasPendingProfileSave)
+    ) {
+      return;
+    }
     if (profileSaveTimerRef.current !== null) {
       window.clearTimeout(profileSaveTimerRef.current);
     }
     profileSaveTimerRef.current = window.setTimeout(() => {
-      const snapshot = profile;
-      void saveServerProfile(snapshot).then((record) => {
-        if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
-      });
+      queueServerProfileSave(profile);
     }, 650);
 
     return () => {
