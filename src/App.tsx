@@ -59,6 +59,7 @@ import {
 
 const STORAGE_KEY = 'ice_chute_tg_profile_v1';
 const STORAGE_UPDATED_KEY = 'ice_chute_tg_profile_v1_updated_at';
+const STORAGE_CLOUD_UNKNOWN_KEY = 'ice_chute_tg_profile_cloud_unknown';
 
 function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): LiveTelemetry {
   return {
@@ -481,16 +482,27 @@ export default function App() {
     loadServerProfile(identity.id).then((result) => {
       if (cancelled) return;
       if (result.failed) {
+        try {
+          localStorage.setItem(STORAGE_CLOUD_UNKNOWN_KEY, '1');
+        } catch {
+          // Ignore storage failures
+        }
         setProfileServerResolved(true);
         return;
       }
       const remote = result.record;
+      let cloudWasUnknown = false;
+      try {
+        cloudWasUnknown = localStorage.getItem(STORAGE_CLOUD_UNKNOWN_KEY) === '1';
+      } catch {
+        cloudWasUnknown = false;
+      }
       const localChangedWhileLoading =
         profileProgressionFingerprint(latestProfileRef.current) !== profileProgressionFingerprint(initialProfile);
       const shouldAdoptRemote =
         remote?.profile &&
         !localChangedWhileLoading &&
-        (localUpdatedAt === 0 || remote.updatedAt >= localUpdatedAt);
+        (cloudWasUnknown || localUpdatedAt === 0 || remote.updatedAt >= localUpdatedAt);
 
       if (shouldAdoptRemote) {
         const defaults = createDefaultProfile(identity);
@@ -500,6 +512,11 @@ export default function App() {
         const normalizedRemote = normalizeProfileSnapshot(remote.profile, defaults, identity, preferredTrack);
         lastServerProfileJsonRef.current = JSON.stringify(normalizedRemote);
         setProfile(normalizedRemote);
+        try {
+          localStorage.removeItem(STORAGE_CLOUD_UNKNOWN_KEY);
+        } catch {
+          // Ignore storage failures
+        }
       } else {
         queueServerProfileSave(latestProfileRef.current);
       }
