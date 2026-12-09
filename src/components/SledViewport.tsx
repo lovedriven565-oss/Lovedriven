@@ -48,6 +48,7 @@ interface OnlineRivalRosterItem {
 
 interface SledViewportProps {
   phase: GamePhase;
+  paused: boolean;
   runKey: number;
   trackSeed: string;
   trackId: TrackModeId;
@@ -337,6 +338,7 @@ function createSkyDome(skyMode: 0 | 1 | 2 | 3 | 4): {
 
 export const SledViewport: React.FC<SledViewportProps> = ({
   phase,
+  paused,
   runKey,
   trackSeed,
   trackId,
@@ -366,6 +368,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
   const propsRef = useRef({
     phase,
+    paused,
     runKey,
     trackSeed,
     trackId,
@@ -390,6 +393,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
   });
   propsRef.current = {
     phase,
+    paused,
     runKey,
     trackSeed,
     trackId,
@@ -1554,7 +1558,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     const handleTriggerAction = () => {
-      if (propsRef.current.phase !== 'racing' || sim.countdownTimer > 0 || sim.finished) return;
+      if (propsRef.current.phase !== 'racing' || propsRef.current.paused || sim.countdownTimer > 0 || sim.finished) return;
       soundEngine.unlock();
 
       if (sim.airborne) {
@@ -1589,7 +1593,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     triggerActionRef.current = handleTriggerAction;
 
     const handleTriggerWave = () => {
-      if (propsRef.current.phase !== 'racing' || sim.countdownTimer > 0 || sim.finished) return;
+      if (propsRef.current.phase !== 'racing' || propsRef.current.paused || sim.countdownTimer > 0 || sim.finished) return;
       if (sim.waveCharge < 100) return;
       soundEngine.unlock();
       sim.waveCharge = 0;
@@ -1724,7 +1728,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       if (hitStopActive) {
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
       }
-      const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
+      const gameplayPaused = propsRef.current.paused && propsRef.current.phase === 'racing';
+      const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach(({ mixer, placementZ }) => {
         if (placementZ - sim.z < 240) mixer.update(dt);
@@ -1738,7 +1743,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       updateAdaptiveQuality(rawDelta, curPhase === 'racing');
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
-      const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
+      const raceClockDt = gameplayPaused ? 0 : propsRef.current.isOnlineDuel ? rawDelta : dt;
       const racersVisible = curPhase !== 'menu';
       ghostRigs.forEach((g) => {
         g.rig.root.visible = racersVisible;
@@ -2172,7 +2177,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.speed = THREE.MathUtils.damp(sim.speed, targetSpeed, accelRate, dt);
           sim.z += sim.speed * dt;
 
-          const speedKmh = Math.round(sim.speed * 2.15);
+          const speedKmh = Math.round(sim.speed * 3.6);
           if (speedKmh > sim.maxSpeedKmh) sim.maxSpeedKmh = speedKmh;
 
           const steerAuthority = (onIceRut ? 18.5 : 22.5) * edgeGrip;

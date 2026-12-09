@@ -143,6 +143,11 @@ const clientToRoom = new Map<string, string>();
 const clientSockets = new Map<string, WebSocket>();
 const matchmakingQueue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
 const storedChallenges = new Map<string, StoredChallenge>();
+const challengeWrites = new Map<string, number[]>();
+const CHALLENGE_MAX_BYTES = 16 * 1024;
+const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const CHALLENGE_RATE_WINDOW_MS = 60_000;
+const CHALLENGE_RATE_LIMIT = 12;
 
 interface StoredProfileRecord {
   profile: Record<string, unknown>;
@@ -198,6 +203,46 @@ function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, 
   if (profile.id !== playerId) return null;
   if (JSON.stringify(profile).length > 64 * 1024) return null;
   return profile;
+}
+
+function isValidChallengeGhost(ghost: unknown): ghost is Record<string, unknown> {
+  if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return false;
+  if (JSON.stringify(ghost).length > CHALLENGE_MAX_BYTES) return false;
+  const g = ghost as Record<string, unknown>;
+  const finishTime = Number(g.finishTime);
+  const samples = Array.isArray(g.samples) ? g.samples : null;
+  if (
+    typeof g.seed !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(g.seed) ||
+    !Number.isFinite(finishTime) ||
+    finishTime < 15 ||
+    finishTime > 180 ||
+    !samples ||
+    samples.length < 8 ||
+    samples.length > 180
+  ) {
+    return false;
+  }
+  return samples.every((sampleRaw) => {
+    if (!sampleRaw || typeof sampleRaw !== 'object' || Array.isArray(sampleRaw)) return false;
+    const sample = sampleRaw as Record<string, unknown>;
+    const t = Number(sample.t);
+    const z = Number(sample.z);
+    const x = Number(sample.x);
+    const roll = Number(sample.roll);
+    return (
+      Number.isFinite(t) &&
+      Number.isFinite(z) &&
+      Number.isFinite(x) &&
+      Number.isFinite(roll) &&
+      t >= 0 &&
+      t <= 180 &&
+      z >= -5 &&
+      z <= 4600 &&
+      Math.abs(x) <= 25 &&
+      Math.abs(roll) <= 12
+    );
+  });
 }
 
 function makeCode(len = 5): string {
@@ -479,7 +524,7 @@ async function startServer() {
     }
     const record = storedProfiles.get(playerId);
     if (!record) {
-      res.status(404).json({ error: 'Profile not found' });
+      res.json({ profile: null, updatedAt: 0 });
       return;
     }
     res.json(record);
@@ -509,13 +554,19 @@ async function startServer() {
   });
 
   app.post('/api/challenge', (req, res) => {
+    const now = Date.now();
+    const rateKey = req.ip || 'unknown';
+    const recent = (challengeWrites.get(rateKey) || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+    if (recent.length >= CHALLENGE_RATE_LIMIT) {
+      challengeWrites.set(rateKey, recent);
+      res.status(429).json({ error: 'Too many challenges' });
+      return;
+    }
+    recent.push(now);
+    challengeWrites.set(rateKey, recent);
+
     const ghost = req.body?.ghost;
-    if (
-      !ghost ||
-      typeof ghost !== 'object' ||
-      typeof ghost.seed !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,64}$/.test(ghost.seed)
-    ) {
+    if (!isValidChallengeGhost(ghost)) {
       res.status(400).json({ error: 'Invalid challenge payload' });
       return;
     }
@@ -534,7 +585,8 @@ async function startServer() {
   app.get('/api/challenge/:id', (req, res) => {
     const rawId = String(req.params.id || '').replace(/^c_/, '').toLowerCase();
     const record = storedChallenges.get(rawId);
-    if (!record) {
+    if (!record || Date.now() - record.createdAt > CHALLENGE_TTL_MS) {
+      if (record) storedChallenges.delete(rawId);
       res.status(404).json({ error: 'Challenge not found' });
       return;
     }

@@ -247,6 +247,66 @@ function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, 
   return profile;
 }
 
+const CHALLENGE_MAX_BYTES = 16 * 1024;
+const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const CHALLENGE_RATE_WINDOW_MS = 60_000;
+const CHALLENGE_RATE_LIMIT = 12;
+const CHALLENGE_SEED_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function sanitizeChallengeGhost(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (JSON.stringify(raw).length > CHALLENGE_MAX_BYTES) return null;
+  const ghost = raw as Record<string, unknown>;
+  const seed = typeof ghost.seed === 'string' ? ghost.seed : '';
+  const finishTime = Number(ghost.finishTime);
+  const samplesRaw = Array.isArray(ghost.samples) ? ghost.samples : null;
+  if (!CHALLENGE_SEED_PATTERN.test(seed) || !Number.isFinite(finishTime) || finishTime < 15 || finishTime > 180) {
+    return null;
+  }
+  if (!samplesRaw || samplesRaw.length < 8 || samplesRaw.length > 180) return null;
+
+  const samples: Array<{ t: number; z: number; x: number; roll: number }> = [];
+  for (const sampleRaw of samplesRaw) {
+    if (!sampleRaw || typeof sampleRaw !== 'object' || Array.isArray(sampleRaw)) return null;
+    const sample = sampleRaw as Record<string, unknown>;
+    const t = Number(sample.t);
+    const z = Number(sample.z);
+    const x = Number(sample.x);
+    const roll = Number(sample.roll);
+    if (
+      !Number.isFinite(t) ||
+      !Number.isFinite(z) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(roll) ||
+      t < 0 ||
+      t > 180 ||
+      z < -5 ||
+      z > 4600 ||
+      Math.abs(x) > 25 ||
+      Math.abs(roll) > 12
+    ) {
+      return null;
+    }
+    samples.push({
+      t: Number(t.toFixed(2)),
+      z: Number(z.toFixed(2)),
+      x: Number(x.toFixed(3)),
+      roll: Number(roll.toFixed(3)),
+    });
+  }
+
+  return {
+    id: typeof ghost.id === 'string' ? ghost.id.slice(0, 48) : `challenge_${Date.now()}`,
+    racerName: typeof ghost.racerName === 'string' && ghost.racerName.trim() ? ghost.racerName.trim().slice(0, 22) : 'Соперник',
+    handle: typeof ghost.handle === 'string' && ghost.handle.trim() ? ghost.handle.trim().slice(0, 24) : '@rider',
+    skinId: sanitizeSkin(ghost.skinId),
+    finishTime: Number(finishTime.toFixed(2)),
+    seed,
+    trackId: sanitizeTrack(ghost.trackId),
+    samples,
+  };
+}
+
 function sanitizePlayer(raw: unknown, fallbackId: string): PlayerInput {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 40) : fallbackId;
@@ -413,7 +473,7 @@ export class ProfileDO {
 
     if (url.pathname === '/api/profile/get') {
       const record = await this.state.storage.get<StoredProfileRecord>('record');
-      if (!record) return Response.json({ error: 'Profile not found' }, { status: 404 });
+      if (!record) return Response.json({ profile: null, updatedAt: 0 });
       return Response.json(record);
     }
 
@@ -436,6 +496,7 @@ export class MatchmakerDO {
   private rooms = new Map<string, Room>();
   private clientToRoom = new Map<string, string>();
   private queue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
+  private challengeWrites = new Map<string, number[]>();
   private env: Env;
 
   constructor(state: DurableObjectState, env: Env) {
@@ -597,24 +658,71 @@ export class MatchmakerDO {
     }
   }
 
+  private isChallengeWriteLimited(rateKey: string): boolean {
+    const now = Date.now();
+    const recent = (this.challengeWrites.get(rateKey) || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+    if (recent.length >= CHALLENGE_RATE_LIMIT) {
+      this.challengeWrites.set(rateKey, recent);
+      return true;
+    }
+    recent.push(now);
+    this.challengeWrites.set(rateKey, recent);
+    return false;
+  }
+
+  private async cleanupExpiredChallenges(): Promise<void> {
+    const now = Date.now();
+    const entries = await this.state.storage.list<{ ghost: unknown; expiresAt: number }>({ prefix: 'ch_' });
+    const expiredKeys = Array.from(entries.entries())
+      .filter(([, record]) => !record || typeof record.expiresAt !== 'number' || record.expiresAt <= now)
+      .map(([key]) => key);
+    if (expiredKeys.length > 0) {
+      await this.state.storage.delete(expiredKeys);
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/challenge' && request.method === 'POST') {
-      const body = (await request.json()) as { ghost?: unknown };
-      if (!body?.ghost || typeof body.ghost !== 'object') {
+      const contentLength = Number(request.headers.get('content-length') || 0);
+      if (contentLength > CHALLENGE_MAX_BYTES + 1024) {
+        return Response.json({ error: 'Challenge payload too large' }, { status: 413 });
+      }
+      const rateKey = request.headers.get('cf-connecting-ip') || 'unknown';
+      if (this.isChallengeWriteLimited(rateKey)) {
+        return Response.json({ error: 'Too many challenges' }, { status: 429 });
+      }
+      let body: { ghost?: unknown };
+      try {
+        body = (await request.json()) as { ghost?: unknown };
+      } catch {
+        return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+      }
+      const ghost = sanitizeChallengeGhost(body?.ghost);
+      if (!ghost) {
         return Response.json({ error: 'Invalid challenge payload' }, { status: 400 });
       }
+      if (Math.random() < 0.05) {
+        await this.cleanupExpiredChallenges();
+      }
       const id = makeCode(6).toLowerCase();
-      await this.state.storage.put(`ch_${id}`, body.ghost);
+      await this.state.storage.put(`ch_${id}`, {
+        ghost,
+        expiresAt: Date.now() + CHALLENGE_TTL_MS,
+      });
       return Response.json({ id: `c_${id}` });
     }
 
     if (url.pathname.startsWith('/api/challenge/') && request.method === 'GET') {
       const rawId = (url.pathname.split('/').pop() || '').replace(/^c_/, '').toLowerCase();
-      const ghost = await this.state.storage.get(`ch_${rawId}`);
-      if (!ghost) return Response.json({ error: 'Challenge not found' }, { status: 404 });
-      return Response.json({ ghost });
+      const key = `ch_${rawId}`;
+      const record = await this.state.storage.get<{ ghost: unknown; expiresAt: number }>(key);
+      if (!record || record.expiresAt <= Date.now()) {
+        if (record) await this.state.storage.delete(key);
+        return Response.json({ error: 'Challenge not found' }, { status: 404 });
+      }
+      return Response.json({ ghost: record.ghost });
     }
 
     if (request.headers.get('Upgrade') === 'websocket') {

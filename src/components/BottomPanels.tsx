@@ -39,6 +39,8 @@ import {
   buildChallengeShareUrl,
   buildInviteUrl,
   buildRoomShareUrl,
+  buildShortChallengeShareUrl,
+  saveShortChallenge,
   shareViaTelegram,
 } from '../utils/telegram';
 
@@ -110,7 +112,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
-      <div className="space-y-3.5 max-h-[54vh] overflow-y-auto sheet-scroll pr-1">
+      <div className="space-y-3 max-h-[38vh] overflow-y-auto sheet-scroll pr-1">
         {challengedGhost && (
           <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -130,6 +132,23 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </button>
           </div>
         )}
+
+        <div className="rounded-2xl bg-sky-400/12 border border-sky-300/35 px-3.5 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="font-display text-lg font-extrabold text-white truncate">{activeTrack.name}</div>
+            <div className="text-[11px] text-slate-300 truncate">
+              {activeTrack.length} м · {activeTrack.difficultyLabel}
+              {trackBest !== null ? ` · рекорд ${trackBest.toFixed(2)}с` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onStartRace}
+            className="min-h-[54px] px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg shrink-0"
+          >
+            {challengedGhost ? 'Принять вызов' : 'Поехали'}
+          </button>
+        </div>
 
         {/* 5 Alpine Slopes Selector */}
         <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 sheet-scroll">
@@ -268,13 +287,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               С другом
             </button>
 
-            <button
-              type="button"
-              onClick={onStartRace}
-              className="min-h-[52px] flex-1 sm:flex-none px-7 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg"
-            >
-              {challengedGhost ? 'Принять вызов' : 'Начать спуск'}
-            </button>
           </div>
         </div>
       </div>
@@ -657,6 +669,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
 
   if (activeTab === 'league') {
     const leaderboard = buildDailyLeaderboard(profile);
+    const starsShopEnabled = import.meta.env.VITE_ENABLE_STARS_SHOP === 'true';
 
     return (
       <div className="space-y-4 max-h-[54vh] overflow-y-auto sheet-scroll pr-1">
@@ -664,10 +677,10 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div>
             <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
-              Лига дня · локальная таблица
+              Лига дня · клуб тренировочных призраков
             </h3>
             <p className="text-xs text-slate-400">
-              Выплаты Stars отключены до серверной проверки результатов
+              Честная разминка против записанных линий, без вымышленных игроков и призов
             </p>
           </div>
 
@@ -699,15 +712,17 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             >
               Деревня
             </button>
-            <button
-              type="button"
-              onClick={() => setLeagueSubTab('shop')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
-                leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Stars Магазин
-            </button>
+            {starsShopEnabled && (
+              <button
+                type="button"
+                onClick={() => setLeagueSubTab('shop')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+                  leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Stars Магазин
+              </button>
+            )}
           </div>
         </div>
 
@@ -869,7 +884,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </div>
         )}
 
-        {leagueSubTab === 'shop' && (
+        {starsShopEnabled && leagueSubTab === 'shop' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             <div className="rounded-xl bg-slate-900/90 border border-amber-400/30 p-3.5 flex flex-col justify-between gap-3">
               <div>
@@ -940,7 +955,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   const inviteUrl = buildInviteUrl(profile.id);
   const challengeGhost =
     profile.bestGhosts?.[profile.selectedTrack] ?? profile.masterGhosts?.[profile.selectedTrack];
-  const challengeReadyUrl = challengeGhost ? buildChallengeShareUrl(challengeGhost) : inviteUrl;
 
   const handleCopyInvite = () => {
     navigator.clipboard?.writeText(inviteUrl);
@@ -948,12 +962,17 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     setTimeout(() => setCopiedInvite(false), 1800);
   };
 
-  const handleInviteTelegram = () => {
+  const handleInviteTelegram = async () => {
     onShareAction();
     const text = profile.bestTime
       ? `Я пролетел «Ледяной Желоб» за ${profile.bestTime.toFixed(2)}с! Присоединяйся к моей упряжке в Telegram и попробуй побить моего призрака.`
       : `Залетай в 3D-спуск на санях прямо в Telegram! Соревнуемся на живой ледяной колее и делимся призраками.`;
-    shareViaTelegram(challengeReadyUrl, text);
+    if (!challengeGhost) {
+      shareViaTelegram(inviteUrl, text);
+      return;
+    }
+    const shortId = await saveShortChallenge(challengeGhost);
+    shareViaTelegram(shortId ? buildShortChallengeShareUrl(shortId) : buildChallengeShareUrl(challengeGhost), text);
   };
 
   return (

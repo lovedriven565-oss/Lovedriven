@@ -1219,7 +1219,7 @@ export function buildTrackWorld(
 
   let placedRocks = 0;
   for (let attempt = 0; attempt < 420 && placedRocks < rockCount; attempt++) {
-    const z = 140 + rng() * (trackLength - 240);
+    const z = 620 + rng() * (trackLength - 720);
     if (ramps.some((r) => Math.abs(r.z - z) < 28)) continue;
     if (Math.abs(z - canyonGateZ) < 38) continue;
 
@@ -1530,7 +1530,7 @@ export function buildTrackWorld(
   const rollingCount =
     trackId === 'peak' ? 10 : trackId === 'canyon' || trackId === 'aurora' ? 8 : 6;
   for (let i = 0; i < rollingCount; i++) {
-    const rz = 420 + (i / rollingCount) * (trackLength - 620);
+    const rz = 620 + (i / rollingCount) * (trackLength - 820);
     if (ramps.some((r) => Math.abs(r.z - rz) < 35)) continue;
     if (Math.abs(rz - canyonGateZ) < 45) continue;
     const cx = trackCenterX(rz, curve);

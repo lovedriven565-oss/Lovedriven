@@ -1,12 +1,15 @@
 import React from 'react';
-import { Flame, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { Flame, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { LiveTelemetry } from '../types/game';
 
 interface RaceHudProps {
   telemetry: LiveTelemetry;
   muted: boolean;
+  paused: boolean;
+  showTutorialHints: boolean;
   rivalEmote: { fromName: string; emoji: string } | null;
   onToggleMute: () => void;
+  onResumeRace: () => void;
   onTriggerAction: () => void;
   onTriggerWave: () => void;
   onSendEmote: (emoji: string) => void;
@@ -16,8 +19,11 @@ interface RaceHudProps {
 export const RaceHud: React.FC<RaceHudProps> = ({
   telemetry,
   muted,
+  paused,
+  showTutorialHints,
   rivalEmote,
   onToggleMute,
+  onResumeRace,
   onTriggerAction,
   onTriggerWave,
   onSendEmote,
@@ -25,8 +31,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
 }) => {
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
   const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
-  const actionReady = telemetry.airborne || canBoost;
-  const waveReady = telemetry.waveCharge >= 100;
+  const actionReady = !paused && (telemetry.airborne || canBoost);
+  const waveReady = !paused && telemetry.waveCharge >= 100;
   const aheadLeader = telemetry.gapMeters >= 0;
 
   return (
@@ -119,9 +125,31 @@ export const RaceHud: React.FC<RaceHudProps> = ({
         </div>
       </div>
 
-      {/* Center: Countdown or Live Status Feedback */}
+      {/* Center: Countdown, Pause or Live Status Feedback */}
       <div className="flex flex-col items-center justify-center text-center">
-        {telemetry.countdown > 0 ? (
+        {paused ? (
+          <div className="pointer-events-auto rounded-3xl bg-slate-950/92 border border-sky-300/35 px-7 py-6 shadow-2xl">
+            <div className="text-xs font-semibold text-sky-300 tracking-wide">Пауза спуска</div>
+            <div className="font-display text-3xl font-extrabold text-white mt-1">Сани ждут</div>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onResumeRace}
+                className="min-h-[48px] px-5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-extrabold text-sm flex items-center gap-2"
+              >
+                <Play className="w-4 h-4" />
+                Продолжить
+              </button>
+              <button
+                type="button"
+                onClick={onAbortRace}
+                className="min-h-[48px] px-4 rounded-xl bg-slate-900 border border-white/10 text-slate-200 font-semibold text-sm"
+              >
+                Выйти
+              </button>
+            </div>
+          </div>
+        ) : telemetry.countdown > 0 ? (
           <div className="rounded-3xl bg-slate-950/85 border border-white/15 px-10 py-6">
             <div className="text-xs font-medium text-sky-300 tracking-wide">
               {telemetry.isOnlineDuel ? 'Живая дуэль · Старт через' : 'Старт спуска через'}
@@ -129,6 +157,11 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <div className="font-display text-7xl font-extrabold text-white mt-1 tabular-nums">
               {telemetry.countdown}
             </div>
+            {showTutorialHints && (
+              <div className="mt-3 text-xs font-semibold text-slate-200 leading-relaxed">
+                Тяни палец ←→, чтобы рулить.<br />В прыжке жми «Трюк 360°».
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2">
@@ -141,6 +174,12 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             {telemetry.bannerEvent && (
               <div className="rounded-xl bg-slate-950/90 border border-sky-400/40 px-4 py-1.5 text-sm font-display font-bold text-white shadow-lg">
                 {telemetry.bannerEvent}
+              </div>
+            )}
+
+            {showTutorialHints && telemetry.elapsedTime < 7 && !telemetry.bannerEvent && (
+              <div className="rounded-xl bg-sky-500/90 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg">
+                {telemetry.airborne ? 'В воздухе жми «Трюк 360°»' : 'Тяни палец ←→ и держись голубой колеи'}
               </div>
             )}
 

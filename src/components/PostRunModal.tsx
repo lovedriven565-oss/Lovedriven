@@ -3,7 +3,7 @@ import { Check, Copy, Lightbulb, RotateCcw, Share2, Swords, Trophy } from 'lucid
 import { MASTERY_CHALLENGES, TRACK_CONFIGS, evaluateMasteryChallenges } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
-import { buildChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
+import { buildChallengeShareUrl, buildShortChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
 
 function getCoachTips(summary: RunSummary): string[] {
   const tips: string[] = [];
@@ -86,16 +86,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const resolveBestChallengeUrl = async () => {
     const shortId = await saveShortChallenge(summary.recordedGhost);
     if (shortId) {
-      const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
-      if (tgAppUrl) {
-        const sep = tgAppUrl.includes('?') ? '&' : '?';
-        return `${tgAppUrl}${sep}startapp=${shortId}`;
-      }
-      const url = new URL(window.location.href);
-      url.searchParams.delete('room');
-      url.searchParams.delete('challenge');
-      url.searchParams.set('cid', shortId);
-      return url.toString();
+      return buildShortChallengeShareUrl(shortId);
     }
     return fallbackChallengeUrl;
   };

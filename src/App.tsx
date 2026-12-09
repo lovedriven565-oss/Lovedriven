@@ -48,6 +48,7 @@ import {
   decodeChallengeToken,
   fetchShortChallenge,
   getTelegramUserIdentity,
+  getTelegramWebApp,
   hapticImpact,
   hapticNotify,
   hapticSelection,
@@ -256,6 +257,7 @@ export default function App() {
   });
 
   const [phase, setPhase] = useState<GamePhase>('menu');
+  const [racePaused, setRacePaused] = useState(false);
   const [runKey, setRunKey] = useState(1);
 
   useEffect(() => {
@@ -340,6 +342,82 @@ export default function App() {
       });
     }
   }, []);
+
+  useEffect(() => {
+    if (phase !== 'racing') {
+      setRacePaused(false);
+      return;
+    }
+
+    const pauseForBackground = () => {
+      setRacePaused(true);
+      soundEngine.suspend();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        pauseForBackground();
+      } else if (!racePaused) {
+        soundEngine.resume();
+      }
+    };
+    const tg = getTelegramWebApp();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    tg?.onEvent?.('deactivated', pauseForBackground);
+    tg?.onEvent?.('activated', onVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      tg?.offEvent?.('deactivated', pauseForBackground);
+      tg?.offEvent?.('activated', onVisibilityChange);
+    };
+  }, [phase, racePaused]);
+
+  useEffect(() => {
+    const tg = getTelegramWebApp();
+    if (!tg) return;
+    if (phase === 'racing') {
+      tg.enableClosingConfirmation?.();
+    } else {
+      tg.disableClosingConfirmation?.();
+    }
+    return () => tg.disableClosingConfirmation?.();
+  }, [phase]);
+
+  useEffect(() => {
+    const backButton = getTelegramWebApp()?.BackButton;
+    if (!backButton) return;
+
+    const handleBack = () => {
+      if (phase === 'racing') {
+        setRacePaused(true);
+        soundEngine.suspend();
+        return;
+      }
+      if (phase === 'finished') {
+        setIsOnlineRaceActive(false);
+        setPhase('menu');
+        return;
+      }
+      if (activeTab !== 'race') {
+        soundEngine.playClick();
+        hapticSelection();
+        setActiveTab('race');
+      }
+    };
+
+    const shouldShow = phase !== 'menu' || activeTab !== 'race';
+    if (shouldShow) {
+      backButton.onClick?.(handleBack);
+      backButton.show?.();
+    } else {
+      backButton.hide?.();
+    }
+
+    return () => {
+      backButton.offClick?.(handleBack);
+      if (shouldShow) backButton.hide?.();
+    };
+  }, [phase, activeTab]);
 
   useEffect(() => {
     const initialProfile = profile;
@@ -446,6 +524,7 @@ export default function App() {
         setInQueue(false);
         setSummary(null);
         setRoomResults(null);
+        setRacePaused(false);
         onlineRivalsRef.current = [];
         setLiveRaceSeed(msg.raceSeed);
         setIsOnlineRaceActive(true);
@@ -620,6 +699,7 @@ export default function App() {
     setLiveRaceSeed(null);
     setRoomResults(null);
     setSummary(null);
+    setRacePaused(false);
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
     setDailySeed(getTodaySeed());
     setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
@@ -629,6 +709,8 @@ export default function App() {
 
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
+    soundEngine.resume();
+    setRacePaused(false);
     if (isOnlineRaceActive) {
       setIsOnlineRaceActive(false);
       setActiveTab('duel');
@@ -648,6 +730,8 @@ export default function App() {
   const handleFinishRace = useCallback(
     (runSummary: RunSummary) => {
       setSummary(runSummary);
+      setRacePaused(false);
+      soundEngine.resume();
       setPhase('finished');
 
       if (runSummary.isOnlineDuel) {
@@ -974,6 +1058,7 @@ export default function App() {
     <div className="relative w-full h-full overflow-hidden bg-slate-950 select-none">
       <SledViewport
         phase={phase}
+        paused={racePaused}
         runKey={runKey}
         trackSeed={activeTrackSeed}
         trackId={profile.selectedTrack}
@@ -1072,7 +1157,7 @@ export default function App() {
             </button>
 
             {!dockCollapsed && (
-              <div className="w-full rounded-2xl bg-slate-950/92 border border-white/12 p-4 sm:p-5 shadow-2xl">
+              <div className="w-full rounded-2xl bg-slate-950/92 border border-white/12 p-3 sm:p-4 shadow-2xl">
                 <BottomPanels
                   activeTab={activeTab}
                   profile={profile}
@@ -1169,8 +1254,16 @@ export default function App() {
         <RaceHud
           telemetry={telemetry}
           muted={profile.muted}
+          paused={racePaused}
+          showTutorialHints={profile.totalRuns === 0 && !isOnlineRaceActive}
           rivalEmote={rivalEmote}
           onToggleMute={handleToggleMute}
+          onResumeRace={() => {
+            soundEngine.unlock();
+            soundEngine.resume();
+            hapticImpact('medium');
+            setRacePaused(false);
+          }}
           onTriggerAction={() => triggerActionRef.current?.()}
           onTriggerWave={() => triggerWaveRef.current?.()}
           onSendEmote={(emoji) => multiplayerClient.sendEvent('emote', emoji)}

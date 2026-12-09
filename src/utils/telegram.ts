@@ -7,10 +7,24 @@ interface TelegramUserRaw {
   username?: string;
 }
 
+interface TelegramBackButton {
+  show?: () => void;
+  hide?: () => void;
+  onClick?: (callback: () => void) => void;
+  offClick?: (callback: () => void) => void;
+}
+
 interface TelegramWebApp {
   ready?: () => void;
   expand?: () => void;
   disableVerticalSwipes?: () => void;
+  requestFullscreen?: () => void;
+  lockOrientation?: (orientation: 'portrait' | 'landscape') => void;
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
+  onEvent?: (eventType: string, callback: () => void) => void;
+  offEvent?: (eventType: string, callback: () => void) => void;
+  BackButton?: TelegramBackButton;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
@@ -51,6 +65,16 @@ export function initTelegramApp(): void {
     tg.setBackgroundColor?.('#060b16');
   } catch {
     // Graceful fallback outside Telegram container
+  }
+  try {
+    tg.requestFullscreen?.();
+  } catch {
+    // Fullscreen can be unavailable in older Telegram clients
+  }
+  try {
+    tg.lockOrientation?.('portrait');
+  } catch {
+    // Orientation lock can require newer Telegram clients
   }
 }
 
@@ -245,37 +269,51 @@ export function decodeChallengeToken(token: string): GhostRun | null {
   }
 }
 
+function buildSafeWebAppUrl(configure: (url: URL) => void): string {
+  const url = new URL(window.location.origin + window.location.pathname);
+  configure(url);
+  return url.toString();
+}
+
+function buildTelegramStartAppUrl(startParam: string): string | null {
+  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
+  if (!tgAppUrl) return null;
+  const sep = tgAppUrl.includes('?') ? '&' : '?';
+  return `${tgAppUrl}${sep}startapp=${encodeURIComponent(startParam)}`;
+}
+
 export function buildChallengeShareUrl(ghost: GhostRun): string {
   const token = encodeChallengeToken(ghost);
-  const url = new URL(window.location.href);
-  url.searchParams.delete('room');
-  url.searchParams.set('challenge', token);
-  return url.toString();
+  return buildSafeWebAppUrl((url) => {
+    url.searchParams.set('challenge', token);
+  });
+}
+
+export function buildShortChallengeShareUrl(shortId: string): string {
+  return (
+    buildTelegramStartAppUrl(shortId) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('cid', shortId);
+    })
+  );
 }
 
 export function buildRoomShareUrl(roomCode: string): string {
-  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
-  if (tgAppUrl) {
-    const sep = tgAppUrl.includes('?') ? '&' : '?';
-    return `${tgAppUrl}${sep}startapp=room_${roomCode}`;
-  }
-  const url = new URL(window.location.href);
-  url.searchParams.delete('challenge');
-  url.searchParams.set('room', roomCode);
-  return url.toString();
+  return (
+    buildTelegramStartAppUrl(`room_${roomCode}`) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('room', roomCode);
+    })
+  );
 }
 
 export function buildInviteUrl(playerId: string): string {
-  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
-  if (tgAppUrl) {
-    const sep = tgAppUrl.includes('?') ? '&' : '?';
-    return `${tgAppUrl}${sep}startapp=ref_${encodeURIComponent(playerId)}`;
-  }
-  const url = new URL(window.location.href);
-  url.searchParams.delete('challenge');
-  url.searchParams.delete('room');
-  url.searchParams.set('ref', playerId);
-  return url.toString();
+  return (
+    buildTelegramStartAppUrl(`ref_${playerId}`) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('ref', playerId);
+    })
+  );
 }
 
 export async function saveShortChallenge(ghost: GhostRun): Promise<string | null> {

@@ -22,6 +22,18 @@ class SoundEngine {
     return this.muted;
   }
 
+  public suspend() {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  public resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   public unlock() {
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
