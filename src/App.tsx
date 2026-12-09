@@ -99,13 +99,24 @@ const MAX_STORED_GHOST_SAMPLES = 160;
 function compactGhostForProfile(ghost: GhostRun): GhostRun {
   if (ghost.isCompacted) return ghost;
   const lastSampleIndex = ghost.samples.length - 1;
-  const stride = Math.max(2, Math.ceil(ghost.samples.length / MAX_STORED_GHOST_SAMPLES));
+  const stride = Math.max(
+    2,
+    Math.ceil((ghost.samples.length - 1) / (MAX_STORED_GHOST_SAMPLES - 1))
+  );
+  const retainedSamples = ghost.samples.filter((_, index) => index % stride === 0);
+  const lastSample = ghost.samples[lastSampleIndex];
+  if (lastSample && retainedSamples[retainedSamples.length - 1] !== lastSample) {
+    if (retainedSamples.length >= MAX_STORED_GHOST_SAMPLES) {
+      retainedSamples[retainedSamples.length - 1] = lastSample;
+    } else {
+      retainedSamples.push(lastSample);
+    }
+  }
   return {
     ...ghost,
     isCompacted: true,
     finishTime: Number(ghost.finishTime.toFixed(2)),
-    samples: ghost.samples
-      .filter((_, index) => index % stride === 0 || index === lastSampleIndex)
+    samples: retainedSamples
       .map((sample) => ({
         t: Number(sample.t.toFixed(2)),
         z: Number(sample.z.toFixed(2)),
