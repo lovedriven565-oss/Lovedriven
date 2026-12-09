@@ -94,14 +94,31 @@ function profileProgressionFingerprint(profile: PlayerProfile): string {
   return JSON.stringify(progression);
 }
 
+function compactGhostForProfile(ghost: GhostRun): GhostRun {
+  const lastSampleIndex = ghost.samples.length - 1;
+  return {
+    ...ghost,
+    finishTime: Number(ghost.finishTime.toFixed(2)),
+    samples: ghost.samples
+      .filter((_, index) => index % 2 === 0 || index === lastSampleIndex)
+      .map((sample) => ({
+        t: Number(sample.t.toFixed(2)),
+        z: Number(sample.z.toFixed(2)),
+        x: Number(sample.x.toFixed(3)),
+        roll: Number(sample.roll.toFixed(3)),
+      })),
+  };
+}
+
 function normalizeProfileSnapshot(
   parsed: PlayerProfile,
   defaults: PlayerProfile,
   identity: ReturnType<typeof getTelegramUserIdentity>,
   preferredTrack?: TrackModeId
 ): PlayerProfile {
-  const bestGhost = parsed.bestGhost ?? null;
-  const latestGhost = parsed.latestGhost?.id === bestGhost?.id ? null : parsed.latestGhost ?? null;
+  const bestGhost = parsed.bestGhost ? compactGhostForProfile(parsed.bestGhost) : null;
+  const compactedLatestGhost = parsed.latestGhost ? compactGhostForProfile(parsed.latestGhost) : null;
+  const latestGhost = compactedLatestGhost?.id === bestGhost?.id ? null : compactedLatestGhost;
   return {
     ...defaults,
     ...parsed,
@@ -566,6 +583,7 @@ export default function App() {
 
       const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
       const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, runSummary);
+      const profileRecordedGhost = compactGhostForProfile(runSummary.recordedGhost);
 
       setProfile((prev) => {
         const updatedQuests = prev.quests.map((q) => {
@@ -600,6 +618,9 @@ export default function App() {
         const earnedNow = evaluateMasteryChallenges(runSummary).filter(
           (badge) => !existingBadges.includes(badge)
         );
+        const bestGhostCoversRun =
+          prev.bestGhost?.seed === runSummary.recordedGhost.seed &&
+          (prev.bestGhost.trackId || 'glacier') === runSummary.trackId;
 
         const restoredVillageNodes = [...(prev.restoredVillageNodes || [])];
         newlyRestoredNodes.forEach((node) => {
@@ -629,12 +650,13 @@ export default function App() {
             ...prev.masteryBadges,
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
-          bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
+          bestGhost:
+            runSummary.isNewBest ? profileRecordedGhost : prev.bestGhost,
           latestGhost: runSummary.isOnlineDuel
             ? prev.latestGhost
-            : runSummary.isNewBest
+            : runSummary.isNewBest || bestGhostCoversRun
               ? null
-              : runSummary.recordedGhost,
+              : profileRecordedGhost,
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,
