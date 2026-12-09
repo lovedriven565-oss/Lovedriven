@@ -21,6 +21,8 @@ export const GLB_ASSET_PATHS = {
   villageLantern: '/models/village_lantern.glb',
   snowman: '/models/snowman.glb',
   snowBarricade: '/models/snow_barricade.glb',
+  marketStall: '/models/market_stall.glb',
+  villageTree: '/models/village_tree.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();

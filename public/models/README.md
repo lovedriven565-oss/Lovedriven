@@ -22,6 +22,8 @@
 - `village_lantern.glb` — low-poly винтажный фонарь деревни для ключевых точек у входа, какао и финиша (высота ~3.3 м, instanced вне playable width).
 - `snowman.glb` — low-poly житель-снеговик у тёплой зоны/финиша (высота ~1.35 м, instanced вне playable width).
 - `snow_barricade.glb` — low-poly деревянное снежное укрытие/барьер у обочины плато и деревни (высота ~1.15 м, instanced вне playable width).
+- `market_stall.glb` — low-poly деревенская рыночная лавка с тёплыми фонарями и полосатым навесом (высота ~2.75 м, instanced вне playable width).
+- `village_tree.glb` — low-poly наряженная снежная деревенская ёлка (высота ~3.7 м, instanced вне playable width).
 
 ## Требования под Telegram WebView (60 FPS)
 
