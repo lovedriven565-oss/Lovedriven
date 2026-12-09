@@ -116,9 +116,11 @@ function normalizeProfileSnapshot(
   identity: ReturnType<typeof getTelegramUserIdentity>,
   preferredTrack?: TrackModeId
 ): PlayerProfile {
-  const bestGhost = parsed.bestGhost ? compactGhostForProfile(parsed.bestGhost) : null;
-  const compactedLatestGhost = parsed.latestGhost ? compactGhostForProfile(parsed.latestGhost) : null;
-  const latestGhost = compactedLatestGhost?.id === bestGhost?.id ? null : compactedLatestGhost;
+  const bestGhost = parsed.bestGhost ?? null;
+  let latestGhost = parsed.latestGhost ?? null;
+  if (latestGhost?.id && latestGhost.id === bestGhost?.id) {
+    latestGhost = null;
+  }
   return {
     ...defaults,
     ...parsed,
