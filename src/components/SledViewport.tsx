@@ -1743,7 +1743,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       updateAdaptiveQuality(rawDelta, curPhase === 'racing');
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
-      const raceClockDt = gameplayPaused ? 0 : propsRef.current.isOnlineDuel ? rawDelta : dt;
+      const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : gameplayPaused ? 0 : dt;
       const racersVisible = curPhase !== 'menu';
       ghostRigs.forEach((g) => {
         g.rig.root.visible = racersVisible;
