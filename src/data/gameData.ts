@@ -698,6 +698,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
       finishTime: sp.finishTime,
       seed: seedStr,
       trackId,
+      isSyntheticClub: true,
       samples,
     };
   });

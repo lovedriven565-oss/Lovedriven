@@ -79,6 +79,7 @@ export interface GhostRun {
   seed: string;
   trackId?: TrackModeId;
   isChallengedFriend?: boolean;
+  isSyntheticClub?: boolean;
   samples: GhostSample[];
 }
 

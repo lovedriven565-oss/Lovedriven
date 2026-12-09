@@ -457,9 +457,11 @@ export default function App() {
 
   const masterLineGhost = useMemo(() => {
     if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
+    // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
     const candidates = activeGhosts.filter(
       (ghost) =>
         ghost.samples.length > 4 &&
+        ghost.isSyntheticClub !== true &&
         ghost.seed === activeTrackSeed &&
         (ghost.trackId || 'glacier') === profile.selectedTrack
     );

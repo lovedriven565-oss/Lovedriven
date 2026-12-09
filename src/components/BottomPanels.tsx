@@ -201,7 +201,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             <span className="block text-xs font-bold">Мастер-линия</span>
             <span className="block text-[11px] text-slate-400 truncate">
               {profile.totalRuns >= 3
-                ? 'Полупрозрачная линия самого быстрого призрака'
+                ? 'Полупрозрачная линия лучшего записанного заезда'
                 : `Откроется после 3 заездов (${Math.min(profile.totalRuns, 3)}/3)`}
             </span>
           </span>
