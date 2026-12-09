@@ -316,13 +316,28 @@ export function buildInviteUrl(playerId: string): string {
   );
 }
 
+function compactGhostForUpload(ghost: GhostRun, maxSamples = 120): GhostRun {
+  if (ghost.samples.length <= maxSamples) return ghost;
+  const lastSample = ghost.samples[ghost.samples.length - 1];
+  const stride = Math.ceil((ghost.samples.length - 1) / (maxSamples - 1));
+  const samples = ghost.samples.filter((_, index) => index % stride === 0);
+  if (lastSample && samples[samples.length - 1] !== lastSample) {
+    if (samples.length >= maxSamples) {
+      samples[samples.length - 1] = lastSample;
+    } else {
+      samples.push(lastSample);
+    }
+  }
+  return { ...ghost, samples, isCompacted: true };
+}
+
 export async function saveShortChallenge(ghost: GhostRun): Promise<string | null> {
   try {
     const apiBase = ((import.meta.env.VITE_API_URL as string | undefined) || '').replace(/\/$/, '');
     const res = await fetch(`${apiBase}/api/challenge`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ghost }),
+      body: JSON.stringify({ ghost: compactGhostForUpload(ghost) }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { id?: string };
