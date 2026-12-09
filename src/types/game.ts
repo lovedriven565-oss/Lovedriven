@@ -1,6 +1,7 @@
 export type SledSkinId = 'classic_wood' | 'arctic_carbon' | 'olympic_gold' | 'cyber_skiff';
 export type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village';
 export type ZonePhase = 'plateau' | 'canyon' | 'village';
+export type MasteryChallengeId = 'canyon_clean' | 'near_miss_streak' | 'perfect_landing';
 
 export interface ZoneAtmosphere {
   fogColor: number;
@@ -158,6 +159,9 @@ export interface RunSummary {
   overtakes: number;
   crashCount: number;
   nearMissCount: number;
+  canyonTouches: number;
+  bestNearMissStreak: number;
+  perfectLandings: number;
   maxSpeedKmh: number;
   peakCombo: number;
   beatFriendName: string | null;
@@ -175,6 +179,7 @@ export interface PlayerProfile {
   bestTime: number | null;
   bestTimes: Record<TrackModeId, number | null>;
   raceHistory: Record<TrackModeId, number[]>;
+  masteryBadges: Record<TrackModeId, MasteryChallengeId[]>;
   selectedTrack: TrackModeId;
   bestGhost: GhostRun | null;
   totalRuns: number;

@@ -14,7 +14,7 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { SLED_SKINS, TRACK_CONFIGS, buildDailyLeaderboard, getUpgradeCost } from '../data/gameData';
+import { MASTERY_CHALLENGES, SLED_SKINS, TRACK_CONFIGS, buildDailyLeaderboard, getUpgradeCost } from '../data/gameData';
 import {
   ActiveTab,
   GhostRun,
@@ -92,6 +92,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   if (activeTab === 'race') {
     const activeTrack = TRACK_CONFIGS[profile.selectedTrack];
     const trackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+    const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
       <div className="space-y-3.5">
@@ -196,6 +197,24 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <span className="text-sky-300 font-mono-num">Рекорд {trackBest.toFixed(2)}с</span>
                 </>
               )}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {MASTERY_CHALLENGES.map((challenge) => {
+                const earned = masteryBadges.includes(challenge.id);
+                return (
+                  <span
+                    key={challenge.id}
+                    title={challenge.description}
+                    className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                      earned
+                        ? 'bg-emerald-400/12 border-emerald-300/35 text-emerald-300'
+                        : 'bg-slate-900/60 border-white/8 text-slate-500'
+                    }`}
+                  >
+                    {challenge.title}
+                  </span>
+                );
+              })}
             </div>
           </div>
 

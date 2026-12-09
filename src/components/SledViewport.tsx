@@ -892,6 +892,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       overtakes: 0,
       crashCount: 0,
       nearMissCount: 0,
+      nearMissStreak: 0,
+      bestNearMissStreak: 0,
+      canyonTouches: 0,
+      perfectLandings: 0,
       frostEarned: 0,
       crystalsEarned: 0,
       comboCount: 1,
@@ -932,6 +936,20 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         soundEngine.playFever();
         hapticImpact('heavy');
         setBanner('АБСОЛЮТНЫЙ ДРАЙВ ×5!', 1.8);
+      }
+    };
+
+    const recordNearMiss = () => {
+      sim.nearMissCount += 1;
+      sim.nearMissStreak += 1;
+      sim.bestNearMissStreak = Math.max(sim.bestNearMissStreak, sim.nearMissStreak);
+    };
+
+    const recordCrash = () => {
+      sim.crashCount += 1;
+      sim.nearMissStreak = 0;
+      if (sim.currentZonePhase === 'canyon') {
+        sim.canyonTouches += 1;
       }
     };
 
@@ -999,6 +1017,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.overtakes = 0;
       sim.crashCount = 0;
       sim.nearMissCount = 0;
+      sim.nearMissStreak = 0;
+      sim.bestNearMissStreak = 0;
+      sim.canyonTouches = 0;
+      sim.perfectLandings = 0;
       sim.frostEarned = 0;
       sim.crystalsEarned = 0;
       sim.comboCount = 1;
@@ -1700,7 +1722,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.airTime = 0;
               soundEngine.playLandingSnow();
               spawnSprayBurst(worldX, groundY, sim.z, 26, 7.2, 5.2, sim.speed);
-              if (sim.flipsDoneThisJump > 0) {
+              const completedFlipLanding =
+                sim.flipsDoneThisJump > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
+              if (completedFlipLanding) {
+                sim.perfectLandings += 1;
                 sim.landingBoostTimer = 1.05;
                 sim.camShake = 0.16;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
@@ -1726,7 +1751,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.65 && dx < rock.radius + 0.6) {
                 rock.hit = true;
                 sim.crashStunTimer = 0.75;
-                sim.crashCount += 1;
+                recordCrash();
                 sim.speed *= 0.48;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
@@ -1740,7 +1765,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 break;
               } else if (!rock.nearMissed && sim.z > rock.z + 1.8 && sim.z - rock.z < 5 && dx < rock.radius + 1.6) {
                 rock.nearMissed = true;
-                sim.nearMissCount += 1;
+                recordNearMiss();
                 bumpCombo();
                 const bonus = 15 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -1763,7 +1788,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.8 && dx < b.radius + 0.65) {
                 b.hit = true;
                 sim.crashStunTimer = 0.72;
-                sim.crashCount += 1;
+                recordCrash();
                 sim.speed *= 0.5;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
@@ -1777,7 +1802,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 break;
               } else if (!b.nearMissed && sim.z > b.z + 1.8 && sim.z - b.z < 6 && dx < b.radius + 2.0) {
                 b.nearMissed = true;
-                sim.nearMissCount += 1;
+                recordNearMiss();
                 bumpCombo();
                 const bonus = 30 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -1803,7 +1828,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             } else if (edgeDistance > 1.35) {
               if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
                 sim.edgeRiskCooldown = 4.2;
-                sim.nearMissCount += 1;
+                recordNearMiss();
                 bumpCombo();
                 const bonus = 12 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -2193,6 +2218,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               overtakes: sim.overtakes,
               crashCount: sim.crashCount,
               nearMissCount: sim.nearMissCount,
+              canyonTouches: sim.canyonTouches,
+              bestNearMissStreak: sim.bestNearMissStreak,
+              perfectLandings: sim.perfectLandings,
               maxSpeedKmh: sim.maxSpeedKmh,
               peakCombo: sim.peakCombo,
               beatFriendName: beatChallenged ? beatChallenged.ghost.racerName : null,

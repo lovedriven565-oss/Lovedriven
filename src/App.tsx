@@ -20,6 +20,7 @@ import {
   ZONE_LABELS,
   buildClubGhosts,
   createDefaultProfile,
+  evaluateMasteryChallenges,
   getTodaySeed,
   getUpgradeCost,
 } from './data/gameData';
@@ -107,6 +108,10 @@ export default function App() {
           raceHistory: {
             ...defaults.raceHistory,
             ...(parsed.raceHistory || {}),
+          },
+          masteryBadges: {
+            ...defaults.masteryBadges,
+            ...(parsed.masteryBadges || {}),
           },
           selectedTrack: challengedGhost?.trackId || parsed.selectedTrack || 'glacier',
           name: identity.isTelegram ? identity.name : parsed.name || identity.name,
@@ -426,6 +431,10 @@ export default function App() {
               ...(prev.raceHistory?.[runSummary.trackId] ?? []),
               runSummary.finishTime,
             ].slice(-8);
+        const existingBadges = prev.masteryBadges?.[runSummary.trackId] ?? [];
+        const earnedNow = evaluateMasteryChallenges(runSummary).filter(
+          (badge) => !existingBadges.includes(badge)
+        );
 
         return {
           ...prev,
@@ -439,6 +448,10 @@ export default function App() {
           raceHistory: {
             ...prev.raceHistory,
             [runSummary.trackId]: trackHistory,
+          },
+          masteryBadges: {
+            ...prev.masteryBadges,
+            [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
           bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
           totalRuns: prev.totalRuns + 1,

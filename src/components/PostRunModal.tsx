@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Copy, Lightbulb, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
-import { TRACK_CONFIGS } from '../data/gameData';
+import { MASTERY_CHALLENGES, TRACK_CONFIGS, evaluateMasteryChallenges } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
 import { buildChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
@@ -64,6 +64,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
   const coachTips = getCoachTips(summary);
+  const completedMastery = evaluateMasteryChallenges(summary);
   const history =
     raceHistory.length > 0 ? raceHistory.slice(-8) : historyIncludesCurrent ? [summary.finishTime] : [];
   const fastestHistory = history.length > 0 ? Math.min(...history) : summary.finishTime;
@@ -197,6 +198,47 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 вкл. +{summary.frostSquadBonus} от упряжки
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[11px] font-semibold text-cyan-300">Испытания мастерства</div>
+            <div className="text-[11px] font-mono-num text-slate-400">
+              {completedMastery.length}/{MASTERY_CHALLENGES.length}
+            </div>
+          </div>
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+            {MASTERY_CHALLENGES.map((challenge) => {
+              const completed = completedMastery.includes(challenge.id);
+              const detail =
+                challenge.id === 'canyon_clean'
+                  ? summary.canyonTouches === 0
+                    ? 'касаний 0'
+                    : `касаний ${summary.canyonTouches}`
+                  : challenge.id === 'near_miss_streak'
+                    ? `серия ${Math.min(summary.bestNearMissStreak, 3)}/3`
+                    : `приземлений ${summary.perfectLandings}`;
+              return (
+                <div
+                  key={challenge.id}
+                  title={challenge.description}
+                  className={`min-w-0 rounded-lg border px-1.5 py-2 ${
+                    completed
+                      ? 'bg-emerald-400/12 border-emerald-300/35 text-white'
+                      : 'bg-slate-950/55 border-white/10 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-1 text-[10px] leading-tight font-bold text-center">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${completed ? 'bg-emerald-300' : 'bg-slate-600'}`} />
+                    <span className="min-w-0">{challenge.shortTitle}</span>
+                  </div>
+                  <div className={`mt-1 text-center text-[9px] font-mono-num whitespace-nowrap ${completed ? 'text-emerald-300' : 'text-slate-500'}`}>
+                    {detail}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
