@@ -49,11 +49,14 @@ async function postProfileApi<T>(path: string, payload: Record<string, unknown>)
     const initData = isApiTransportSafe(url) ? getTelegramInitData() : '';
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (initData) headers['X-Telegram-Init-Data'] = initData;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 2500);
     const response = await fetch(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-    });
+      signal: controller.signal,
+    }).finally(() => window.clearTimeout(timeout));
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {

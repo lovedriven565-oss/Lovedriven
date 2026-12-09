@@ -258,6 +258,7 @@ export default function App() {
   });
 
   const [phase, setPhase] = useState<GamePhase>('menu');
+  const [profileServerResolved, setProfileServerResolved] = useState(false);
   const [racePaused, setRacePaused] = useState(false);
   const [runKey, setRunKey] = useState(1);
 
@@ -479,6 +480,7 @@ export default function App() {
     loadServerProfile(identity.id).then((result) => {
       if (cancelled) return;
       if (result.failed) {
+        setProfileServerResolved(true);
         return;
       }
       const remote = result.record;
@@ -501,6 +503,7 @@ export default function App() {
         queueServerProfileSave(latestProfileRef.current);
       }
       profileServerReadyRef.current = true;
+      setProfileServerResolved(true);
     });
 
     return () => {
@@ -757,6 +760,21 @@ export default function App() {
     setRunKey((k) => k + 1);
     setPhase('racing');
   }, [profile.selectedTrack, profile.restoredVillageNodes]);
+
+  const firstAutoStartRef = useRef(false);
+  useEffect(() => {
+    if (
+      firstAutoStartRef.current ||
+      !profileServerResolved ||
+      phase !== 'menu' ||
+      profile.totalRuns > 0 ||
+      deepLink.roomCode
+    ) {
+      return;
+    }
+    firstAutoStartRef.current = true;
+    handleStartRace();
+  }, [deepLink.roomCode, handleStartRace, phase, profile.totalRuns, profileServerResolved]);
 
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
