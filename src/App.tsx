@@ -313,10 +313,22 @@ export default function App() {
 
   const masterLineGhost = useMemo(() => {
     if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
-    const candidates = activeGhosts.filter((ghost) => ghost.samples.length > 4);
+    const candidates = activeGhosts.filter(
+      (ghost) =>
+        ghost.samples.length > 4 &&
+        ghost.seed === activeTrackSeed &&
+        (ghost.trackId || 'glacier') === profile.selectedTrack
+    );
     if (candidates.length === 0) return null;
     return candidates.reduce((fastest, ghost) => (ghost.finishTime < fastest.finishTime ? ghost : fastest));
-  }, [profile.masterLineEnabled, profile.totalRuns, isOnlineRaceActive, activeGhosts]);
+  }, [
+    profile.masterLineEnabled,
+    profile.totalRuns,
+    isOnlineRaceActive,
+    activeGhosts,
+    activeTrackSeed,
+    profile.selectedTrack,
+  ]);
 
   const onlineRoster = useMemo(() => {
     if (!isOnlineRaceActive || !roomState) return [];
