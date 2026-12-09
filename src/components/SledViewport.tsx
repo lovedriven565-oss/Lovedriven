@@ -939,8 +939,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
     };
 
-    const recordNearMiss = () => {
+    const recordNearMiss = (countsTowardMasteryStreak = true) => {
       sim.nearMissCount += 1;
+      if (!countsTowardMasteryStreak) return;
       sim.nearMissStreak += 1;
       sim.bestNearMissStreak = Math.max(sim.bestNearMissStreak, sim.nearMissStreak);
     };
@@ -1828,7 +1829,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             } else if (edgeDistance > 1.35) {
               if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
                 sim.edgeRiskCooldown = 4.2;
-                recordNearMiss();
+                recordNearMiss(false);
                 bumpCombo();
                 const bonus = 12 * sim.comboCount;
                 sim.frostEarned += bonus;
