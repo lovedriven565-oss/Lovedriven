@@ -510,7 +510,12 @@ async function startServer() {
 
   app.post('/api/challenge', (req, res) => {
     const ghost = req.body?.ghost;
-    if (!ghost || typeof ghost !== 'object') {
+    if (
+      !ghost ||
+      typeof ghost !== 'object' ||
+      typeof ghost.seed !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(ghost.seed)
+    ) {
       res.status(400).json({ error: 'Invalid challenge payload' });
       return;
     }

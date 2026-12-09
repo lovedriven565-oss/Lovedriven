@@ -207,10 +207,16 @@ export function encodeChallengeToken(ghost: GhostRun): string {
   return toBase64Url(JSON.stringify(payload));
 }
 
+const CHALLENGE_SEED_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isValidChallengeSeed(seed: unknown): seed is string {
+  return typeof seed === 'string' && CHALLENGE_SEED_PATTERN.test(seed);
+}
+
 export function decodeChallengeToken(token: string): GhostRun | null {
   try {
     const raw = JSON.parse(fromBase64Url(token));
-    if (!raw || !Array.isArray(raw.p) || raw.p.length < 8) return null;
+    if (!raw || !Array.isArray(raw.p) || raw.p.length < 8 || !isValidChallengeSeed(raw.d)) return null;
     const samples: GhostSample[] = [];
     for (let i = 0; i + 3 < raw.p.length; i += 4) {
       samples.push({
@@ -226,7 +232,7 @@ export function decodeChallengeToken(token: string): GhostRun | null {
       handle: String(raw.h || '@challenger'),
       skinId: (raw.k as SledSkinId) || 'arctic_carbon',
       finishTime: Number(raw.f) / 100,
-      seed: String(raw.d || ''),
+      seed: raw.d,
       trackId:
         raw.m === 'aurora' || raw.m === 'peak' || raw.m === 'canyon' || raw.m === 'village'
           ? raw.m
@@ -294,7 +300,7 @@ export async function fetchShortChallenge(shortId: string): Promise<GhostRun | n
     const res = await fetch(`${apiBase}/api/challenge/${encodeURIComponent(shortId)}`);
     if (!res.ok) return null;
     const data = (await res.json()) as { ghost?: GhostRun };
-    if (!data.ghost) return null;
+    if (!data.ghost || !isValidChallengeSeed(data.ghost.seed)) return null;
     return { ...data.ghost, isChallengedFriend: true };
   } catch {
     return null;
