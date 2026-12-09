@@ -899,6 +899,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       });
     };
 
+    if (propsRef.current.phase === 'racing') {
+      resetRaceRef.current();
+    }
+
     const input = {
       steerAxis: 0,
       leftKey: false,
