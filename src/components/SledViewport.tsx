@@ -89,6 +89,8 @@ const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
 const _scaleZero = new THREE.Vector3(0, 0, 0);
 const _scaleOne = new THREE.Vector3(1, 1, 1);
+const SLED_EDGE_CLEARANCE = 0.85;
+const PLAYABLE_HALF_WIDTH = TRACK_HALF_WIDTH - SLED_EDGE_CLEARANCE;
 
 function sampleGhostAtTime(ghost: GhostRun, t: number): { z: number; x: number; roll: number } {
   const s = ghost.samples;
@@ -1305,6 +1307,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       iceRutStreakSec: 0,
       edgeRiskTimer: 0,
       edgeRiskCooldown: 0,
+      edgeBumpCooldown: 0,
       edgeRiskSide: 0,
       tricksDone: 0,
       overtakes: 0,
@@ -1435,6 +1438,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.iceRutStreakSec = 0;
       sim.edgeRiskTimer = 0;
       sim.edgeRiskCooldown = 0;
+      sim.edgeBumpCooldown = 0;
       sim.edgeRiskSide = 0;
       sim.tricksDone = 0;
       sim.overtakes = 0;
@@ -2115,6 +2119,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           if (sim.padBoostTimer > 0) sim.padBoostTimer = Math.max(0, sim.padBoostTimer - dt);
           if (sim.landingBoostTimer > 0) sim.landingBoostTimer = Math.max(0, sim.landingBoostTimer - dt);
           if (sim.crashStunTimer > 0) sim.crashStunTimer = Math.max(0, sim.crashStunTimer - dt);
+          if (sim.edgeBumpCooldown > 0) sim.edgeBumpCooldown = Math.max(0, sim.edgeBumpCooldown - dt);
           if (sim.incomingWaveTimer > 0) sim.incomingWaveTimer = Math.max(0, sim.incomingWaveTimer - dt);
           sim.camShake = THREE.MathUtils.damp(sim.camShake, 0, 8, dt);
           sim.camBounceY = THREE.MathUtils.damp(sim.camBounceY, 0, 10, dt);
@@ -2175,12 +2180,32 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.vx = THREE.MathUtils.damp(sim.vx, targetVx, lateralDrag, dt);
           sim.localX += sim.vx * dt;
 
-          if (sim.localX > TRACK_HALF_WIDTH) {
-            sim.localX = TRACK_HALF_WIDTH;
-            sim.vx = -Math.abs(sim.vx) * 0.4;
-          } else if (sim.localX < -TRACK_HALF_WIDTH) {
-            sim.localX = -TRACK_HALF_WIDTH;
-            sim.vx = Math.abs(sim.vx) * 0.4;
+          if (Math.abs(sim.localX) > PLAYABLE_HALF_WIDTH) {
+            const edgeSide = sim.localX >= 0 ? 1 : -1;
+            const impactSpeed = Math.abs(sim.vx);
+            sim.localX = edgeSide * PLAYABLE_HALF_WIDTH;
+            sim.vx = -edgeSide * Math.max(impactSpeed * 0.62, 7.5);
+
+            if (sim.edgeBumpCooldown <= 0) {
+              sim.edgeBumpCooldown = 0.38;
+              sim.speed *= impactSpeed > 12 ? 0.86 : 0.93;
+              sim.camShake = Math.max(sim.camShake, Math.min(0.34, 0.18 + impactSpeed * 0.01));
+              sim.camBounceY = -0.16;
+              spawnSprayBurst(
+                trackCenterX(sim.z, trackWorld.curve) + sim.localX,
+                sim.y,
+                sim.z,
+                18,
+                5.8,
+                4.4,
+                sim.speed
+              );
+              soundEngine.playLandingSnow();
+              hapticImpact(impactSpeed > 12 ? 'medium' : 'light');
+              if (sim.currentZonePhase === 'canyon') {
+                sim.canyonTouches += 1;
+              }
+            }
           }
 
           if (sim.edgeRiskCooldown > 0) {
@@ -2334,7 +2359,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               pendingPerfectLanding = false;
             }
 
-            const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
+            const edgeDistance = PLAYABLE_HALF_WIDTH - Math.abs(sim.localX);
             const edgeSide = sim.localX >= 0 ? 1 : -1;
             const inEdgeRisk = edgeDistance < 0.78 && sim.speed > 38;
             if (inEdgeRisk) {
