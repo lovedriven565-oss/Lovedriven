@@ -104,6 +104,10 @@ export default function App() {
             ...defaults.bestTimes,
             ...(parsed.bestTimes || {}),
           },
+          raceHistory: {
+            ...defaults.raceHistory,
+            ...(parsed.raceHistory || {}),
+          },
           selectedTrack: challengedGhost?.trackId || parsed.selectedTrack || 'glacier',
           name: identity.isTelegram ? identity.name : parsed.name || identity.name,
           handle: identity.isTelegram ? identity.handle : identity.handle,
@@ -367,6 +371,10 @@ export default function App() {
         const isGlobalOrGlacierBest =
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
+        const trackHistory = [
+          ...(prev.raceHistory?.[runSummary.trackId] ?? []),
+          runSummary.finishTime,
+        ].slice(-8);
 
         return {
           ...prev,
@@ -376,6 +384,10 @@ export default function App() {
           bestTimes: {
             ...prev.bestTimes,
             [runSummary.trackId]: nextTrackBest,
+          },
+          raceHistory: {
+            ...prev.raceHistory,
+            [runSummary.trackId]: trackHistory,
           },
           bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
           totalRuns: prev.totalRuns + 1,
@@ -774,6 +786,7 @@ export default function App() {
       {phase === 'finished' && summary && (
         <PostRunModal
           summary={summary}
+          raceHistory={profile.raceHistory[summary.trackId] ?? []}
           roomResults={roomResults}
           playerId={profile.id}
           onRaceAgain={() => {

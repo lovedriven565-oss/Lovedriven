@@ -174,6 +174,7 @@ export interface PlayerProfile {
   starsPassActive: boolean;
   bestTime: number | null;
   bestTimes: Record<TrackModeId, number | null>;
+  raceHistory: Record<TrackModeId, number[]>;
   selectedTrack: TrackModeId;
   bestGhost: GhostRun | null;
   totalRuns: number;

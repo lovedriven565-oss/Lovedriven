@@ -629,6 +629,13 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       canyon: null,
       village: null,
     },
+    raceHistory: {
+      glacier: [],
+      aurora: [],
+      peak: [],
+      canyon: [],
+      village: [],
+    },
     selectedTrack: 'glacier',
     bestGhost: null,
     totalRuns: 0,

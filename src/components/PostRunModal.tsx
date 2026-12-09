@@ -38,6 +38,7 @@ function getCoachTips(summary: RunSummary): string[] {
 
 interface PostRunModalProps {
   summary: RunSummary;
+  raceHistory: number[];
   roomResults: RoomResultEntry[] | null;
   playerId: string;
   onRaceAgain: () => void;
@@ -47,6 +48,7 @@ interface PostRunModalProps {
 
 export const PostRunModal: React.FC<PostRunModalProps> = ({
   summary,
+  raceHistory,
   roomResults,
   playerId,
   onRaceAgain,
@@ -60,6 +62,19 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
   const coachTips = getCoachTips(summary);
+  const history = raceHistory.length > 0 ? raceHistory.slice(-8) : [summary.finishTime];
+  const fastestHistory = Math.min(...history);
+  const slowestHistory = Math.max(...history);
+  const historyRange = Math.max(0.01, slowestHistory - fastestHistory);
+  const previousRunTime = history.length > 1 ? history[history.length - 2] : null;
+  const progressDelta = previousRunTime === null ? null : previousRunTime - summary.finishTime;
+  const wisdomLines = [
+    'Быстрее — не всегда раньше. Ровная линия — тоже скорость.',
+    'Сначала спокойные руки, потом смелая линия.',
+    'Хороший спуск не спорит с горой — он слушает её.',
+    'Один чистый поворот тянет за собой следующий.',
+  ];
+  const wisdomLine = wisdomLines[Math.abs(Math.floor(summary.finishTime * 10)) % wisdomLines.length];
 
   const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
   const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
@@ -182,6 +197,41 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         </div>
 
+        <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[11px] font-semibold text-sky-300">Дневник гонщика</div>
+            {progressDelta !== null && (
+              <div className={`text-[11px] font-mono-num font-bold ${progressDelta >= 0 ? 'text-emerald-400' : 'text-rose-300'}`}>
+                {progressDelta >= 0 ? 'быстрее' : 'медленнее'} на {Math.abs(progressDelta).toFixed(2)}с
+              </div>
+            )}
+          </div>
+          <div className="mt-2.5 flex h-11 items-end gap-1.5" aria-label="Последние результаты на этой трассе">
+            {history.map((time, index) => {
+              const barHeight = 9 + ((slowestHistory - time) / historyRange) * 25;
+              const isCurrent = index === history.length - 1;
+              return (
+                <div
+                  key={`${time.toFixed(2)}-${index}`}
+                  title={`${index + 1}-й заезд: ${time.toFixed(2)}с`}
+                  style={{ height: `${barHeight}px` }}
+                  className={`flex-1 rounded-t-md ${
+                    isCurrent
+                      ? time <= fastestHistory + 0.001
+                        ? 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                        : 'bg-amber-300'
+                      : 'bg-sky-500/45'
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div className="mt-1.5 flex justify-between text-[10px] text-slate-500 font-mono-num">
+            <span>последние {history.length} заездов</span>
+            <span>лучший {fastestHistory.toFixed(2)}с</span>
+          </div>
+        </div>
+
         <div className="mt-4 rounded-xl bg-gradient-to-br from-amber-400/12 to-sky-400/10 border border-amber-300/20 p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
             <Lightbulb className="w-3.5 h-3.5" />
@@ -193,6 +243,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 {tip}
               </div>
             ))}
+            <div className="pt-1 text-[11px] italic leading-relaxed text-amber-100/75">
+              «{wisdomLine}»
+            </div>
           </div>
         </div>
 
