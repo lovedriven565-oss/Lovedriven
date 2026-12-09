@@ -868,7 +868,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let spectatorsLoadCancelled = false;
     let disposeSpectatorsAsset: (() => void) | null = null;
     const spectatorObjects: THREE.Object3D[] = [];
-    const spectatorMixers: THREE.AnimationMixer[] = [];
+    const spectatorMixers: Array<{ mixer: THREE.AnimationMixer; placementZ: number }> = [];
 
     const loadSpectators = () => {
       void loadNormalizedGlbScene(GLB_ASSET_PATHS.villageSpectator, 1.35).then((asset) => {
@@ -891,7 +891,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             const action = mixer.clipAction(clip);
             action.play();
             action.time = (clip.duration * ((index + 1) / (trackWorld.spectatorMatrices.length + 1)));
-            spectatorMixers.push(mixer);
+            spectatorMixers.push({ mixer, placementZ: placementMatrix.elements[14] });
           }
         });
         disposeSpectatorsAsset = asset.dispose;
@@ -1721,7 +1721,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
       heroRiderMixer?.update(dt);
-      spectatorMixers.forEach((mixer) => mixer.update(dt));
+      spectatorMixers.forEach(({ mixer, placementZ }) => {
+        if (placementZ - sim.z < 240) mixer.update(dt);
+      });
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
