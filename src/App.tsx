@@ -176,6 +176,7 @@ export default function App() {
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
   const latestProfileRef = useRef(profile);
+  const lastLocalProgressionFingerprintRef = useRef(profileProgressionFingerprint(profile));
   const profileServerReadyRef = useRef(false);
   const profileSaveTimerRef = useRef<number | null>(null);
   const lastServerProfileJsonRef = useRef<string | null>(null);
@@ -262,13 +263,17 @@ export default function App() {
 
   useEffect(() => {
     latestProfileRef.current = profile;
+    const progressionFingerprint = profileProgressionFingerprint(profile);
+    const progressionChanged = progressionFingerprint !== lastLocalProgressionFingerprintRef.current;
+    lastLocalProgressionFingerprintRef.current = progressionFingerprint;
+
     let serialized = '';
     try {
       serialized = JSON.stringify(profile);
       const previous = localStorage.getItem(STORAGE_KEY);
       if (previous !== serialized) {
         localStorage.setItem(STORAGE_KEY, serialized);
-        if (previous !== null) {
+        if (previous !== null && progressionChanged) {
           localStorage.setItem(STORAGE_UPDATED_KEY, String(Date.now()));
         }
       }
