@@ -696,6 +696,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     loadInstancedScenicDecor(GLB_ASSET_PATHS.villageLantern, 3.3, trackWorld.villageLanternMatrices, 6200);
     loadInstancedScenicDecor(GLB_ASSET_PATHS.snowman, 1.35, trackWorld.snowmanMatrices, 6800);
     loadInstancedScenicDecor(GLB_ASSET_PATHS.marketStall, 2.75, trackWorld.marketStallMatrices, 7200);
+    loadInstancedScenicDecor(GLB_ASSET_PATHS.villageClutter, 2.1, trackWorld.villageClutterMatrices, 7400);
     loadInstancedScenicDecor(GLB_ASSET_PATHS.villageTree, 3.7, trackWorld.villageTreeMatrices, 7600);
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation

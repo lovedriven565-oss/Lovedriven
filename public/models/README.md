@@ -26,6 +26,7 @@
 - `village_tree.glb` — low-poly наряженная снежная деревенская ёлка (высота ~3.7 м, instanced вне playable width).
 - `ski_lift_tower.glb` — low-poly старая опора канатного подъёмника с роликами и тросом (высота ~8.4 м, instanced как фоновая опора с частично скрытым основанием вне playable width).
 - `tree_grove.glb` — low-poly снежный островок с двумя ёлками и камнями (высота ~4.8 м, instanced вне playable width как цельная сценическая рощица).
+- `village_clutter.glb` — low-poly деревенский clutter-кластер: стойка с санями, дрова, бочки и подарочные ящики (высота ~2.1 м, instanced вне playable width).
 
 ## Требования под Telegram WebView (60 FPS)
 
