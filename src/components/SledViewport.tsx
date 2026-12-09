@@ -1345,6 +1345,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       hudTimer: 0,
       wasInSlipstream: false,
       slipstreamAssistTimer: 0,
+      slipstreamAssistGhostId: null as string | null,
       wasOnIceRut: false,
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
@@ -1476,6 +1477,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.hudTimer = 0;
       sim.wasInSlipstream = false;
       sim.slipstreamAssistTimer = 0;
+      sim.slipstreamAssistGhostId = null;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
       gameplayElapsed = 0;
@@ -2018,6 +2020,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
           let inSlipstream = false;
           let slipTarget: string | null = null;
+          let slipGhostId: string | null = null;
           let aheadCount = 0;
           let leadRivalZ = 0;
 
@@ -2095,12 +2098,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz > 3.5 && dz < 26 && Math.abs(sample.x - sim.localX) < 2.8) {
                 inSlipstream = true;
                 slipTarget = g.ghost.racerName;
+                slipGhostId = g.ghost.id;
               }
 
               if (!g.passed && sim.z > sample.z + 2 && sim.z > 80) {
                 g.passed = true;
                 sim.overtakes += 1;
-                if (sim.slipstreamAssistTimer > 0) sim.ghostSlipstreamOvertakes += 1;
+                if (sim.slipstreamAssistTimer > 0 && sim.slipstreamAssistGhostId === g.ghost.id) {
+                  sim.ghostSlipstreamOvertakes += 1;
+                }
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 25);
                 const bonus = 35 * sim.comboCount;
@@ -2114,8 +2120,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
           if (inSlipstream) {
             sim.slipstreamAssistTimer = 0.9;
+            if (slipGhostId) sim.slipstreamAssistGhostId = slipGhostId;
           } else {
             sim.slipstreamAssistTimer = Math.max(0, sim.slipstreamAssistTimer - dt);
+            if (sim.slipstreamAssistTimer === 0) sim.slipstreamAssistGhostId = null;
           }
 
           if (inSlipstream && !sim.wasInSlipstream) {
