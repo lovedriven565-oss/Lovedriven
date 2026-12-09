@@ -1186,7 +1186,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const renderQualityLevels = [
       { pixelRatio: basePixelRatio, snowfall: 360, streaks: 44 },
       { pixelRatio: Math.min(basePixelRatio, 1.5), snowfall: 250, streaks: 32 },
-      { pixelRatio: 1, snowfall: 150, streaks: 22 },
+      { pixelRatio: Math.min(1, basePixelRatio), snowfall: 150, streaks: 22 },
     ];
     let renderQualityLevel = 0;
     let activeSnowfallCount = renderQualityLevels[0].snowfall;
