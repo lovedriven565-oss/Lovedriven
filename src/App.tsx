@@ -238,6 +238,7 @@ export default function App() {
   const [challengedGhost, setChallengedGhost] = useState<GhostRun | null>(() =>
     deepLink.challengeToken ? decodeChallengeToken(deepLink.challengeToken) : null
   );
+  const [challengeDeepLinkResolved, setChallengeDeepLinkResolved] = useState(() => !deepLink.challengeShortId);
 
   const [profile, setProfile] = useState<PlayerProfile>(() => {
     const defaults = createDefaultProfile(identity);
@@ -379,15 +380,17 @@ export default function App() {
     soundEngine.setMuted(profile.muted);
 
     if (deepLink.challengeShortId) {
-      fetchShortChallenge(deepLink.challengeShortId).then((ghost) => {
-        if (ghost) {
-          setChallengedGhost(ghost);
-          if (ghost.trackId) {
-            setProfile((prev) => ({ ...prev, selectedTrack: ghost.trackId! }));
+      fetchShortChallenge(deepLink.challengeShortId)
+        .then((ghost) => {
+          if (ghost) {
+            setChallengedGhost(ghost);
+            if (ghost.trackId) {
+              setProfile((prev) => ({ ...prev, selectedTrack: ghost.trackId! }));
+            }
+            showToast(`Вызов загружен: ${ghost.racerName}`);
           }
-          showToast(`Вызов загружен: ${ghost.racerName}`);
-        }
-      });
+        })
+        .finally(() => setChallengeDeepLinkResolved(true));
     }
   }, []);
 
@@ -786,13 +789,22 @@ export default function App() {
       !profileServerResolved ||
       phase !== 'menu' ||
       profile.totalRuns > 0 ||
-      deepLink.roomCode
+      deepLink.roomCode ||
+      (deepLink.challengeShortId && !challengeDeepLinkResolved)
     ) {
       return;
     }
     firstAutoStartRef.current = true;
     handleStartRace();
-  }, [deepLink.roomCode, handleStartRace, phase, profile.totalRuns, profileServerResolved]);
+  }, [
+    challengeDeepLinkResolved,
+    deepLink.challengeShortId,
+    deepLink.roomCode,
+    handleStartRace,
+    phase,
+    profile.totalRuns,
+    profileServerResolved,
+  ]);
 
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
