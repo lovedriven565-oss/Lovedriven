@@ -120,7 +120,9 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as PlayerProfile;
-        return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
+        if (parsed.id === identity.id) {
+          return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
+        }
       }
     } catch {
       // Fallback to fresh profile
