@@ -452,7 +452,7 @@ export function advanceDailyGoal(
         ? summary.iceRutMeters
         : goal.type === 'tricks'
           ? summary.tricksDone
-          : summary.overtakes;
+          : summary.ghostSlipstreamOvertakes ?? 0;
 
   if (current.completed) {
     return { state: current, newlyCompleted: false, goal };

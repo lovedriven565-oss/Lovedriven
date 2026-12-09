@@ -766,6 +766,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       edgeRiskSide: 0,
       tricksDone: 0,
       overtakes: 0,
+      ghostSlipstreamOvertakes: 0,
       frostEarned: 0,
       crystalsEarned: 0,
       comboCount: 1,
@@ -787,6 +788,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       finished: false,
       hudTimer: 0,
       wasInSlipstream: false,
+      slipstreamAssistTimer: 0,
       wasOnIceRut: false,
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
@@ -871,6 +873,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.edgeRiskSide = 0;
       sim.tricksDone = 0;
       sim.overtakes = 0;
+      sim.ghostSlipstreamOvertakes = 0;
       sim.frostEarned = 0;
       sim.crystalsEarned = 0;
       sim.comboCount = 1;
@@ -892,6 +895,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.finished = false;
       sim.hudTimer = 0;
       sim.wasInSlipstream = false;
+      sim.slipstreamAssistTimer = 0;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
       ghostRigs.forEach((g) => {
@@ -1440,6 +1444,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (!g.passed && sim.z > sample.z + 2 && sim.z > 80) {
                 g.passed = true;
                 sim.overtakes += 1;
+                if (sim.slipstreamAssistTimer > 0) sim.ghostSlipstreamOvertakes += 1;
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 25);
                 const bonus = 35 * sim.comboCount;
@@ -1449,6 +1454,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 hapticNotify('success');
               }
             });
+          }
+
+          if (inSlipstream) {
+            sim.slipstreamAssistTimer = 0.9;
+          } else {
+            sim.slipstreamAssistTimer = Math.max(0, sim.slipstreamAssistTimer - dt);
           }
 
           if (inSlipstream && !sim.wasInSlipstream) {
@@ -2062,6 +2073,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               iceRutMeters: Math.round(sim.iceRutMeters),
               tricksDone: sim.tricksDone,
               overtakes: sim.overtakes,
+              ghostSlipstreamOvertakes: sim.ghostSlipstreamOvertakes,
               maxSpeedKmh: sim.maxSpeedKmh,
               peakCombo: sim.peakCombo,
               beatFriendName: beatChallenged ? beatChallenged.ghost.racerName : null,
