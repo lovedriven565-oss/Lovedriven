@@ -24,6 +24,8 @@
 - `snow_barricade.glb` — low-poly деревянное снежное укрытие/барьер у обочины плато и деревни (высота ~1.15 м, instanced вне playable width).
 - `market_stall.glb` — low-poly деревенская рыночная лавка с тёплыми фонарями и полосатым навесом (высота ~2.75 м, instanced вне playable width).
 - `village_tree.glb` — low-poly наряженная снежная деревенская ёлка (высота ~3.7 м, instanced вне playable width).
+- `ski_lift_tower.glb` — low-poly старая опора канатного подъёмника с роликами и тросом (высота ~8.4 м, instanced как фоновая опора с частично скрытым основанием вне playable width).
+- `tree_grove.glb` — low-poly снежный островок с двумя ёлками и камнями (высота ~4.8 м, instanced вне playable width как цельная сценическая рощица).
 
 ## Требования под Telegram WebView (60 FPS)
 

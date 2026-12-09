@@ -23,6 +23,8 @@ export const GLB_ASSET_PATHS = {
   snowBarricade: '/models/snow_barricade.glb',
   marketStall: '/models/market_stall.glb',
   villageTree: '/models/village_tree.glb',
+  skiLiftTower: '/models/ski_lift_tower.glb',
+  treeGrove: '/models/tree_grove.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();

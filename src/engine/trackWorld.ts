@@ -117,6 +117,8 @@ export interface TrackWorld {
   snowBarricadeMatrices: THREE.Matrix4[];
   marketStallMatrices: THREE.Matrix4[];
   villageTreeMatrices: THREE.Matrix4[];
+  skiLiftTowerMatrices: THREE.Matrix4[];
+  treeGroveMatrices: THREE.Matrix4[];
   proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
@@ -775,6 +777,13 @@ export function buildTrackWorld(
   ];
   const villageTreeMatrices = [
     scaleScenicMatrix(makeScenicMatrix(trackLength - 30, 1, 5.7, 0.02), 1),
+  ];
+  const skiLiftTowerMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.3, 1, 7.5, -6.2), 1),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.82, 1, 8.0, -6.2), 0.94),
+  ];
+  const treeGroveMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.42, -1, 9.0, -0.8), 1),
   ];
 
   const timberMat = new THREE.MeshStandardMaterial({
@@ -1525,6 +1534,8 @@ export function buildTrackWorld(
     snowBarricadeMatrices,
     marketStallMatrices,
     villageTreeMatrices,
+    skiLiftTowerMatrices,
+    treeGroveMatrices,
     proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,
