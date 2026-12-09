@@ -247,6 +247,35 @@ function apiPlayerIdFromRequest(req: express.Request): string | null {
   return verifiedId === playerId ? verifiedId : null;
 }
 
+function storedChallengeCreatorId(shortId: string): string | null {
+  const rawId = shortId.replace(/^c_/, '').toLowerCase();
+  const ghost = storedChallenges.get(rawId)?.ghost;
+  if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return null;
+  const creatorId = (ghost as Record<string, unknown>).creatorId;
+  return typeof creatorId === 'string' && creatorId.trim() ? creatorId.trim().slice(0, 40) : null;
+}
+
+function verifiedReferrerIdFromRequest(req: express.Request, playerId: string): string | null {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') {
+    const devReferrerId = typeof body.referrerId === 'string' ? body.referrerId.trim().slice(0, 40) : '';
+    return devReferrerId || null;
+  }
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return null;
+  const verified = parseVerifiedTelegramInitData(req.header('x-telegram-init-data') || '', botToken);
+  if (!verified || verified.playerId !== playerId || !verified.startParam) return null;
+
+  if (verified.startParam.startsWith('ref_')) {
+    return verified.startParam.slice(4).trim().slice(0, 40) || null;
+  }
+  if (verified.startParam.startsWith('c_')) {
+    return storedChallengeCreatorId(verified.startParam.trim().slice(0, 40));
+  }
+  return null;
+}
+
 function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const profile = raw as Record<string, unknown>;
@@ -318,7 +347,12 @@ function telegramInitDataFromMessage(msg: Record<string, unknown>): string {
   return typeof auth?.initData === 'string' ? auth.initData : '';
 }
 
-function verifyTelegramInitData(initData: string, botToken: string): string | null {
+interface VerifiedTelegramPayload {
+  playerId: string;
+  startParam: string | null;
+}
+
+function parseVerifiedTelegramInitData(initData: string, botToken: string): VerifiedTelegramPayload | null {
   try {
     const params = new URLSearchParams(initData);
     const hash = params.get('hash');
@@ -344,10 +378,18 @@ function verifyTelegramInitData(initData: string, botToken: string): string | nu
     const userRaw = params.get('user');
     if (!userRaw) return null;
     const user = JSON.parse(userRaw) as { id?: number | string };
-    return user.id ? `tg_${user.id}` : null;
+    if (!user.id) return null;
+    return {
+      playerId: `tg_${user.id}`,
+      startParam: params.get('start_param'),
+    };
   } catch {
     return null;
   }
+}
+
+function verifyTelegramInitData(initData: string, botToken: string): string | null {
+  return parseVerifiedTelegramInitData(initData, botToken)?.playerId || null;
 }
 
 function isVerifiedPlayerMessage(msg: Record<string, unknown>, player: PlayerInput): boolean {
@@ -610,7 +652,7 @@ async function startServer() {
       res.status(401).json({ error: 'Telegram profile auth failed' });
       return;
     }
-    const referrerId = typeof req.body?.referrerId === 'string' ? req.body.referrerId.trim().slice(0, 40) : '';
+    const referrerId = verifiedReferrerIdFromRequest(req, playerId);
     if (!referrerId || referrerId === playerId) {
       res.status(400).json({ error: 'Invalid referrerId' });
       return;

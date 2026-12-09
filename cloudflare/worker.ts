@@ -165,7 +165,12 @@ function hexFromBuffer(buffer: ArrayBuffer): string {
     .join('');
 }
 
-async function verifyTelegramInitData(initData: string, botToken: string): Promise<string | null> {
+interface VerifiedTelegramPayload {
+  playerId: string;
+  startParam: string | null;
+}
+
+async function parseVerifiedTelegramInitData(initData: string, botToken: string): Promise<VerifiedTelegramPayload | null> {
   try {
     const params = new URLSearchParams(initData);
     const hash = params.get('hash');
@@ -205,10 +210,18 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
     const userRaw = params.get('user');
     if (!userRaw) return null;
     const user = JSON.parse(userRaw) as { id?: number | string };
-    return user.id ? `tg_${user.id}` : null;
+    if (!user.id) return null;
+    return {
+      playerId: `tg_${user.id}`,
+      startParam: params.get('start_param'),
+    };
   } catch {
     return null;
   }
+}
+
+async function verifyTelegramInitData(initData: string, botToken: string): Promise<string | null> {
+  return (await parseVerifiedTelegramInitData(initData, botToken))?.playerId || null;
 }
 
 async function isVerifiedPlayerMessage(
@@ -743,6 +756,41 @@ export class MatchmakerDO {
     return Object.keys(record?.referees || {}).length;
   }
 
+  private async challengeCreatorId(shortId: string): Promise<string | null> {
+    const rawId = shortId.replace(/^c_/, '').toLowerCase();
+    const stored = await this.state.storage.get<unknown>(`ch_${rawId}`);
+    const ghost = isStoredChallengeRecord(stored)
+      ? stored.ghost
+      : sanitizeChallengeGhost(compactLegacyChallengeGhost(stored));
+    if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return null;
+    const creatorId = (ghost as Record<string, unknown>).creatorId;
+    return typeof creatorId === 'string' && creatorId.trim() ? creatorId.trim().slice(0, 40) : null;
+  }
+
+  private async verifiedReferrerIdFromRequest(
+    request: Request,
+    body: Record<string, unknown>,
+    playerId: string
+  ): Promise<string | null> {
+    if (this.env.ALLOW_UNVERIFIED_CLIENTS === 'true') {
+      const devReferrerId = typeof body.referrerId === 'string' ? body.referrerId.trim().slice(0, 40) : '';
+      return devReferrerId || null;
+    }
+
+    const botToken = this.env.TELEGRAM_BOT_TOKEN?.trim();
+    if (!botToken) return null;
+    const verified = await parseVerifiedTelegramInitData(request.headers.get('x-telegram-init-data') || '', botToken);
+    if (!verified || verified.playerId !== playerId || !verified.startParam) return null;
+
+    if (verified.startParam.startsWith('ref_')) {
+      return verified.startParam.slice(4).trim().slice(0, 40) || null;
+    }
+    if (verified.startParam.startsWith('c_')) {
+      return this.challengeCreatorId(verified.startParam.trim().slice(0, 40));
+    }
+    return null;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
@@ -762,7 +810,7 @@ export class MatchmakerDO {
         return Response.json({ count: await this.referralCount(playerId) });
       }
 
-      const referrerId = typeof body.referrerId === 'string' ? body.referrerId.trim().slice(0, 40) : '';
+      const referrerId = await this.verifiedReferrerIdFromRequest(request, body, playerId);
       if (!referrerId || referrerId === playerId) {
         return Response.json({ error: 'Invalid referrerId' }, { status: 400 });
       }
