@@ -192,7 +192,8 @@ function normalizeProfileSnapshot(
     latestGhost: legacyLatestGhost,
     ...parsedWithoutLegacyGhosts
   } = legacyFields;
-  const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost]);
+  const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
+  const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost, ...storedMasterGhosts]);
   const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
   return {
     ...defaults,
