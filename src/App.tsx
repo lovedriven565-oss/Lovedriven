@@ -429,8 +429,12 @@ export default function App() {
       localUpdatedAt = 0;
     }
 
-    loadServerProfile(identity.id).then((remote) => {
+    loadServerProfile(identity.id).then((result) => {
       if (cancelled) return;
+      if (result.failed) {
+        return;
+      }
+      const remote = result.record;
       const localChangedWhileLoading =
         profileProgressionFingerprint(latestProfileRef.current) !== profileProgressionFingerprint(initialProfile);
       const shouldAdoptRemote =

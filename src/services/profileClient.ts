@@ -6,6 +6,11 @@ export interface RemoteProfileRecord {
   updatedAt: number;
 }
 
+export interface ServerProfileLoadResult {
+  record: RemoteProfileRecord | null;
+  failed: boolean;
+}
+
 function resolveApiBaseUrl(): string {
   const explicit = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
   if (explicit) return explicit.replace(/\/+$/, '');
@@ -56,8 +61,24 @@ async function postProfileApi<T>(path: string, payload: Record<string, unknown>)
   }
 }
 
-export async function loadServerProfile(playerId: string): Promise<RemoteProfileRecord | null> {
-  return postProfileApi<RemoteProfileRecord>('/api/profile/get', { playerId });
+export async function loadServerProfile(playerId: string): Promise<ServerProfileLoadResult> {
+  const payload = await postProfileApi<{ profile: PlayerProfile | null; updatedAt: number }>(
+    '/api/profile/get',
+    { playerId }
+  );
+  if (!payload) {
+    return { record: null, failed: true };
+  }
+  if (!payload.profile) {
+    return { record: null, failed: false };
+  }
+  return {
+    record: {
+      profile: payload.profile,
+      updatedAt: Number(payload.updatedAt) || 0,
+    },
+    failed: false,
+  };
 }
 
 export async function saveServerProfile(profile: PlayerProfile): Promise<RemoteProfileRecord | null> {
