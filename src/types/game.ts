@@ -80,6 +80,7 @@ export interface GhostRun {
   trackId?: TrackModeId;
   isChallengedFriend?: boolean;
   isSyntheticClub?: boolean;
+  isCompacted?: boolean;
   samples: GhostSample[];
 }
 
