@@ -94,15 +94,15 @@ function profileProgressionFingerprint(profile: PlayerProfile): string {
   return JSON.stringify(progression);
 }
 
-const MAX_STORED_GHOST_SAMPLES = 160;
+const MAX_STORED_GHOST_SAMPLES = 96;
 
 function compactGhostForProfile(ghost: GhostRun): GhostRun {
-  if (ghost.isCompacted) return ghost;
+  if (ghost.isCompacted && ghost.samples.length <= MAX_STORED_GHOST_SAMPLES) return ghost;
   const lastSampleIndex = ghost.samples.length - 1;
-  const stride = Math.max(
-    2,
-    Math.ceil((ghost.samples.length - 1) / (MAX_STORED_GHOST_SAMPLES - 1))
-  );
+  const stride =
+    ghost.samples.length <= MAX_STORED_GHOST_SAMPLES
+      ? 1
+      : Math.ceil((ghost.samples.length - 1) / (MAX_STORED_GHOST_SAMPLES - 1));
   const retainedSamples = ghost.samples.filter((_, index) => index % stride === 0);
   const lastSample = ghost.samples[lastSampleIndex];
   if (lastSample && retainedSamples[retainedSamples.length - 1] !== lastSample) {
@@ -131,6 +131,27 @@ type LegacyGhostProfileFields = {
   latestGhost?: GhostRun | null;
 };
 
+function normalizeBestGhosts(
+  storedGhosts: PlayerProfile['bestGhosts'] | undefined,
+  legacyGhosts: Array<GhostRun | null | undefined>
+): PlayerProfile['bestGhosts'] {
+  const normalized: PlayerProfile['bestGhosts'] = {};
+  const addGhost = (ghost: GhostRun | null | undefined) => {
+    if (!ghost) return;
+    const trackId = ghost.trackId || 'glacier';
+    if (!(trackId in TRACK_CONFIGS)) return;
+    const compacted = compactGhostForProfile(ghost);
+    const existing = normalized[trackId];
+    if (!existing || compacted.finishTime < existing.finishTime) {
+      normalized[trackId] = compacted;
+    }
+  };
+
+  Object.values(storedGhosts || {}).forEach(addGhost);
+  legacyGhosts.forEach(addGhost);
+  return normalized;
+}
+
 function normalizeMasterGhosts(
   storedGhosts: PlayerProfile['masterGhosts'] | undefined,
   legacyGhosts: Array<GhostRun | null | undefined>
@@ -138,12 +159,18 @@ function normalizeMasterGhosts(
   const currentSeed = getTodaySeed();
   const normalized: PlayerProfile['masterGhosts'] = {};
   const addGhost = (ghost: GhostRun | null | undefined) => {
-    if (!ghost || ghost.seed !== currentSeed) return;
+    if (!ghost) return;
     const trackId = ghost.trackId || 'glacier';
     if (!(trackId in TRACK_CONFIGS)) return;
     const compacted = compactGhostForProfile(ghost);
     const existing = normalized[trackId];
-    if (!existing || compacted.finishTime < existing.finishTime) {
+    const candidateIsCurrent = compacted.seed === currentSeed;
+    const existingIsCurrent = existing?.seed === currentSeed;
+    if (
+      !existing ||
+      (candidateIsCurrent && !existingIsCurrent) ||
+      (candidateIsCurrent === existingIsCurrent && compacted.finishTime < existing.finishTime)
+    ) {
       normalized[trackId] = compacted;
     }
   };
@@ -165,7 +192,8 @@ function normalizeProfileSnapshot(
     latestGhost: legacyLatestGhost,
     ...parsedWithoutLegacyGhosts
   } = legacyFields;
-  const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyBestGhost, legacyLatestGhost]);
+  const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost]);
+  const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
   return {
     ...defaults,
     ...parsedWithoutLegacyGhosts,
@@ -185,6 +213,7 @@ function normalizeProfileSnapshot(
     selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
     name: identity.isTelegram ? identity.name : parsed.name || identity.name,
     handle: identity.isTelegram ? identity.handle : identity.handle,
+    bestGhosts,
     masterGhosts,
     squad: (parsed.squad || []).filter((member) => member.verified === true),
     starsPassActive: false,
@@ -660,6 +689,16 @@ export default function App() {
         const earnedNow = evaluateMasteryChallenges(runSummary).filter(
           (badge) => !existingBadges.includes(badge)
         );
+        const existingBestGhost = prev.bestGhosts?.[runSummary.trackId];
+        const shouldStoreBestGhost =
+          !runSummary.isOnlineDuel &&
+          (!existingBestGhost || runSummary.finishTime < existingBestGhost.finishTime);
+        const bestGhosts = shouldStoreBestGhost
+          ? {
+              ...(prev.bestGhosts || {}),
+              [runSummary.trackId]: profileRecordedGhost,
+            }
+          : (prev.bestGhosts || {});
         const existingMasterGhost = prev.masterGhosts?.[runSummary.trackId];
         const shouldStoreMasterGhost =
           !runSummary.isOnlineDuel &&
@@ -701,6 +740,7 @@ export default function App() {
             ...prev.masteryBadges,
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
+          bestGhosts,
           masterGhosts,
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),

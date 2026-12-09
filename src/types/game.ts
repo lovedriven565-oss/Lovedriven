@@ -206,6 +206,7 @@ export interface PlayerProfile {
   raceHistory: Record<TrackModeId, number[]>;
   masteryBadges: Record<TrackModeId, MasteryChallengeId[]>;
   selectedTrack: TrackModeId;
+  bestGhosts: Partial<Record<TrackModeId, GhostRun>>;
   masterGhosts: Partial<Record<TrackModeId, GhostRun>>;
   totalRuns: number;
   masterLineEnabled: boolean;

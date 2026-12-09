@@ -906,6 +906,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       village: [],
     },
     selectedTrack: 'glacier',
+    bestGhosts: {},
     masterGhosts: {},
     totalRuns: 0,
     masterLineEnabled: false,
