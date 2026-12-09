@@ -442,6 +442,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const width = mount.clientWidth || window.innerWidth;
     const height = mount.clientHeight || window.innerHeight;
+    const viewportSize = { width, height };
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -1181,6 +1182,65 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     sparkPoints.frustumCulled = false;
     scene.add(sparkPoints);
 
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+    const renderQualityLevels = [
+      { pixelRatio: basePixelRatio, snowfall: 360, streaks: 44 },
+      { pixelRatio: Math.min(basePixelRatio, 1.5), snowfall: 250, streaks: 32 },
+      { pixelRatio: 1, snowfall: 150, streaks: 22 },
+    ];
+    let renderQualityLevel = 0;
+    let activeSnowfallCount = renderQualityLevels[0].snowfall;
+    let activeStreakCount = renderQualityLevels[0].streaks;
+    let qualityShiftCooldownSec = 0;
+    let perfWindowSec = 0;
+    let perfWindowFrames = 0;
+    let highQualityWindowSec = 0;
+
+    const applyRenderQuality = (level: number) => {
+      renderQualityLevel = THREE.MathUtils.clamp(level, 0, renderQualityLevels.length - 1);
+      const quality = renderQualityLevels[renderQualityLevel];
+      activeSnowfallCount = quality.snowfall;
+      activeStreakCount = quality.streaks;
+      renderer.setPixelRatio(quality.pixelRatio);
+      renderer.setSize(viewportSize.width, viewportSize.height);
+      sunLight.castShadow = !isSoftwareGl && renderQualityLevel === 0;
+      rimLight.visible = renderQualityLevel < 2;
+      zoneAccentLight.visible = renderQualityLevel < 2;
+      pGeo.setDrawRange(0, activeSnowfallCount);
+      streakGeo.setDrawRange(0, activeStreakCount * 2);
+      qualityShiftCooldownSec = 2.5;
+    };
+
+    const updateAdaptiveQuality = (rawDelta: number, racing: boolean) => {
+      qualityShiftCooldownSec = Math.max(0, qualityShiftCooldownSec - rawDelta);
+      if (!racing || rawDelta <= 0 || rawDelta > 0.75) {
+        perfWindowSec = 0;
+        perfWindowFrames = 0;
+        return;
+      }
+
+      perfWindowSec += rawDelta;
+      perfWindowFrames += 1;
+      if (perfWindowSec < 1.2) return;
+
+      const avgFps = perfWindowFrames / perfWindowSec;
+      if (avgFps < 47 && renderQualityLevel < renderQualityLevels.length - 1 && qualityShiftCooldownSec <= 0) {
+        applyRenderQuality(renderQualityLevel + 1);
+        highQualityWindowSec = 0;
+      } else if (avgFps > 56 && renderQualityLevel > 0) {
+        highQualityWindowSec += perfWindowSec;
+        if (highQualityWindowSec >= 5 && qualityShiftCooldownSec <= 0) {
+          applyRenderQuality(renderQualityLevel - 1);
+          highQualityWindowSec = 0;
+        }
+      } else {
+        highQualityWindowSec = 0;
+      }
+
+      perfWindowSec = 0;
+      perfWindowFrames = 0;
+    };
+
     const sim = {
       z: 0,
       localX: 0,
@@ -1560,6 +1620,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       if (!mount) return;
       const w = mount.clientWidth || window.innerWidth;
       const h = mount.clientHeight || window.innerHeight;
+      viewportSize.width = w;
+      viewportSize.height = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -1626,6 +1688,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      updateAdaptiveQuality(rawDelta, curPhase === 'racing');
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
       const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
@@ -1723,7 +1786,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         zoneAccentLight.color.copy(useLanterns ? zColors.lanternGlow : zColors.crystalGlow);
         zoneAccentLight.intensity = THREE.MathUtils.damp(
           zoneAccentLight.intensity,
-          (useLanterns ? 26 : 22) * anchorWeight,
+          (useLanterns ? 26 : 22) * anchorWeight * (renderQualityLevel === 1 ? 0.55 : 1),
           5,
           dt
         );
@@ -2430,7 +2493,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             8,
             dt
           );
-          for (let i = 0; i < streakCount; i++) {
+          for (let i = 0; i < activeStreakCount; i++) {
             streakOffsets[i * 3 + 2] -= dt * (sim.speed * 1.45);
             if (streakOffsets[i * 3 + 2] < -4) {
               streakOffsets[i * 3 + 2] = 22 + Math.random() * 10;
@@ -2699,7 +2762,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       syncMasterLine();
       skyDome.mesh.position.copy(camera.position);
 
-      for (let i = 0; i < particleCount; i++) {
+      for (let i = 0; i < activeSnowfallCount; i++) {
         pOffsets[i * 3 + 1] -= dt * 3.8;
         if (pOffsets[i * 3 + 1] < -2) pOffsets[i * 3 + 1] = 15;
         pPositions[i * 3] = camera.position.x + pOffsets[i * 3];
