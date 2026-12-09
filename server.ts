@@ -198,6 +198,42 @@ function persistStoredProfiles() {
   fs.renameSync(tmpPath, PROFILE_STORE_PATH);
 }
 
+const REFERRAL_STORE_PATH = process.env.REFERRAL_STORE_PATH
+  ? path.resolve(process.env.REFERRAL_STORE_PATH)
+  : path.resolve(os.homedir(), '.ice-chute', 'referrals.json');
+
+function loadStoredReferrals() {
+  try {
+    const raw = fs.readFileSync(REFERRAL_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, Record<string, number>>;
+    Object.entries(parsed).forEach(([referrerId, referees]) => {
+      if (!referees || typeof referees !== 'object' || Array.isArray(referees)) return;
+      const entries = new Map<string, number>();
+      Object.entries(referees).forEach(([playerId, openedAt]) => {
+        if (typeof openedAt === 'number' && Number.isFinite(openedAt)) entries.set(playerId, openedAt);
+      });
+      if (entries.size > 0) referralOpens.set(referrerId, entries);
+    });
+  } catch {
+    // Missing or corrupt local dev store starts empty
+  }
+}
+
+function persistStoredReferrals() {
+  fs.mkdirSync(path.dirname(REFERRAL_STORE_PATH), { recursive: true });
+  const payload = JSON.stringify(
+    Object.fromEntries(
+      Array.from(referralOpens.entries()).map(([referrerId, referees]) => [
+        referrerId,
+        Object.fromEntries(referees),
+      ])
+    )
+  );
+  const tmpPath = `${REFERRAL_STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, payload);
+  fs.renameSync(tmpPath, REFERRAL_STORE_PATH);
+}
+
 function apiPlayerIdFromRequest(req: express.Request): string | null {
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const playerId = typeof body.playerId === 'string' ? body.playerId.trim().slice(0, 40) : '';
@@ -517,6 +553,7 @@ function computeAndBroadcastResults(room: Room) {
 
 async function startServer() {
   loadStoredProfiles();
+  loadStoredReferrals();
   const app = express();
   app.use(express.json({ limit: '128kb' }));
 
@@ -583,6 +620,12 @@ async function startServer() {
     if (recorded) {
       opens.set(playerId, Date.now());
       referralOpens.set(referrerId, opens);
+      try {
+        persistStoredReferrals();
+      } catch {
+        res.status(500).json({ error: 'Referral persistence failed' });
+        return;
+      }
     }
     res.json({ count: opens.size, recorded });
   });
