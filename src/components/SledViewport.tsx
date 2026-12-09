@@ -2186,6 +2186,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             sim.localX = edgeSide * PLAYABLE_HALF_WIDTH;
             sim.vx = -edgeSide * Math.max(impactSpeed * 0.62, 7.5);
 
+            const collisionZonePhase = computeZoneProgress(
+              sim.z,
+              trackWorld.trackLength,
+              cfg.zoneCutoffs
+            ).phase;
+            if (collisionZonePhase === 'canyon') {
+              sim.canyonTouches += 1;
+            }
+
             if (sim.edgeBumpCooldown <= 0) {
               sim.edgeBumpCooldown = 0.38;
               sim.speed *= impactSpeed > 12 ? 0.86 : 0.93;
@@ -2202,9 +2211,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               );
               soundEngine.playLandingSnow();
               hapticImpact(impactSpeed > 12 ? 'medium' : 'light');
-              if (sim.currentZonePhase === 'canyon') {
-                sim.canyonTouches += 1;
-              }
             }
           }
 
