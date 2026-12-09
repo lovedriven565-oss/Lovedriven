@@ -1478,6 +1478,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.slipstreamAssistTimer = 0;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
+      gameplayElapsed = 0;
       pendingPerfectLanding = false;
       snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
@@ -1682,6 +1683,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let gameplayElapsed = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1730,6 +1732,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       const gameplayPaused = propsRef.current.paused && propsRef.current.phase === 'racing';
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
+      gameplayElapsed += dt;
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach(({ mixer, placementZ }) => {
         if (placementZ - sim.z < 240) mixer.update(dt);
@@ -1987,8 +1990,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           for (let i = 0; i < trackWorld.rollingBoulders.length; i++) {
             const b = trackWorld.rollingBoulders[i];
             if (Math.abs(b.z - sim.z) < 160) {
-              const offset = Math.sin(elapsedGlobal * b.speed + b.phase) * b.amp;
-              const velX = Math.cos(elapsedGlobal * b.speed + b.phase) * b.amp * b.speed;
+              const offset = Math.sin(gameplayElapsed * b.speed + b.phase) * b.amp;
+              const velX = Math.cos(gameplayElapsed * b.speed + b.phase) * b.amp * b.speed;
               b.x = b.baseCx + offset;
               const localOff = b.x - b.baseCx;
               b.y =
