@@ -736,6 +736,22 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let disposeSnowFoxAsset: (() => void) | null = null;
     let snowFoxObject: THREE.Object3D | null = null;
     let snowFoxMixer: THREE.AnimationMixer | null = null;
+    let snowFoxHasTransform = false;
+    let snowFoxCrashesThisRun = 0;
+    type SnowFoxMood = 'idle' | 'sit' | 'sniff' | 'run';
+    const snowFoxActions: Partial<Record<SnowFoxMood, THREE.AnimationAction>> = {};
+    let activeSnowFoxAction: THREE.AnimationAction | null = null;
+    let activeSnowFoxMood: SnowFoxMood | null = null;
+
+    const setSnowFoxMood = (mood: SnowFoxMood) => {
+      if (!snowFoxMixer || activeSnowFoxMood === mood) return;
+      const nextAction = snowFoxActions[mood] ?? snowFoxActions.idle ?? snowFoxActions.sniff ?? null;
+      if (!nextAction) return;
+      activeSnowFoxAction?.fadeOut(0.18);
+      nextAction.reset().fadeIn(0.18).play();
+      activeSnowFoxAction = nextAction;
+      activeSnowFoxMood = mood;
+    };
 
     const loadSnowFox = () => {
       void loadNormalizedGlbScene(GLB_ASSET_PATHS.snowFoxMascot, 0.72).then((asset) => {
@@ -746,18 +762,29 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         }
 
         snowFoxObject = asset.object;
-        snowFoxObject.matrixAutoUpdate = false;
-        snowFoxObject.matrix.copy(trackWorld.snowFoxMatrix);
+        snowFoxObject.matrixAutoUpdate = true;
         scene.add(snowFoxObject);
 
-        const clip =
-          asset.animations.find((candidate) => candidate.name.toLowerCase().includes('idle')) ??
-          asset.animations[0];
-        if (clip) {
-          snowFoxMixer = new THREE.AnimationMixer(snowFoxObject);
-          const action = snowFoxMixer.clipAction(clip);
-          action.play();
-          action.time = clip.duration * 0.22;
+        snowFoxMixer = new THREE.AnimationMixer(snowFoxObject);
+        asset.animations.forEach((clip) => {
+          const lowerName = clip.name.toLowerCase();
+          const mood: SnowFoxMood | null = lowerName.includes('run')
+            ? 'run'
+            : lowerName.includes('sit')
+              ? 'sit'
+              : lowerName.includes('sniff')
+                ? 'sniff'
+                : lowerName.includes('idle')
+                  ? 'idle'
+                  : null;
+          if (!mood) return;
+          const action = snowFoxMixer!.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          snowFoxActions[mood] = action;
+        });
+        setSnowFoxMood('idle');
+        if (activeSnowFoxAction) {
+          activeSnowFoxAction.time = (activeSnowFoxAction.getClip().duration || 1) * 0.22;
         }
         disposeSnowFoxAsset = asset.dispose;
       });
@@ -1121,9 +1148,69 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.wasInSlipstream = false;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
+      snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
       });
+    };
+
+    const snowFoxHomePosition = new THREE.Vector3();
+    const snowFoxHomeQuaternion = new THREE.Quaternion();
+    const snowFoxHomeScale = new THREE.Vector3();
+    trackWorld.snowFoxMatrix.decompose(snowFoxHomePosition, snowFoxHomeQuaternion, snowFoxHomeScale);
+    const snowFoxHomeEuler = new THREE.Euler().setFromQuaternion(snowFoxHomeQuaternion, 'YXZ');
+
+    const updateSnowFoxMascot = (dt: number, elapsedGlobal: number, phase: string) => {
+      if (!snowFoxObject) return;
+
+      let targetX = snowFoxHomePosition.x;
+      let targetY = snowFoxHomePosition.y;
+      let targetZ = snowFoxHomePosition.z;
+      let targetYaw = snowFoxHomeEuler.y;
+      let mood: SnowFoxMood = elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+
+      const groundYAt = (z: number, lateral: number) =>
+        trackElevationY(z, trackWorld.curve) +
+        Math.pow(Math.abs(lateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+      const tangentYawAt = (z: number) =>
+        Math.atan2(
+          trackCenterX(z + 2, trackWorld.curve) - trackCenterX(z - 2, trackWorld.curve),
+          4
+        );
+      const placeOnTrack = (z: number, lateral: number) => {
+        targetX = trackCenterX(z, trackWorld.curve) + lateral;
+        targetY = groundYAt(z, lateral) + 0.025;
+        targetZ = z;
+      };
+
+      if (phase === 'menu' || phase === 'finished') {
+        const comforting = phase === 'finished' && snowFoxCrashesThisRun > 0;
+        const lateral = comforting ? 1.75 : 2.35;
+        const z = comforting ? 1.35 : 2.15;
+        placeOnTrack(z, lateral);
+        targetYaw = Math.atan2(-lateral, -z);
+        mood = comforting ? 'sit' : elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+      } else if (phase === 'racing' && sim.z > trackWorld.trackLength - 170) {
+        const joinProgress = THREE.MathUtils.clamp((sim.z - (trackWorld.trackLength - 170)) / 42, 0, 1);
+        const desiredLateral = THREE.MathUtils.clamp(sim.localX - 3.1, -7.6, 4.6);
+        const lateral = THREE.MathUtils.lerp(-8.4, desiredLateral, joinProgress);
+        const z = Math.min(sim.z + THREE.MathUtils.lerp(18, 2.8, joinProgress), trackWorld.trackLength + 8);
+        placeOnTrack(z, lateral);
+        targetYaw = tangentYawAt(z);
+        mood = 'run';
+      }
+
+      if (!snowFoxHasTransform) {
+        snowFoxObject.position.set(targetX, targetY, targetZ);
+        snowFoxHasTransform = true;
+      } else {
+        const followRate = mood === 'run' ? 7.5 : 4.5;
+        snowFoxObject.position.x = THREE.MathUtils.damp(snowFoxObject.position.x, targetX, followRate, dt);
+        snowFoxObject.position.y = THREE.MathUtils.damp(snowFoxObject.position.y, targetY, followRate, dt);
+        snowFoxObject.position.z = THREE.MathUtils.damp(snowFoxObject.position.z, targetZ, followRate, dt);
+      }
+      snowFoxObject.rotation.set(0, targetYaw, 0);
+      setSnowFoxMood(mood);
     };
 
     const input = {
@@ -1307,11 +1394,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach((mixer) => mixer.update(dt));
-      snowFoxMixer?.update(dt);
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
+      snowFoxMixer?.update(dt);
       const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
       const racersVisible = curPhase !== 'menu';
       ghostRigs.forEach((g) => {
@@ -1828,6 +1916,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.65 && dx < rock.radius + 0.6) {
                 rock.hit = true;
                 sim.crashStunTimer = 0.75;
+                snowFoxCrashesThisRun += 1;
                 sim.speed *= 0.48;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
@@ -1863,6 +1952,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.8 && dx < b.radius + 0.65) {
                 b.hit = true;
                 sim.crashStunTimer = 0.72;
+                snowFoxCrashesThisRun += 1;
                 sim.speed *= 0.5;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
