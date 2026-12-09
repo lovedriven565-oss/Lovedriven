@@ -329,6 +329,7 @@ export default function App() {
   }, []);
 
   const syncReferralQuest = useCallback(async () => {
+    if (!profileServerResolved) return;
     const count = await loadReferralCount(identity.id);
     if (count === null) return;
     setProfile((prev) => {
@@ -343,7 +344,7 @@ export default function App() {
       });
       return changed ? { ...prev, quests } : prev;
     });
-  }, [identity.id]);
+  }, [identity.id, profileServerResolved]);
 
   useEffect(() => {
     if (!deepLink.refId || deepLink.refId === identity.id) return;
