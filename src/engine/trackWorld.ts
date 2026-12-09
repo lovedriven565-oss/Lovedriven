@@ -995,50 +995,77 @@ export function buildTrackWorld(
     pennantGoldMat
   );
 
+  const archPostInst = new THREE.InstancedMesh(vPostGeo, timberMat, villageArchCount * 2);
+  const archBeamInst = new THREE.InstancedMesh(vBeamGeo, timberMat, villageArchCount);
+  const archSnowInst = new THREE.InstancedMesh(vRoofCapGeo, roofSnowMat, villageArchCount);
+  const archLanternInst = new THREE.InstancedMesh(vHangLanternGeo, warmGlassMat, villageArchCount * 2);
+  const archHaloInst = new THREE.InstancedMesh(vHangHaloGeo, lanternHaloMat, villageArchCount * 2);
+  const archRedPennantInst = new THREE.InstancedMesh(pennantGeo, pennantRedMat, villageArchCount * 5);
+  const archGoldPennantInst = new THREE.InstancedMesh(pennantGeo, pennantGoldMat, villageArchCount * 6);
+  archPostInst.castShadow = true;
+  archBeamInst.castShadow = true;
+
+  let archPostIdx = 0;
+  let archBeamIdx = 0;
+  let archSnowIdx = 0;
+  let archLanternIdx = 0;
+  let archHaloIdx = 0;
+  let archRedPennantIdx = 0;
+  let archGoldPennantIdx = 0;
+  const writeArchInstance = (
+    instanced: THREE.InstancedMesh,
+    index: number,
+    baseX: number,
+    baseY: number,
+    baseZ: number,
+    localX: number,
+    localY: number,
+    localZ: number,
+    rotateX = 0
+  ) => {
+    dummy.position.set(baseX + localX, baseY + localY, baseZ + localZ);
+    dummy.rotation.set(rotateX, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(index, dummy.matrix);
+  };
+
   for (let i = 0; i < villageArchCount; i++) {
     const az = villageStartZ + ((i + 0.55) / villageArchCount) * (villageSpan - 30);
     const cx = trackCenterX(az, curve);
     const cy = trackElevationY(az, curve);
 
-    const vArch = new THREE.Group();
-    vArch.position.set(cx, cy, az);
-
     [-14.6, 14.6].forEach((px) => {
-      const post = new THREE.Mesh(vPostGeo, timberMat);
-      post.position.set(px, 5.2, 0);
-      post.castShadow = true;
-      vArch.add(post);
+      writeArchInstance(archPostInst, archPostIdx++, cx, cy, az, px, 5.2, 0);
     });
-
-    const beam = new THREE.Mesh(vBeamGeo, timberMat);
-    beam.position.set(0, 9.2, 0);
-    beam.castShadow = true;
-    vArch.add(beam);
-
-    const snowCap = new THREE.Mesh(vRoofCapGeo, roofSnowMat);
-    snowCap.position.set(0, 9.85, 0);
-    vArch.add(snowCap);
-
+    writeArchInstance(archBeamInst, archBeamIdx++, cx, cy, az, 0, 9.2, 0);
+    writeArchInstance(archSnowInst, archSnowIdx++, cx, cy, az, 0, 9.85, 0);
     [-7.5, 7.5].forEach((lx) => {
-      const lGlass = new THREE.Mesh(vHangLanternGeo, warmGlassMat);
-      lGlass.position.set(lx, 8.2, 0);
-      vArch.add(lGlass);
-
-      const halo = new THREE.Mesh(vHangHaloGeo, lanternHaloMat);
-      halo.position.set(lx, 8.2, 0);
-      vArch.add(halo);
+      writeArchInstance(archLanternInst, archLanternIdx++, cx, cy, az, lx, 8.2, 0);
+      writeArchInstance(archHaloInst, archHaloIdx++, cx, cy, az, lx, 8.2, 0);
     });
 
     for (let p = -5; p <= 5; p++) {
-      const pen = new THREE.Mesh(pennantGeo, p % 2 === 0 ? pennantRedMat : pennantGoldMat);
-      pen.position.set(p * 2.1, 8.25, 0.4);
-      pen.rotation.x = Math.PI;
-      vArch.add(pen);
+      const instanced = p % 2 === 0 ? archRedPennantInst : archGoldPennantInst;
+      const index = p % 2 === 0 ? archRedPennantIdx++ : archGoldPennantIdx++;
+      writeArchInstance(instanced, index, cx, cy, az, p * 2.1, 8.25, 0.4, Math.PI);
     }
 
     lanternLightAnchors.push(new THREE.Vector3(cx, cy + 7.2, az));
-    group.add(vArch);
   }
+
+  [
+    archPostInst,
+    archBeamInst,
+    archSnowInst,
+    archLanternInst,
+    archHaloInst,
+    archRedPennantInst,
+    archGoldPennantInst,
+  ].forEach((instanced) => {
+    instanced.computeBoundingSphere();
+    group.add(instanced);
+  });
 
   // 5. Slalom Gate Flags lining track shoulders (Plateau + outer guides)
   const gateCount = 66;
