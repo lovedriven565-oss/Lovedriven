@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   SLED_SKINS,
   TRACK_CONFIGS,
@@ -20,7 +21,7 @@ import {
   buildOnlineRivalSled,
   buildPlayerSled,
 } from '../engine/sledBuilder';
-import { GLB_ASSET_PATHS, loadNormalizedGlbMesh } from '../engine/glbAssets';
+import { GLB_ASSET_PATHS, loadNormalizedGlbMesh, loadNormalizedGlbScene } from '../engine/glbAssets';
 import { TrackWorld, buildTrackWorld } from '../engine/trackWorld';
 import { buildVillageRestorationScene } from '../engine/villageRestorationScene';
 import {
@@ -579,6 +580,85 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       });
     });
 
+    let scenicDecorLoadCancelled = false;
+    const scenicDecorEntries: Array<{ mesh: THREE.Mesh; dispose: () => void }> = [];
+    const scenicDecorTimeouts: number[] = [];
+    const loadScenicDecor = (
+      url: string,
+      targetHeight: number,
+      placementMatrix: THREE.Matrix4,
+      widthScale = 1,
+      loadDelayMs = 0
+    ) => {
+      const startLoad = () => {
+        void loadNormalizedGlbMesh(url, targetHeight).then((asset) => {
+          if (!asset) return;
+          if (scenicDecorLoadCancelled) {
+            asset.dispose();
+            return;
+          }
+
+          const mesh = new THREE.Mesh(asset.geometry, asset.material);
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.copy(placementMatrix);
+          if (widthScale !== 1) {
+            mesh.matrix.multiply(new THREE.Matrix4().makeScale(widthScale, 1, 1));
+          }
+          mesh.matrix.multiply(asset.localMatrix);
+          mesh.castShadow = !isSoftwareGl;
+          mesh.receiveShadow = true;
+          mesh.geometry.computeBoundingSphere();
+          scene.add(mesh);
+          scenicDecorEntries.push({ mesh, dispose: asset.dispose });
+        });
+      };
+
+      if (loadDelayMs > 0) {
+        scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+      } else {
+        startLoad();
+      }
+    };
+
+    const loadCrystalClusters = (loadDelayMs: number) => {
+      const startLoad = () => {
+        void loadNormalizedGlbMesh(GLB_ASSET_PATHS.crystalCluster, 3.1).then((asset) => {
+          if (!asset) return;
+          if (scenicDecorLoadCancelled) {
+            asset.dispose();
+            return;
+          }
+
+          const instanced = new THREE.InstancedMesh(
+            asset.geometry,
+            asset.material,
+            trackWorld.crystalClusterMatrices.length
+          );
+          const instanceMatrix = new THREE.Matrix4();
+          trackWorld.crystalClusterMatrices.forEach((placementMatrix, index) => {
+            instanceMatrix.copy(placementMatrix).multiply(asset.localMatrix);
+            instanced.setMatrixAt(index, instanceMatrix);
+          });
+          instanced.instanceMatrix.needsUpdate = true;
+          instanced.frustumCulled = false;
+          instanced.castShadow = !isSoftwareGl;
+          instanced.receiveShadow = true;
+          scene.add(instanced);
+          scenicDecorEntries.push({ mesh: instanced, dispose: asset.dispose });
+        });
+      };
+      scenicDecorTimeouts.push(window.setTimeout(startLoad, loadDelayMs));
+    };
+
+    loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
+    loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
+    loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
+    loadCrystalClusters(2400);
+    loadScenicDecor(GLB_ASSET_PATHS.iceGuardian, 6.4, trackWorld.iceGuardianMatrix, 1, 3000);
+    loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
+    loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
+    loadScenicDecor(GLB_ASSET_PATHS.finishPodium, 3.2, trackWorld.finishPodiumMatrix, 1, 5600);
+
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;
     const zColors = {
@@ -614,6 +694,63 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let sledRig: SledRig = buildPlayerSled(propsRef.current.skinId, maxAnisotropy);
     scene.add(sledRig.root);
 
+    let heroSledLoadCancelled = false;
+    let disposeHeroSledAsset: (() => void) | null = null;
+    let heroSledObject: THREE.Group | null = null;
+    let heroRiderLoadCancelled = false;
+    let heroRiderMixer: THREE.AnimationMixer | null = null;
+    let disposeHeroRiderAsset: (() => void) | null = null;
+    let heroRiderObject: THREE.Group | null = null;
+
+    const attachHeroSled = (skinId: SledSkinId = propsRef.current.skinId) => {
+      if (!heroSledObject) return;
+      if (skinId !== 'classic_wood') {
+        heroSledObject.visible = false;
+        return;
+      }
+      sledRig.bodyGroup.children.forEach((child) => {
+        if (
+          child !== sledRig.riderGroup &&
+          child !== heroSledObject &&
+          !sledRig.boosterGlows.includes(child as THREE.Mesh) &&
+          !sledRig.boosterFlames.includes(child as THREE.Mesh) &&
+          !sledRig.boosterNozzles.includes(child as THREE.Mesh)
+        ) {
+          child.visible = false;
+        }
+      });
+      if (heroSledObject.parent !== sledRig.bodyGroup) {
+        sledRig.bodyGroup.add(heroSledObject);
+      }
+      heroSledObject.visible = true;
+      sledRig.boosterNozzles.forEach((nozzle) => {
+        nozzle.scale.setScalar(0.78);
+        nozzle.position.z = -1.18;
+        nozzle.position.y = 0.3;
+      });
+      sledRig.boosterGlows.forEach((glow) => {
+        glow.scale.setScalar(0.78);
+        glow.position.z = -1.34;
+        glow.position.y = 0.3;
+      });
+      sledRig.boosterFlames.forEach((flame) => {
+        flame.scale.setScalar(0.82);
+        flame.position.z = -1.33;
+        flame.position.y = 0.3;
+      });
+    };
+
+    const attachHeroRider = () => {
+      if (!heroRiderObject) return;
+      sledRig.riderGroup.children.forEach((child) => {
+        child.visible = false;
+      });
+      if (heroRiderObject.parent !== sledRig.riderGroup) {
+        sledRig.riderGroup.add(heroRiderObject);
+      }
+      heroRiderObject.visible = true;
+    };
+
     rebuildSledRef.current = (newSkin: SledSkinId) => {
       const oldPos = sledRig.root.position.clone();
       const oldRot = sledRig.root.rotation.clone();
@@ -623,7 +760,137 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
+      attachHeroSled(newSkin);
+      attachHeroRider();
     };
+
+    void loadNormalizedGlbScene(GLB_ASSET_PATHS.sledHero, 1).then((asset) => {
+      if (!asset) return;
+      if (heroSledLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      heroSledObject = asset.object;
+      heroSledObject.rotation.y = Math.PI / 2;
+      heroSledObject.scale.y = 0.75;
+      heroSledObject.position.set(0, 0.01, -0.04);
+      disposeHeroSledAsset = asset.dispose;
+      attachHeroSled();
+    });
+
+    void loadNormalizedGlbScene(GLB_ASSET_PATHS.heroRider, 1.3).then((asset) => {
+      if (!asset) return;
+      if (heroRiderLoadCancelled) {
+        asset.dispose();
+        return;
+      }
+
+      heroRiderObject = asset.object;
+      heroRiderObject.position.set(0, -0.03, -0.08);
+      const clip = asset.animations[0];
+      if (clip) {
+        heroRiderMixer = new THREE.AnimationMixer(asset.object);
+        heroRiderMixer.clipAction(clip).play();
+      }
+      disposeHeroRiderAsset = asset.dispose;
+      attachHeroRider();
+    });
+
+    let spectatorsLoadCancelled = false;
+    let spectatorsTimeoutId: number | null = null;
+    let disposeSpectatorsAsset: (() => void) | null = null;
+    const spectatorObjects: THREE.Object3D[] = [];
+    const spectatorMixers: THREE.AnimationMixer[] = [];
+
+    const loadSpectators = () => {
+      void loadNormalizedGlbScene(GLB_ASSET_PATHS.villageSpectator, 1.35).then((asset) => {
+        if (!asset) return;
+        if (spectatorsLoadCancelled) {
+          asset.dispose();
+          return;
+        }
+
+        trackWorld.spectatorMatrices.forEach((placementMatrix, index) => {
+          const spectator = cloneSkeleton(asset.object);
+          spectator.matrixAutoUpdate = false;
+          spectator.matrix.copy(placementMatrix);
+          scene.add(spectator);
+          spectatorObjects.push(spectator);
+
+          const clip = asset.animations[index % asset.animations.length];
+          if (clip) {
+            const mixer = new THREE.AnimationMixer(spectator);
+            const action = mixer.clipAction(clip);
+            action.play();
+            action.time = (clip.duration * ((index + 1) / (trackWorld.spectatorMatrices.length + 1)));
+            spectatorMixers.push(mixer);
+          }
+        });
+        disposeSpectatorsAsset = asset.dispose;
+      });
+    };
+    spectatorsTimeoutId = window.setTimeout(loadSpectators, 5800);
+
+    let snowFoxLoadCancelled = false;
+    let snowFoxTimeoutId: number | null = null;
+    let disposeSnowFoxAsset: (() => void) | null = null;
+    let snowFoxObject: THREE.Object3D | null = null;
+    let snowFoxMixer: THREE.AnimationMixer | null = null;
+    let snowFoxHasTransform = false;
+    let snowFoxCrashesThisRun = 0;
+    type SnowFoxMood = 'idle' | 'sit' | 'sniff' | 'run';
+    const snowFoxActions: Partial<Record<SnowFoxMood, THREE.AnimationAction>> = {};
+    let activeSnowFoxAction: THREE.AnimationAction | null = null;
+    let activeSnowFoxMood: SnowFoxMood | null = null;
+
+    const setSnowFoxMood = (mood: SnowFoxMood) => {
+      if (!snowFoxMixer || activeSnowFoxMood === mood) return;
+      const nextAction = snowFoxActions[mood] ?? snowFoxActions.idle ?? snowFoxActions.sniff ?? null;
+      if (!nextAction) return;
+      activeSnowFoxAction?.fadeOut(0.18);
+      nextAction.reset().fadeIn(0.18).play();
+      activeSnowFoxAction = nextAction;
+      activeSnowFoxMood = mood;
+    };
+
+    const loadSnowFox = () => {
+      void loadNormalizedGlbScene(GLB_ASSET_PATHS.snowFoxMascot, 0.72).then((asset) => {
+        if (!asset) return;
+        if (snowFoxLoadCancelled) {
+          asset.dispose();
+          return;
+        }
+
+        snowFoxObject = asset.object;
+        snowFoxObject.matrixAutoUpdate = true;
+        scene.add(snowFoxObject);
+
+        snowFoxMixer = new THREE.AnimationMixer(snowFoxObject);
+        asset.animations.forEach((clip) => {
+          const lowerName = clip.name.toLowerCase();
+          const mood: SnowFoxMood | null = lowerName.includes('run')
+            ? 'run'
+            : lowerName.includes('sit')
+              ? 'sit'
+              : lowerName.includes('sniff')
+                ? 'sniff'
+                : lowerName.includes('idle')
+                  ? 'idle'
+                  : null;
+          if (!mood) return;
+          const action = snowFoxMixer!.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          snowFoxActions[mood] = action;
+        });
+        setSnowFoxMood('idle');
+        if (activeSnowFoxAction) {
+          activeSnowFoxAction.time = (activeSnowFoxAction.getClip().duration || 1) * 0.22;
+        }
+        disposeSnowFoxAsset = asset.dispose;
+      });
+    };
+    snowFoxTimeoutId = window.setTimeout(loadSnowFox, 6400);
 
     const ghostColors = [0x38bdf8, 0xa855f7, 0xfbbf24, 0xf97316];
     let ghostRigs: Array<{ ghost: GhostRun; rig: GhostSledRig; passed: boolean }> = [];
@@ -963,6 +1230,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     const recordCrash = () => {
+      snowFoxCrashesThisRun += 1;
       sim.crashCount += 1;
       sim.nearMissStreak = 0;
       if (sim.currentZonePhase === 'canyon') {
@@ -1064,6 +1332,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
       pendingPerfectLanding = false;
+      snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
       });
@@ -1072,6 +1341,65 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     if (propsRef.current.phase === 'racing') {
       resetRaceRef.current();
     }
+
+    const snowFoxHomePosition = new THREE.Vector3();
+    const snowFoxHomeQuaternion = new THREE.Quaternion();
+    const snowFoxHomeScale = new THREE.Vector3();
+    trackWorld.snowFoxMatrix.decompose(snowFoxHomePosition, snowFoxHomeQuaternion, snowFoxHomeScale);
+    const snowFoxHomeEuler = new THREE.Euler().setFromQuaternion(snowFoxHomeQuaternion, 'YXZ');
+
+    const updateSnowFoxMascot = (dt: number, elapsedGlobal: number, phase: string) => {
+      if (!snowFoxObject) return;
+
+      let targetX = snowFoxHomePosition.x;
+      let targetY = snowFoxHomePosition.y;
+      let targetZ = snowFoxHomePosition.z;
+      let targetYaw = snowFoxHomeEuler.y;
+      let mood: SnowFoxMood = elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+
+      const groundYAt = (z: number, lateral: number) =>
+        trackElevationY(z, trackWorld.curve) +
+        Math.pow(Math.abs(lateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+      const tangentYawAt = (z: number) =>
+        Math.atan2(
+          trackCenterX(z + 2, trackWorld.curve) - trackCenterX(z - 2, trackWorld.curve),
+          4
+        );
+      const placeOnTrack = (z: number, lateral: number) => {
+        targetX = trackCenterX(z, trackWorld.curve) + lateral;
+        targetY = groundYAt(z, lateral) + 0.025;
+        targetZ = z;
+      };
+
+      if (phase === 'menu' || phase === 'finished') {
+        const comforting = phase === 'finished' && snowFoxCrashesThisRun > 0;
+        const lateral = comforting ? 1.75 : 2.35;
+        const z = comforting ? 1.35 : 2.15;
+        placeOnTrack(z, lateral);
+        targetYaw = Math.atan2(-lateral, -z);
+        mood = comforting ? 'sit' : elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+      } else if (phase === 'racing' && sim.z > trackWorld.trackLength - 170) {
+        const joinProgress = THREE.MathUtils.clamp((sim.z - (trackWorld.trackLength - 170)) / 42, 0, 1);
+        const desiredLateral = THREE.MathUtils.clamp(sim.localX - 3.1, -7.6, 4.6);
+        const lateral = THREE.MathUtils.lerp(-8.4, desiredLateral, joinProgress);
+        const z = Math.min(sim.z + THREE.MathUtils.lerp(18, 2.8, joinProgress), trackWorld.trackLength + 8);
+        placeOnTrack(z, lateral);
+        targetYaw = tangentYawAt(z);
+        mood = 'run';
+      }
+
+      if (!snowFoxHasTransform) {
+        snowFoxObject.position.set(targetX, targetY, targetZ);
+        snowFoxHasTransform = true;
+      } else {
+        const followRate = mood === 'run' ? 7.5 : 4.5;
+        snowFoxObject.position.x = THREE.MathUtils.damp(snowFoxObject.position.x, targetX, followRate, dt);
+        snowFoxObject.position.y = THREE.MathUtils.damp(snowFoxObject.position.y, targetY, followRate, dt);
+        snowFoxObject.position.z = THREE.MathUtils.damp(snowFoxObject.position.z, targetZ, followRate, dt);
+      }
+      snowFoxObject.rotation.set(0, targetYaw, 0);
+      setSnowFoxMood(mood);
+    };
 
     const input = {
       steerAxis: 0,
@@ -1252,10 +1580,14 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
       }
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1);
+      heroRiderMixer?.update(dt);
+      spectatorMixers.forEach((mixer) => mixer.update(dt));
       const elapsedGlobal = clock.elapsedTime;
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
+      snowFoxMixer?.update(dt);
       const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : dt;
       const racersVisible = curPhase !== 'menu';
       ghostRigs.forEach((g) => {
@@ -2008,16 +2340,20 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             seg.position.x = Math.sin(elapsedGlobal * (12 + speedNorm * 14) + idx * 0.9) * (0.06 + idx * 0.05);
           });
           const boostHot = sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0;
+          const heroSledActive = heroSledObject?.visible === true;
+          const heroBoostScale = heroSledActive ? 0.78 : 1;
+          const heroFlameScale = heroSledActive ? 0.82 : 1;
           sledRig.boosterGlows.forEach((g) => {
             const mat = g.material as THREE.MeshStandardMaterial;
-            mat.emissiveIntensity = boostHot ? 3.5 : 0.45 + speedNorm * 0.7;
-            g.scale.setScalar(boostHot ? 1.7 : 1.0);
+            mat.emissiveIntensity = boostHot ? (heroSledActive ? 2.35 : 3.5) : 0.45 + speedNorm * 0.7;
+            g.scale.setScalar((boostHot ? (heroSledActive ? 1.35 : 1.7) : 1.0) * heroBoostScale);
           });
           sledRig.boosterFlames.forEach((f, idx) => {
             const fMat = f.material as THREE.MeshBasicMaterial;
             if (boostHot) {
               fMat.opacity = 0.72 + Math.sin(elapsedGlobal * 42 + idx) * 0.18;
-              f.scale.set(1, 1, 0.9 + Math.sin(elapsedGlobal * 50) * 0.25);
+              const flamePulse = 0.9 + Math.sin(elapsedGlobal * 50) * 0.25;
+              f.scale.set(heroFlameScale, heroFlameScale, heroFlameScale * flamePulse);
             } else {
               fMat.opacity = THREE.MathUtils.damp(fMat.opacity, 0, 14, dt);
             }
@@ -2361,6 +2697,33 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       window.removeEventListener('resize', onResize);
 
       skyDome.dispose();
+      heroSledLoadCancelled = true;
+      if (heroSledObject) {
+        heroSledObject.parent?.remove(heroSledObject);
+      }
+      disposeHeroSledAsset?.();
+      heroRiderLoadCancelled = true;
+      if (heroRiderObject) {
+        heroRiderObject.parent?.remove(heroRiderObject);
+      }
+      disposeHeroRiderAsset?.();
+      heroRiderMixer = null;
+      spectatorsLoadCancelled = true;
+      if (spectatorsTimeoutId !== null) {
+        window.clearTimeout(spectatorsTimeoutId);
+      }
+      spectatorObjects.forEach((spectator) => scene.remove(spectator));
+      disposeSpectatorsAsset?.();
+      spectatorMixers.length = 0;
+      snowFoxLoadCancelled = true;
+      if (snowFoxTimeoutId !== null) {
+        window.clearTimeout(snowFoxTimeoutId);
+      }
+      if (snowFoxObject) {
+        scene.remove(snowFoxObject);
+      }
+      disposeSnowFoxAsset?.();
+      snowFoxMixer = null;
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());
@@ -2373,6 +2736,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       disposeFinishArchAsset?.();
       scene.remove(villageRestoration.group);
       villageRestoration.dispose();
+      scenicDecorLoadCancelled = true;
+      scenicDecorTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
+      scenicDecorEntries.forEach((entry) => {
+        scene.remove(entry.mesh);
+        entry.dispose();
+      });
       trackWorld.dispose();
       leftTrail.geo.dispose();
       leftTrail.mat.dispose();
