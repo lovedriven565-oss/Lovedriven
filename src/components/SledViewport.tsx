@@ -921,6 +921,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
     };
+    let pendingPerfectLanding = false;
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -1045,6 +1046,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.wasInSlipstream = false;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
+      pendingPerfectLanding = false;
       ghostRigs.forEach((g) => {
         g.passed = false;
       });
@@ -1726,7 +1728,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               const completedFlipLanding =
                 sim.flipsDoneThisJump > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
               if (completedFlipLanding) {
-                sim.perfectLandings += 1;
+                pendingPerfectLanding = true;
                 sim.landingBoostTimer = 1.05;
                 sim.camShake = 0.16;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
@@ -1744,6 +1746,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
 
           if (!sim.airborne) {
+            const crashCountBeforeObstacleChecks = sim.crashCount;
             for (let i = 0; i < trackWorld.rocks.length; i++) {
               const rock = trackWorld.rocks[i];
               if (rock.hit) continue;
@@ -1815,6 +1818,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
               }
+            }
+
+            if (pendingPerfectLanding) {
+              if (sim.crashCount === crashCountBeforeObstacleChecks) {
+                sim.perfectLandings += 1;
+              } else {
+                sim.landingBoostTimer = 0;
+              }
+              pendingPerfectLanding = false;
             }
 
             const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
