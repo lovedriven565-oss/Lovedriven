@@ -83,6 +83,11 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
   };
 }
 
+function profileProgressionFingerprint(profile: PlayerProfile): string {
+  const { selectedTrack: _selectedTrack, ...progression } = profile;
+  return JSON.stringify(progression);
+}
+
 function normalizeProfileSnapshot(
   parsed: PlayerProfile,
   defaults: PlayerProfile,
@@ -197,7 +202,8 @@ export default function App() {
 
     loadServerProfile(identity.id).then((remote) => {
       if (cancelled) return;
-      const localChangedWhileLoading = latestProfileRef.current !== initialProfile;
+      const localChangedWhileLoading =
+        profileProgressionFingerprint(latestProfileRef.current) !== profileProgressionFingerprint(initialProfile);
       const shouldAdoptRemote =
         remote?.profile &&
         !localChangedWhileLoading &&
@@ -205,7 +211,10 @@ export default function App() {
 
       if (shouldAdoptRemote) {
         const defaults = createDefaultProfile(identity);
-        const normalizedRemote = normalizeProfileSnapshot(remote.profile, defaults, identity, challengedGhost?.trackId);
+        const currentProfile = latestProfileRef.current;
+        const preferredTrack =
+          currentProfile.selectedTrack !== initialProfile.selectedTrack ? currentProfile.selectedTrack : challengedGhost?.trackId;
+        const normalizedRemote = normalizeProfileSnapshot(remote.profile, defaults, identity, preferredTrack);
         lastServerProfileJsonRef.current = JSON.stringify(normalizedRemote);
         setProfile(normalizedRemote);
       } else {
