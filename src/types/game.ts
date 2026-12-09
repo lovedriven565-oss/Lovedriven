@@ -178,6 +178,7 @@ export interface PlayerProfile {
   selectedTrack: TrackModeId;
   bestGhost: GhostRun | null;
   totalRuns: number;
+  masterLineEnabled: boolean;
   selectedSkin: SledSkinId;
   unlockedSkins: SledSkinId[];
   upgrades: UpgradeLevels;

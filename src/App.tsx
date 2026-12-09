@@ -311,6 +311,13 @@ export default function App() {
     return list.slice(0, 4);
   }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.bestGhost]);
 
+  const masterLineGhost = useMemo(() => {
+    if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
+    const candidates = activeGhosts.filter((ghost) => ghost.samples.length > 4);
+    if (candidates.length === 0) return null;
+    return candidates.reduce((fastest, ghost) => (ghost.finishTime < fastest.finishTime ? ghost : fastest));
+  }, [profile.masterLineEnabled, profile.totalRuns, isOnlineRaceActive, activeGhosts]);
+
   const onlineRoster = useMemo(() => {
     if (!isOnlineRaceActive || !roomState) return [];
     return roomState.players
@@ -323,6 +330,15 @@ export default function App() {
     soundEngine.playClick();
     hapticSelection();
     setProfile((prev) => ({ ...prev, selectedTrack: trackId }));
+  }, []);
+
+  const handleToggleMasterLine = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playClick();
+    hapticSelection();
+    setProfile((prev) =>
+      prev.totalRuns >= 3 ? { ...prev, masterLineEnabled: !prev.masterLineEnabled } : prev
+    );
   }, []);
 
   const handleStartRace = useCallback(() => {
@@ -623,6 +639,7 @@ export default function App() {
         skinId={profile.selectedSkin}
         upgrades={profile.upgrades}
         ghosts={activeGhosts}
+        masterLineGhost={masterLineGhost}
         isOnlineDuel={isOnlineRaceActive}
         onlineRoster={onlineRoster}
         onlineRivalsRef={onlineRivalsRef}
@@ -729,6 +746,7 @@ export default function App() {
                     setActiveTab('duel');
                   }}
                   onSelectTrack={handleSelectTrack}
+                  onToggleMasterLine={handleToggleMasterLine}
                   onClearChallenge={handleClearChallenge}
                   onSelectSkin={handleSelectSkin}
                   onBuySkin={handleBuySkin}
