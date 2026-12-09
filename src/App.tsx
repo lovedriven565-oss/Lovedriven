@@ -460,7 +460,7 @@ export default function App() {
     // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
     const recordedGhosts = Array.from(
       new Map(
-        [profile.latestGhost, ...activeGhosts]
+        [profile.bestGhost, profile.latestGhost, ...activeGhosts]
           .filter((ghost): ghost is GhostRun => Boolean(ghost))
           .map((ghost) => [ghost.id, ghost])
       ).values()
@@ -481,6 +481,7 @@ export default function App() {
     activeGhosts,
     activeTrackSeed,
     profile.selectedTrack,
+    profile.bestGhost,
     profile.latestGhost,
   ]);
 
