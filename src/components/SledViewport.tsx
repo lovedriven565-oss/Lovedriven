@@ -685,6 +685,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
     loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
     loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
+    loadInstancedScenicDecor(GLB_ASSET_PATHS.snowBarricade, 1.15, trackWorld.snowBarricadeMatrices, 2100);
     loadCrystalClusters(2400);
     loadScenicDecor(GLB_ASSET_PATHS.iceGuardian, 6.4, trackWorld.iceGuardianMatrix, 1, 3000);
     loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);

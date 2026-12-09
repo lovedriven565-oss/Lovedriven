@@ -20,6 +20,7 @@ export const GLB_ASSET_PATHS = {
   snowFoxMascot: '/models/snow_fox_mascot.glb',
   villageLantern: '/models/village_lantern.glb',
   snowman: '/models/snowman.glb',
+  snowBarricade: '/models/snow_barricade.glb',
 } as const;
 
 const sharedLoader = new GLTFLoader();
