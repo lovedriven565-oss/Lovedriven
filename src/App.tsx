@@ -126,20 +126,49 @@ function compactGhostForProfile(ghost: GhostRun): GhostRun {
   };
 }
 
+type LegacyGhostProfileFields = {
+  bestGhost?: GhostRun | null;
+  latestGhost?: GhostRun | null;
+};
+
+function normalizeMasterGhosts(
+  storedGhosts: PlayerProfile['masterGhosts'] | undefined,
+  legacyGhosts: Array<GhostRun | null | undefined>
+): PlayerProfile['masterGhosts'] {
+  const currentSeed = getTodaySeed();
+  const normalized: PlayerProfile['masterGhosts'] = {};
+  const addGhost = (ghost: GhostRun | null | undefined) => {
+    if (!ghost || ghost.seed !== currentSeed) return;
+    const trackId = ghost.trackId || 'glacier';
+    if (!(trackId in TRACK_CONFIGS)) return;
+    const compacted = compactGhostForProfile(ghost);
+    const existing = normalized[trackId];
+    if (!existing || compacted.finishTime < existing.finishTime) {
+      normalized[trackId] = compacted;
+    }
+  };
+
+  Object.values(storedGhosts || {}).forEach(addGhost);
+  legacyGhosts.forEach(addGhost);
+  return normalized;
+}
+
 function normalizeProfileSnapshot(
   parsed: PlayerProfile,
   defaults: PlayerProfile,
   identity: ReturnType<typeof getTelegramUserIdentity>,
   preferredTrack?: TrackModeId
 ): PlayerProfile {
-  const bestGhost = parsed.bestGhost ? compactGhostForProfile(parsed.bestGhost) : null;
-  let latestGhost = parsed.latestGhost ? compactGhostForProfile(parsed.latestGhost) : null;
-  if (latestGhost?.id && latestGhost.id === bestGhost?.id) {
-    latestGhost = null;
-  }
+  const legacyFields = parsed as PlayerProfile & LegacyGhostProfileFields;
+  const {
+    bestGhost: legacyBestGhost,
+    latestGhost: legacyLatestGhost,
+    ...parsedWithoutLegacyGhosts
+  } = legacyFields;
+  const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyBestGhost, legacyLatestGhost]);
   return {
     ...defaults,
-    ...parsed,
+    ...parsedWithoutLegacyGhosts,
     id: identity.id,
     bestTimes: {
       ...defaults.bestTimes,
@@ -156,8 +185,7 @@ function normalizeProfileSnapshot(
     selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
     name: identity.isTelegram ? identity.name : parsed.name || identity.name,
     handle: identity.isTelegram ? identity.handle : identity.handle,
-    bestGhost,
-    latestGhost,
+    masterGhosts,
     squad: (parsed.squad || []).filter((member) => member.verified === true),
     starsPassActive: false,
     restoredVillageNodes: Array.isArray(parsed.restoredVillageNodes)
@@ -480,26 +508,23 @@ export default function App() {
   const activeGhosts = useMemo(() => {
     if (isOnlineRaceActive) return [];
     const club = buildClubGhosts(dailySeed, profile.selectedTrack);
+    const masterGhost = profile.masterGhosts?.[profile.selectedTrack];
     const list: GhostRun[] = [];
     if (challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)) {
       list.push(challengedGhost);
-    } else if (
-      profile.bestGhost &&
-      profile.bestGhost.seed === dailySeed &&
-      (profile.bestGhost.trackId || 'glacier') === profile.selectedTrack
-    ) {
-      list.push({ ...profile.bestGhost, racerName: 'Твой рекорд' });
+    } else if (masterGhost && masterGhost.seed === dailySeed) {
+      list.push({ ...masterGhost, racerName: 'Твой рекорд' });
     }
     list.push(...club);
     return list.slice(0, 4);
-  }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.bestGhost]);
+  }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.masterGhosts]);
 
   const masterLineGhost = useMemo(() => {
     if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
     // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
     const recordedGhosts = Array.from(
       new Map(
-        [profile.bestGhost, profile.latestGhost, ...activeGhosts]
+        [profile.masterGhosts?.[profile.selectedTrack], ...activeGhosts]
           .filter((ghost): ghost is GhostRun => Boolean(ghost))
           .map((ghost) => [ghost.id, ghost])
       ).values()
@@ -520,8 +545,7 @@ export default function App() {
     activeGhosts,
     activeTrackSeed,
     profile.selectedTrack,
-    profile.bestGhost,
-    profile.latestGhost,
+    profile.masterGhosts,
   ]);
 
   const onlineRoster = useMemo(() => {
@@ -636,9 +660,18 @@ export default function App() {
         const earnedNow = evaluateMasteryChallenges(runSummary).filter(
           (badge) => !existingBadges.includes(badge)
         );
-        const bestGhostCoversRun =
-          prev.bestGhost?.seed === runSummary.recordedGhost.seed &&
-          (prev.bestGhost.trackId || 'glacier') === runSummary.trackId;
+        const existingMasterGhost = prev.masterGhosts?.[runSummary.trackId];
+        const shouldStoreMasterGhost =
+          !runSummary.isOnlineDuel &&
+          (!existingMasterGhost ||
+            existingMasterGhost.seed !== runSummary.recordedGhost.seed ||
+            runSummary.finishTime < existingMasterGhost.finishTime);
+        const masterGhosts = shouldStoreMasterGhost
+          ? {
+              ...(prev.masterGhosts || {}),
+              [runSummary.trackId]: profileRecordedGhost,
+            }
+          : (prev.masterGhosts || {});
 
         const restoredVillageNodes = [...(prev.restoredVillageNodes || [])];
         newlyRestoredNodes.forEach((node) => {
@@ -668,13 +701,7 @@ export default function App() {
             ...prev.masteryBadges,
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
-          bestGhost:
-            runSummary.isNewBest && !runSummary.isOnlineDuel ? profileRecordedGhost : prev.bestGhost,
-          latestGhost: runSummary.isOnlineDuel
-            ? prev.latestGhost
-            : runSummary.isNewBest || bestGhostCoversRun
-              ? null
-              : profileRecordedGhost,
+          masterGhosts,
           totalRuns: prev.totalRuns + 1,
           ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
           quests: updatedQuests,

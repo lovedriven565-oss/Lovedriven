@@ -938,7 +938,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
 
   // activeTab === 'squad'
   const inviteUrl = buildInviteUrl(profile.id);
-  const challengeReadyUrl = profile.bestGhost ? buildChallengeShareUrl(profile.bestGhost) : inviteUrl;
+  const challengeGhost = profile.masterGhosts?.[profile.selectedTrack];
+  const challengeReadyUrl = challengeGhost ? buildChallengeShareUrl(challengeGhost) : inviteUrl;
 
   const handleCopyInvite = () => {
     navigator.clipboard?.writeText(inviteUrl);
