@@ -1215,7 +1215,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const updateAdaptiveQuality = (rawDelta: number, racing: boolean) => {
       qualityShiftCooldownSec = Math.max(0, qualityShiftCooldownSec - rawDelta);
-      if (!racing || rawDelta <= 0 || rawDelta > 0.75) {
+      if (isSoftwareGl || !racing || rawDelta <= 0 || rawDelta > 0.75) {
         perfWindowSec = 0;
         perfWindowFrames = 0;
         return;
