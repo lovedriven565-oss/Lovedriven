@@ -253,6 +253,34 @@ const CHALLENGE_RATE_WINDOW_MS = 60_000;
 const CHALLENGE_RATE_LIMIT = 12;
 const CHALLENGE_SEED_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
+function compactLegacyChallengeGhost(raw: unknown, maxSamples = 120): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const ghost = raw as Record<string, unknown>;
+  if (!Array.isArray(ghost.samples) || ghost.samples.length <= maxSamples) return raw;
+  const samples = ghost.samples;
+  const lastSample = samples[samples.length - 1];
+  const stride = Math.ceil((samples.length - 1) / (maxSamples - 1));
+  const compacted = samples.filter((_, index) => index % stride === 0);
+  if (lastSample && compacted[compacted.length - 1] !== lastSample) {
+    if (compacted.length >= maxSamples) {
+      compacted[compacted.length - 1] = lastSample;
+    } else {
+      compacted.push(lastSample);
+    }
+  }
+  return { ...ghost, samples: compacted, isCompacted: true };
+}
+
+function isStoredChallengeRecord(raw: unknown): raw is { ghost: unknown; expiresAt: number } {
+  return Boolean(
+    raw &&
+      typeof raw === 'object' &&
+      !Array.isArray(raw) &&
+      'ghost' in raw &&
+      typeof (raw as { expiresAt?: unknown }).expiresAt === 'number'
+  );
+}
+
 function sanitizeChallengeGhost(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (JSON.stringify(raw).length > CHALLENGE_MAX_BYTES) return null;
@@ -686,10 +714,20 @@ export class MatchmakerDO {
 
   private async cleanupExpiredChallenges(): Promise<void> {
     const now = Date.now();
-    const entries = await this.state.storage.list<{ ghost: unknown; expiresAt: number }>({ prefix: 'ch_' });
-    const expiredKeys = Array.from(entries.entries())
-      .filter(([, record]) => !record || typeof record.expiresAt !== 'number' || record.expiresAt <= now)
-      .map(([key]) => key);
+    const entries = await this.state.storage.list<unknown>({ prefix: 'ch_' });
+    const expiredKeys: string[] = [];
+    for (const [key, stored] of entries.entries()) {
+      if (isStoredChallengeRecord(stored)) {
+        if (stored.expiresAt <= now) expiredKeys.push(key);
+        continue;
+      }
+      const legacyGhost = sanitizeChallengeGhost(compactLegacyChallengeGhost(stored));
+      if (legacyGhost) {
+        await this.state.storage.put(key, { ghost: legacyGhost, expiresAt: now + CHALLENGE_TTL_MS });
+      } else {
+        expiredKeys.push(key);
+      }
+    }
     if (expiredKeys.length > 0) {
       await this.state.storage.delete(expiredKeys);
     }
@@ -731,12 +769,28 @@ export class MatchmakerDO {
     if (url.pathname.startsWith('/api/challenge/') && request.method === 'GET') {
       const rawId = (url.pathname.split('/').pop() || '').replace(/^c_/, '').toLowerCase();
       const key = `ch_${rawId}`;
-      const record = await this.state.storage.get<{ ghost: unknown; expiresAt: number }>(key);
-      if (!record || record.expiresAt <= Date.now()) {
-        if (record) await this.state.storage.delete(key);
+      const stored = await this.state.storage.get<unknown>(key);
+      if (!stored) {
         return Response.json({ error: 'Challenge not found' }, { status: 404 });
       }
-      return Response.json({ ghost: record.ghost });
+      if (isStoredChallengeRecord(stored)) {
+        if (stored.expiresAt <= Date.now()) {
+          await this.state.storage.delete(key);
+          return Response.json({ error: 'Challenge not found' }, { status: 404 });
+        }
+        return Response.json({ ghost: stored.ghost });
+      }
+
+      const legacyGhost = sanitizeChallengeGhost(compactLegacyChallengeGhost(stored));
+      if (!legacyGhost) {
+        await this.state.storage.delete(key);
+        return Response.json({ error: 'Challenge not found' }, { status: 404 });
+      }
+      await this.state.storage.put(key, {
+        ghost: legacyGhost,
+        expiresAt: Date.now() + CHALLENGE_TTL_MS,
+      });
+      return Response.json({ ghost: legacyGhost });
     }
 
     if (request.headers.get('Upgrade') === 'websocket') {
