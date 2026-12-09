@@ -651,7 +651,7 @@ export default function App() {
             [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
           bestGhost:
-            runSummary.isNewBest ? profileRecordedGhost : prev.bestGhost,
+            runSummary.isNewBest && !runSummary.isOnlineDuel ? profileRecordedGhost : prev.bestGhost,
           latestGhost: runSummary.isOnlineDuel
             ? prev.latestGhost
             : runSummary.isNewBest || bestGhostCoversRun
