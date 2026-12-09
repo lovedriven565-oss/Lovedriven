@@ -110,7 +110,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
-      <div className="space-y-3.5">
+      <div className="space-y-3.5 max-h-[54vh] overflow-y-auto sheet-scroll pr-1">
         {challengedGhost && (
           <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
