@@ -533,21 +533,26 @@ export default function App() {
     });
   }, [roomResults, summary, profile.id]);
 
-  const activeTrackSeed = isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : dailySeed;
+  const challengeTrackSeed =
+    challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)
+      ? challengedGhost.seed
+      : null;
+  const activeTrackSeed =
+    isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : challengeTrackSeed || dailySeed;
 
   const activeGhosts = useMemo(() => {
     if (isOnlineRaceActive) return [];
-    const club = buildClubGhosts(dailySeed, profile.selectedTrack);
+    const club = buildClubGhosts(activeTrackSeed, profile.selectedTrack);
     const masterGhost = profile.masterGhosts?.[profile.selectedTrack];
     const list: GhostRun[] = [];
     if (challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)) {
       list.push(challengedGhost);
-    } else if (masterGhost && masterGhost.seed === dailySeed) {
+    } else if (masterGhost && masterGhost.seed === activeTrackSeed) {
       list.push({ ...masterGhost, racerName: 'Твой рекорд' });
     }
     list.push(...club);
     return list.slice(0, 4);
-  }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.masterGhosts]);
+  }, [isOnlineRaceActive, activeTrackSeed, profile.selectedTrack, challengedGhost, profile.masterGhosts]);
 
   const masterLineGhost = useMemo(() => {
     if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
@@ -703,6 +708,7 @@ export default function App() {
         const existingMasterGhost = prev.masterGhosts?.[runSummary.trackId];
         const shouldStoreMasterGhost =
           !runSummary.isOnlineDuel &&
+          runSummary.recordedGhost.seed === dailySeed &&
           (!existingMasterGhost ||
             existingMasterGhost.seed !== runSummary.recordedGhost.seed ||
             runSummary.finishTime < existingMasterGhost.finishTime);
