@@ -665,6 +665,8 @@ async function startServer() {
       try {
         persistStoredReferrals();
       } catch {
+        opens.delete(playerId);
+        if (opens.size === 0) referralOpens.delete(referrerId);
         res.status(500).json({ error: 'Referral persistence failed' });
         return;
       }
