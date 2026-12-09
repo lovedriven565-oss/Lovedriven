@@ -1195,6 +1195,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let perfWindowSec = 0;
     let perfWindowFrames = 0;
     let highQualityWindowSec = 0;
+    let lastUpgradeLevel = -1;
+    const upgradeFailedLevels = [false, false, false];
 
     const applyRenderQuality = (level: number) => {
       renderQualityLevel = THREE.MathUtils.clamp(level, 0, renderQualityLevels.length - 1);
@@ -1225,12 +1227,22 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
       const avgFps = perfWindowFrames / perfWindowSec;
       if (avgFps < 47 && renderQualityLevel < renderQualityLevels.length - 1 && qualityShiftCooldownSec <= 0) {
+        if (lastUpgradeLevel === renderQualityLevel) {
+          upgradeFailedLevels[renderQualityLevel] = true;
+        }
+        lastUpgradeLevel = -1;
         applyRenderQuality(renderQualityLevel + 1);
         highQualityWindowSec = 0;
       } else if (avgFps > 56 && renderQualityLevel > 0) {
         highQualityWindowSec += perfWindowSec;
-        if (highQualityWindowSec >= 5 && qualityShiftCooldownSec <= 0) {
-          applyRenderQuality(renderQualityLevel - 1);
+        const targetLevel = renderQualityLevel - 1;
+        if (
+          highQualityWindowSec >= 5 &&
+          qualityShiftCooldownSec <= 0 &&
+          !upgradeFailedLevels[targetLevel]
+        ) {
+          applyRenderQuality(targetLevel);
+          lastUpgradeLevel = targetLevel;
           highQualityWindowSec = 0;
         }
       } else {
