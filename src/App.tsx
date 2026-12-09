@@ -282,10 +282,6 @@ export default function App() {
     const officialFinishTime = ownResult.finishTime;
     setProfile((prev) => {
       const existingHistory = prev.raceHistory?.[summary.trackId] ?? [];
-      const lastTime = existingHistory[existingHistory.length - 1];
-      if (lastTime !== undefined && Math.abs(lastTime - officialFinishTime) < 0.005) {
-        return prev;
-      }
       return {
         ...prev,
         raceHistory: {
