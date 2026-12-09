@@ -4,6 +4,7 @@ import {
   GhostRun,
   GhostSample,
   LeaderboardEntry,
+  MasteryChallengeId,
   PlayerProfile,
   QuestItem,
   RunSummary,
@@ -23,6 +24,42 @@ export const ZONE_LABELS: Record<ZonePhase, string> = {
   canyon: 'Ледяной каньон',
   village: 'Альпийская деревня',
 };
+
+export const MASTERY_CHALLENGES: Array<{
+  id: MasteryChallengeId;
+  title: string;
+  shortTitle: string;
+  description: string;
+}> = [
+  {
+    id: 'canyon_clean',
+    title: 'Каньон без касаний',
+    shortTitle: 'Каньон чисто',
+    description: 'Не задень валуны и ледяные глыбы в каньоне',
+  },
+  {
+    id: 'near_miss_streak',
+    title: 'Три впритирку подряд',
+    shortTitle: '3 впритирку',
+    description: 'Собери серию из 3 опасных объездов без удара',
+  },
+  {
+    id: 'perfect_landing',
+    title: 'Идеальное приземление',
+    shortTitle: 'Приземление',
+    description: 'Приземли хотя бы один трюк чисто и с разгоном',
+  },
+];
+
+export function evaluateMasteryChallenges(
+  summary: Pick<RunSummary, 'canyonTouches' | 'bestNearMissStreak' | 'perfectLandings'>
+): MasteryChallengeId[] {
+  const completed: MasteryChallengeId[] = [];
+  if (summary.canyonTouches === 0) completed.push('canyon_clean');
+  if (summary.bestNearMissStreak >= 3) completed.push('near_miss_streak');
+  if (summary.perfectLandings > 0) completed.push('perfect_landing');
+  return completed;
+}
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
@@ -853,9 +890,24 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       canyon: null,
       village: null,
     },
+    raceHistory: {
+      glacier: [],
+      aurora: [],
+      peak: [],
+      canyon: [],
+      village: [],
+    },
+    masteryBadges: {
+      glacier: [],
+      aurora: [],
+      peak: [],
+      canyon: [],
+      village: [],
+    },
     selectedTrack: 'glacier',
     bestGhost: null,
     totalRuns: 0,
+    masterLineEnabled: false,
     selectedSkin: 'classic_wood',
     unlockedSkins: ['classic_wood'],
     upgrades: {

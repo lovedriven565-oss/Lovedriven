@@ -22,6 +22,7 @@ import {
   advanceDailyGoal,
   buildClubGhosts,
   createDefaultProfile,
+  evaluateMasteryChallenges,
   evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
@@ -107,6 +108,14 @@ function normalizeProfileSnapshot(
       ...defaults.bestTimes,
       ...(parsed.bestTimes || {}),
     },
+    raceHistory: {
+      ...defaults.raceHistory,
+      ...(parsed.raceHistory || {}),
+    },
+    masteryBadges: {
+      ...defaults.masteryBadges,
+      ...(parsed.masteryBadges || {}),
+    },
     selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
     name: identity.isTelegram ? identity.name : parsed.name || identity.name,
     handle: identity.isTelegram ? identity.handle : identity.handle,
@@ -184,6 +193,7 @@ export default function App() {
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
 
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
+  const recordedDuelDiaryRunRef = useRef<string | null>(null);
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
   const latestProfileRef = useRef(profile);
@@ -406,6 +416,26 @@ export default function App() {
     }
   }, [deepLink.roomCode, profile.id, profile.name, profile.handle, profile.selectedSkin]);
 
+  useEffect(() => {
+    if (!summary?.isOnlineDuel || !roomResults) return;
+    const ownResult = roomResults.find((result) => result.id === profile.id);
+    if (ownResult?.finishTime == null) return;
+    if (recordedDuelDiaryRunRef.current === summary.recordedGhost.id) return;
+    recordedDuelDiaryRunRef.current = summary.recordedGhost.id;
+
+    const officialFinishTime = ownResult.finishTime;
+    setProfile((prev) => {
+      const existingHistory = prev.raceHistory?.[summary.trackId] ?? [];
+      return {
+        ...prev,
+        raceHistory: {
+          ...prev.raceHistory,
+          [summary.trackId]: [...existingHistory, officialFinishTime].slice(-8),
+        },
+      };
+    });
+  }, [roomResults, summary, profile.id]);
+
   const activeTrackSeed = isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : dailySeed;
 
   const activeGhosts = useMemo(() => {
@@ -424,6 +454,25 @@ export default function App() {
     list.push(...club);
     return list.slice(0, 4);
   }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.bestGhost]);
+
+  const masterLineGhost = useMemo(() => {
+    if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
+    const candidates = activeGhosts.filter(
+      (ghost) =>
+        ghost.samples.length > 4 &&
+        ghost.seed === activeTrackSeed &&
+        (ghost.trackId || 'glacier') === profile.selectedTrack
+    );
+    if (candidates.length === 0) return null;
+    return candidates.reduce((fastest, ghost) => (ghost.finishTime < fastest.finishTime ? ghost : fastest));
+  }, [
+    profile.masterLineEnabled,
+    profile.totalRuns,
+    isOnlineRaceActive,
+    activeGhosts,
+    activeTrackSeed,
+    profile.selectedTrack,
+  ]);
 
   const onlineRoster = useMemo(() => {
     if (!isOnlineRaceActive || !roomState) return [];
@@ -444,6 +493,15 @@ export default function App() {
       setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
     }
   }, [phase, profile.restoredVillageNodes]);
+
+  const handleToggleMasterLine = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playClick();
+    hapticSelection();
+    setProfile((prev) =>
+      prev.totalRuns >= 3 ? { ...prev, masterLineEnabled: !prev.masterLineEnabled } : prev
+    );
+  }, []);
 
   const handleStartRace = useCallback(() => {
     soundEngine.unlock();
@@ -517,6 +575,16 @@ export default function App() {
         const isGlobalOrGlacierBest =
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
+        const trackHistory = runSummary.isOnlineDuel
+          ? (prev.raceHistory?.[runSummary.trackId] ?? [])
+          : [
+              ...(prev.raceHistory?.[runSummary.trackId] ?? []),
+              runSummary.finishTime,
+            ].slice(-8);
+        const existingBadges = prev.masteryBadges?.[runSummary.trackId] ?? [];
+        const earnedNow = evaluateMasteryChallenges(runSummary).filter(
+          (badge) => !existingBadges.includes(badge)
+        );
 
         const restoredVillageNodes = [...(prev.restoredVillageNodes || [])];
         newlyRestoredNodes.forEach((node) => {
@@ -537,6 +605,14 @@ export default function App() {
           bestTimes: {
             ...prev.bestTimes,
             [runSummary.trackId]: nextTrackBest,
+          },
+          raceHistory: {
+            ...prev.raceHistory,
+            [runSummary.trackId]: trackHistory,
+          },
+          masteryBadges: {
+            ...prev.masteryBadges,
+            [runSummary.trackId]: [...existingBadges, ...earnedNow],
           },
           bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
           totalRuns: prev.totalRuns + 1,
@@ -748,6 +824,17 @@ export default function App() {
   ];
 
   const currentTrackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+  const summaryTrackHistory = summary ? (profile.raceHistory[summary.trackId] ?? []) : [];
+  const summaryOfficialFinishTime = summary?.isOnlineDuel
+    ? (roomResults?.find((result) => result.id === profile.id)?.finishTime ?? null)
+    : null;
+  const summaryLastHistoryTime = summaryTrackHistory[summaryTrackHistory.length - 1];
+  const diaryIncludesCurrent = summary
+    ? !summary.isOnlineDuel ||
+      (summaryOfficialFinishTime !== null &&
+        summaryLastHistoryTime !== undefined &&
+        Math.abs(summaryLastHistoryTime - summaryOfficialFinishTime) < 0.005)
+    : false;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-slate-950 select-none">
@@ -760,6 +847,7 @@ export default function App() {
         upgrades={profile.upgrades}
         restoredVillageNodes={visibleRestoredVillageNodes}
         ghosts={activeGhosts}
+        masterLineGhost={masterLineGhost}
         isOnlineDuel={isOnlineRaceActive}
         onlineRoster={onlineRoster}
         onlineRivalsRef={onlineRivalsRef}
@@ -867,6 +955,7 @@ export default function App() {
                     setActiveTab('duel');
                   }}
                   onSelectTrack={handleSelectTrack}
+                  onToggleMasterLine={handleToggleMasterLine}
                   onClearChallenge={handleClearChallenge}
                   onSelectSkin={handleSelectSkin}
                   onBuySkin={handleBuySkin}
@@ -958,6 +1047,8 @@ export default function App() {
       {phase === 'finished' && summary && (
         <PostRunModal
           summary={summary}
+          raceHistory={summaryTrackHistory}
+          historyIncludesCurrent={diaryIncludesCurrent}
           roomResults={roomResults}
           playerId={profile.id}
           onRaceAgain={() => {

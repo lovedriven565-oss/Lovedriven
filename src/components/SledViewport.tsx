@@ -54,6 +54,7 @@ interface SledViewportProps {
   upgrades: UpgradeLevels;
   restoredVillageNodes: VillageNodeId[];
   ghosts: GhostRun[];
+  masterLineGhost: GhostRun | null;
   isOnlineDuel: boolean;
   onlineRoster: OnlineRivalRosterItem[];
   onlineRivalsRef: React.MutableRefObject<LiveRivalTelemetry[]>;
@@ -111,6 +112,90 @@ function sampleGhostAtTime(ghost: GhostRun, t: number): { z: number; x: number; 
     x: THREE.MathUtils.lerp(a.x, b.x, alpha),
     roll: THREE.MathUtils.lerp(a.roll, b.roll, alpha),
   };
+}
+
+function sampleGhostAtDistance(ghost: GhostRun, z: number): GhostSample | null {
+  const monotonic: GhostSample[] = [];
+  let farthestZ = -Infinity;
+  ghost.samples.forEach((sample) => {
+    if (sample.z >= farthestZ) {
+      monotonic.push(sample);
+      farthestZ = sample.z;
+    }
+  });
+  if (monotonic.length === 0) return null;
+  if (z <= monotonic[0].z) return monotonic[0];
+  const last = monotonic[monotonic.length - 1];
+  if (z >= last.z) return last;
+
+  for (let i = 1; i < monotonic.length; i++) {
+    const a = monotonic[i - 1];
+    const b = monotonic[i];
+    if (b.z >= z) {
+      const span = Math.max(0.0001, b.z - a.z);
+      const alpha = (z - a.z) / span;
+      return {
+        t: THREE.MathUtils.lerp(a.t, b.t, alpha),
+        z,
+        x: THREE.MathUtils.lerp(a.x, b.x, alpha),
+        roll: THREE.MathUtils.lerp(a.roll, b.roll, alpha),
+      };
+    }
+  }
+  return last;
+}
+
+function buildMasterLineGeometry(ghost: GhostRun, trackWorld: TrackWorld): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const dashSpacing = 2.65;
+  const dashLength = 1.22;
+  const halfWidth = 0.13;
+
+  const pointAt = (z: number) => {
+    const sample = sampleGhostAtDistance(ghost, z);
+    if (!sample) return null;
+    const lateral = THREE.MathUtils.clamp(sample.x, -TRACK_HALF_WIDTH + 0.45, TRACK_HALF_WIDTH - 0.45);
+    const worldX = trackCenterX(z, trackWorld.curve) + lateral;
+    const groundY =
+      trackElevationY(z, trackWorld.curve) +
+      Math.pow(Math.abs(lateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+    return new THREE.Vector3(worldX, groundY + 0.075, z);
+  };
+
+  for (let z = 3; z < trackWorld.trackLength - 3; z += dashSpacing) {
+    const a = pointAt(z);
+    const b = pointAt(Math.min(z + dashLength, trackWorld.trackLength - 2));
+    if (!a || !b) continue;
+    const dirX = b.x - a.x;
+    const dirZ = b.z - a.z;
+    const len = Math.hypot(dirX, dirZ);
+    if (len < 0.001) continue;
+    const sideX = dirZ / len;
+    const sideZ = -dirX / len;
+    const base = positions.length / 3;
+
+    positions.push(
+      a.x - sideX * halfWidth,
+      a.y,
+      a.z - sideZ * halfWidth,
+      a.x + sideX * halfWidth,
+      a.y,
+      a.z + sideZ * halfWidth,
+      b.x - sideX * halfWidth,
+      b.y,
+      b.z - sideZ * halfWidth,
+      b.x + sideX * halfWidth,
+      b.y,
+      b.z + sideZ * halfWidth
+    );
+    indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 function createSkyDome(skyMode: 0 | 1 | 2 | 3 | 4): {
@@ -255,6 +340,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
   upgrades,
   restoredVillageNodes,
   ghosts,
+  masterLineGhost,
   isOnlineDuel,
   onlineRoster,
   onlineRivalsRef,
@@ -282,6 +368,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     skinId,
     upgrades,
     ghosts,
+    masterLineGhost,
     isOnlineDuel,
     onlineRoster,
     onlineRivalsRef,
@@ -305,6 +392,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     skinId,
     upgrades,
     ghosts,
+    masterLineGhost,
     isOnlineDuel,
     onlineRoster,
     onlineRivalsRef,
@@ -551,6 +639,55 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       smoothFlip: number;
     }> = [];
 
+    let masterLineMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+    let masterLineKey: string | null = null;
+
+    const disposeMasterLine = () => {
+      if (!masterLineMesh) return;
+      scene.remove(masterLineMesh);
+      masterLineMesh.geometry.dispose();
+      masterLineMesh.material.dispose();
+      masterLineMesh = null;
+      masterLineKey = null;
+    };
+
+    const syncMasterLine = () => {
+      const ghost = propsRef.current.masterLineGhost;
+      const shouldShow =
+        propsRef.current.phase === 'racing' &&
+        !propsRef.current.isOnlineDuel &&
+        ghost !== null &&
+        ghost.samples.length > 4;
+
+      if (!shouldShow || !ghost) {
+        if (masterLineMesh) masterLineMesh.visible = false;
+        return;
+      }
+
+      const key = `${ghost.id}:${ghost.finishTime}:${ghost.samples.length}:${propsRef.current.trackSeed}`;
+      if (key !== masterLineKey) {
+        disposeMasterLine();
+        const geometry = buildMasterLineGeometry(ghost, trackWorld);
+        const material = new THREE.MeshBasicMaterial({
+          color: 0x0284c7,
+          transparent: true,
+          opacity: 0.56,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        masterLineMesh = new THREE.Mesh(geometry, material);
+        masterLineMesh.frustumCulled = false;
+        masterLineMesh.renderOrder = 4;
+        scene.add(masterLineMesh);
+        masterLineKey = key;
+      }
+
+      const lineMesh = masterLineMesh;
+      if (!lineMesh) return;
+      lineMesh.visible = true;
+      lineMesh.material.opacity = 0.5 + Math.sin(sim.elapsedTime * 2.4) * 0.05;
+    };
+
     const syncGhosts = () => {
       ghostRigs.forEach((g) => {
         scene.remove(g.rig.root);
@@ -767,6 +904,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       tricksDone: 0,
       overtakes: 0,
       ghostSlipstreamOvertakes: 0,
+      crashCount: 0,
+      nearMissCount: 0,
+      nearMissStreak: 0,
+      bestNearMissStreak: 0,
+      canyonTouches: 0,
+      perfectLandings: 0,
       frostEarned: 0,
       crystalsEarned: 0,
       comboCount: 1,
@@ -793,6 +936,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
     };
+    let pendingPerfectLanding = false;
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -808,6 +952,21 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         soundEngine.playFever();
         hapticImpact('heavy');
         setBanner('АБСОЛЮТНЫЙ ДРАЙВ ×5!', 1.8);
+      }
+    };
+
+    const recordNearMiss = (countsTowardMasteryStreak = true) => {
+      sim.nearMissCount += 1;
+      if (!countsTowardMasteryStreak) return;
+      sim.nearMissStreak += 1;
+      sim.bestNearMissStreak = Math.max(sim.bestNearMissStreak, sim.nearMissStreak);
+    };
+
+    const recordCrash = () => {
+      sim.crashCount += 1;
+      sim.nearMissStreak = 0;
+      if (sim.currentZonePhase === 'canyon') {
+        sim.canyonTouches += 1;
       }
     };
 
@@ -874,6 +1033,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.tricksDone = 0;
       sim.overtakes = 0;
       sim.ghostSlipstreamOvertakes = 0;
+      sim.crashCount = 0;
+      sim.nearMissCount = 0;
+      sim.nearMissStreak = 0;
+      sim.bestNearMissStreak = 0;
+      sim.canyonTouches = 0;
+      sim.perfectLandings = 0;
       sim.frostEarned = 0;
       sim.crystalsEarned = 0;
       sim.comboCount = 1;
@@ -898,6 +1063,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.slipstreamAssistTimer = 0;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
+      pendingPerfectLanding = false;
       ghostRigs.forEach((g) => {
         g.passed = false;
       });
@@ -1587,7 +1753,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.airTime = 0;
               soundEngine.playLandingSnow();
               spawnSprayBurst(worldX, groundY, sim.z, 26, 7.2, 5.2, sim.speed);
-              if (sim.flipsDoneThisJump > 0) {
+              const completedFlipLanding =
+                sim.flipsDoneThisJump > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
+              if (completedFlipLanding) {
+                pendingPerfectLanding = true;
                 sim.landingBoostTimer = 1.05;
                 sim.camShake = 0.16;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
@@ -1605,6 +1774,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
 
           if (!sim.airborne) {
+            const crashCountBeforeObstacleChecks = sim.crashCount;
             for (let i = 0; i < trackWorld.rocks.length; i++) {
               const rock = trackWorld.rocks[i];
               if (rock.hit) continue;
@@ -1613,6 +1783,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.65 && dx < rock.radius + 0.6) {
                 rock.hit = true;
                 sim.crashStunTimer = 0.75;
+                recordCrash();
                 sim.speed *= 0.48;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
@@ -1626,6 +1797,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 break;
               } else if (!rock.nearMissed && sim.z > rock.z + 1.8 && sim.z - rock.z < 5 && dx < rock.radius + 1.6) {
                 rock.nearMissed = true;
+                recordNearMiss();
                 bumpCombo();
                 const bonus = 15 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -1648,6 +1820,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (dz < 1.8 && dx < b.radius + 0.65) {
                 b.hit = true;
                 sim.crashStunTimer = 0.72;
+                recordCrash();
                 sim.speed *= 0.5;
                 sim.nitroTimer = 0;
                 sim.comboCount = 1;
@@ -1661,6 +1834,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 break;
               } else if (!b.nearMissed && sim.z > b.z + 1.8 && sim.z - b.z < 6 && dx < b.radius + 2.0) {
                 b.nearMissed = true;
+                recordNearMiss();
                 bumpCombo();
                 const bonus = 30 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -1672,6 +1846,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
               }
+            }
+
+            if (pendingPerfectLanding) {
+              if (sim.crashCount === crashCountBeforeObstacleChecks) {
+                sim.perfectLandings += 1;
+              } else {
+                sim.landingBoostTimer = 0;
+              }
+              pendingPerfectLanding = false;
             }
 
             const edgeDistance = TRACK_HALF_WIDTH - Math.abs(sim.localX);
@@ -1686,6 +1869,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             } else if (edgeDistance > 1.35) {
               if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
                 sim.edgeRiskCooldown = 4.2;
+                recordNearMiss(false);
                 bumpCombo();
                 const bonus = 12 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -2074,6 +2258,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               tricksDone: sim.tricksDone,
               overtakes: sim.overtakes,
               ghostSlipstreamOvertakes: sim.ghostSlipstreamOvertakes,
+              crashCount: sim.crashCount,
+              nearMissCount: sim.nearMissCount,
+              canyonTouches: sim.canyonTouches,
+              bestNearMissStreak: sim.bestNearMissStreak,
+              perfectLandings: sim.perfectLandings,
               maxSpeedKmh: sim.maxSpeedKmh,
               peakCombo: sim.peakCombo,
               beatFriendName: beatChallenged ? beatChallenged.ghost.racerName : null,
@@ -2131,6 +2320,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         }
       }
 
+      syncMasterLine();
       skyDome.mesh.position.copy(camera.position);
 
       for (let i = 0; i < particleCount; i++) {
@@ -2174,6 +2364,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.dispose();
       ghostRigs.forEach((g) => g.rig.dispose());
       onlineRivalRigs.forEach((r) => r.rig.dispose());
+      disposeMasterLine();
       heroPineLoadCancelled = true;
       heroPineInstancedMeshes.forEach((mesh) => scene.remove(mesh));
       disposeHeroPineAsset?.();

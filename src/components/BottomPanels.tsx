@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  MASTERY_CHALLENGES,
   SLED_SKINS,
   TRACK_CONFIGS,
   VILLAGE_RESTORATION_NODES,
@@ -52,6 +53,7 @@ interface BottomPanelsProps {
   onStartRace: () => void;
   onOpenDuelTab: () => void;
   onSelectTrack: (trackId: TrackModeId) => void;
+  onToggleMasterLine: () => void;
   onClearChallenge: () => void;
   onSelectSkin: (skinId: SledSkinId) => void;
   onBuySkin: (skinId: SledSkinId) => void;
@@ -79,6 +81,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   onStartRace,
   onOpenDuelTab,
   onSelectTrack,
+  onToggleMasterLine,
   onClearChallenge,
   onSelectSkin,
   onBuySkin,
@@ -104,6 +107,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     const trackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
     const dailyGoal = getDailyGoal(dailySeed);
     const dailyGoalState = getDailyGoalStateForDate(profile.dailyGoal, dailySeed);
+    const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
       <div className="space-y-3.5">
@@ -180,6 +184,41 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={onToggleMasterLine}
+          disabled={profile.totalRuns < 3}
+          aria-pressed={profile.masterLineEnabled}
+          className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors ${
+            profile.masterLineEnabled
+              ? 'bg-cyan-400/14 border-cyan-300/45 text-white'
+              : profile.totalRuns >= 3
+                ? 'bg-slate-900/80 border-white/10 text-slate-200 hover:border-cyan-300/30'
+                : 'bg-slate-900/55 border-white/8 text-slate-500 cursor-not-allowed'
+          }`}
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-bold">Мастер-линия</span>
+            <span className="block text-[11px] text-slate-400 truncate">
+              {profile.totalRuns >= 3
+                ? 'Полупрозрачная линия самого быстрого призрака'
+                : `Откроется после 3 заездов (${Math.min(profile.totalRuns, 3)}/3)`}
+            </span>
+          </span>
+          <span
+            className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+              profile.masterLineEnabled ? 'bg-cyan-400/80 border-cyan-200/70' : 'bg-slate-800 border-white/12'
+            }`}
+            aria-hidden="true"
+          >
+            <span
+              className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform ${
+                profile.masterLineEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </span>
+        </button>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
@@ -198,6 +237,24 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <span className="text-sky-300 font-mono-num">Рекорд {trackBest.toFixed(2)}с</span>
                 </>
               )}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {MASTERY_CHALLENGES.map((challenge) => {
+                const earned = masteryBadges.includes(challenge.id);
+                return (
+                  <span
+                    key={challenge.id}
+                    title={challenge.description}
+                    className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                      earned
+                        ? 'bg-emerald-400/12 border-emerald-300/35 text-emerald-300'
+                        : 'bg-slate-900/60 border-white/8 text-slate-500'
+                    }`}
+                  >
+                    {challenge.title}
+                  </span>
+                );
+              })}
             </div>
           </div>
 

@@ -1,12 +1,45 @@
 import React, { useState } from 'react';
-import { Check, Copy, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
-import { TRACK_CONFIGS } from '../data/gameData';
+import { Check, Copy, Lightbulb, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
+import { MASTERY_CHALLENGES, TRACK_CONFIGS, evaluateMasteryChallenges } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
 import { buildChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
 
+function getCoachTips(summary: RunSummary): string[] {
+  const tips: string[] = [];
+  const trackLength = TRACK_CONFIGS[summary.trackId].length;
+  const rutRatio = summary.iceRutMeters / Math.max(1, trackLength);
+
+  if (summary.crashCount >= 2) {
+    tips.push('Удары стоят больше времени, чем спокойный вход. Перед валуном смещайся заранее минимум на два метра в сторону, а не в последний момент.');
+  } else if (summary.crashCount === 1) {
+    tips.push('Один удар уже можно убрать: после встречной глыбы или валуна отпусти резкий поворот и сначала выровняй сани.');
+  }
+
+  if (rutRatio < 0.055) {
+    tips.push('Голубая колея даёт и разгон, и nitro. В каньоне входи в неё раньше, даже если ради этого придётся пропустить монету сбоку.');
+  } else if (summary.tricksDone === 0) {
+    tips.push('На прямом трамплине жми трюк один раз и смотри в точку приземления; чистое одиночное сальто быстрее, чем пропущенный разгон.');
+  } else if (summary.peakCombo < 3) {
+    tips.push('Комбо растёт от связки на одной прямой: колея, ворота, затем near-miss. Не разрывай серию резким поиском монет.');
+  } else if (summary.nearMissCount >= 4) {
+    tips.push('Риск уже работает на тебя. Следующий шаг — не добавлять ещё больше риска, а держать ту же линию стабильнее от заезда к заезду.');
+  }
+
+  if (tips.length === 0) {
+    tips.push(
+      summary.isOnlineDuel
+        ? 'В дуэли решает стабильность: вспомни один поворот, где тебя качнуло наружу, и в реванше входи внутрь раньше.'
+        : 'Линия уже хорошая. Сравни себя с призраком и найди один поворот, где он входит внутрь раньше тебя.'
+    );
+  }
+  return tips.slice(0, 2);
+}
+
 interface PostRunModalProps {
   summary: RunSummary;
+  raceHistory: number[];
+  historyIncludesCurrent: boolean;
   roomResults: RoomResultEntry[] | null;
   playerId: string;
   onRaceAgain: () => void;
@@ -16,6 +49,8 @@ interface PostRunModalProps {
 
 export const PostRunModal: React.FC<PostRunModalProps> = ({
   summary,
+  raceHistory,
+  historyIncludesCurrent,
   roomResults,
   playerId,
   onRaceAgain,
@@ -28,6 +63,22 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const serverFinishTime = ownRoomResult?.finishTime ?? null;
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
+  const coachTips = getCoachTips(summary);
+  const completedMastery = evaluateMasteryChallenges(summary);
+  const history =
+    raceHistory.length > 0 ? raceHistory.slice(-8) : historyIncludesCurrent ? [summary.finishTime] : [];
+  const fastestHistory = history.length > 0 ? Math.min(...history) : summary.finishTime;
+  const slowestHistory = history.length > 0 ? Math.max(...history) : summary.finishTime;
+  const historyRange = Math.max(0.01, slowestHistory - fastestHistory);
+  const previousRunTime = historyIncludesCurrent && history.length > 1 ? history[history.length - 2] : null;
+  const progressDelta = previousRunTime === null ? null : previousRunTime - displayFinishTime;
+  const wisdomLines = [
+    'Быстрее — не всегда раньше. Ровная линия — тоже скорость.',
+    'Сначала спокойные руки, потом смелая линия.',
+    'Хороший спуск не спорит с горой — он слушает её.',
+    'Один чистый поворот тянет за собой следующий.',
+  ];
+  const wisdomLine = wisdomLines[Math.abs(Math.floor(summary.finishTime * 10)) % wisdomLines.length];
 
   const fallbackChallengeUrl = buildChallengeShareUrl(summary.recordedGhost);
   const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
@@ -133,6 +184,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <div className="font-mono-num text-base font-bold text-white mt-0.5">
               {summary.overtakes} обг. · {summary.tricksDone} трюк.
             </div>
+            <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
+              {summary.crashCount} удар. · {summary.nearMissCount} впритирку
+            </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
             <div className="text-slate-400">Заработано в Лиге</div>
@@ -144,6 +198,101 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 вкл. +{summary.frostSquadBonus} от упряжки
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[11px] font-semibold text-cyan-300">Испытания мастерства</div>
+            <div className="text-[11px] font-mono-num text-slate-400">
+              {completedMastery.length}/{MASTERY_CHALLENGES.length}
+            </div>
+          </div>
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+            {MASTERY_CHALLENGES.map((challenge) => {
+              const completed = completedMastery.includes(challenge.id);
+              const detail =
+                challenge.id === 'canyon_clean'
+                  ? summary.canyonTouches === 0
+                    ? 'касаний 0'
+                    : `касаний ${summary.canyonTouches}`
+                  : challenge.id === 'near_miss_streak'
+                    ? `серия ${Math.min(summary.bestNearMissStreak, 3)}/3`
+                    : `приземлений ${summary.perfectLandings}`;
+              return (
+                <div
+                  key={challenge.id}
+                  title={challenge.description}
+                  className={`min-w-0 rounded-lg border px-1.5 py-2 ${
+                    completed
+                      ? 'bg-emerald-400/12 border-emerald-300/35 text-white'
+                      : 'bg-slate-950/55 border-white/10 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-center gap-1 text-[10px] leading-tight font-bold text-center">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${completed ? 'bg-emerald-300' : 'bg-slate-600'}`} />
+                    <span className="min-w-0">{challenge.shortTitle}</span>
+                  </div>
+                  <div className={`mt-1 text-center text-[9px] font-mono-num whitespace-nowrap ${completed ? 'text-emerald-300' : 'text-slate-500'}`}>
+                    {detail}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {history.length > 0 && (
+        <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[11px] font-semibold text-sky-300">Дневник гонщика</div>
+            {progressDelta !== null && (
+              <div className={`text-[11px] font-mono-num font-bold ${progressDelta >= 0 ? 'text-emerald-400' : 'text-rose-300'}`}>
+                {progressDelta >= 0 ? 'быстрее' : 'медленнее'} на {Math.abs(progressDelta).toFixed(2)}с
+              </div>
+            )}
+          </div>
+          <div className="mt-2.5 flex h-11 items-end gap-1.5" aria-label="Последние результаты на этой трассе">
+            {history.map((time, index) => {
+              const barHeight = 9 + ((slowestHistory - time) / historyRange) * 25;
+              const isCurrent = historyIncludesCurrent && index === history.length - 1;
+              return (
+                <div
+                  key={`${time.toFixed(2)}-${index}`}
+                  title={`${index + 1}-й заезд: ${time.toFixed(2)}с`}
+                  style={{ height: `${barHeight}px` }}
+                  className={`flex-1 rounded-t-md ${
+                    isCurrent
+                      ? time <= fastestHistory + 0.001
+                        ? 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                        : 'bg-amber-300'
+                      : 'bg-sky-500/45'
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div className="mt-1.5 flex justify-between text-[10px] text-slate-500 font-mono-num">
+            <span>последние {history.length} заездов</span>
+            <span>лучший {fastestHistory.toFixed(2)}с</span>
+          </div>
+        </div>
+        )}
+
+        <div className="mt-4 rounded-xl bg-gradient-to-br from-amber-400/12 to-sky-400/10 border border-amber-300/20 p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+            <Lightbulb className="w-3.5 h-3.5" />
+            Тренер после заезда
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {coachTips.map((tip) => (
+              <div key={tip} className="text-xs leading-relaxed text-slate-200">
+                {tip}
+              </div>
+            ))}
+            <div className="pt-1 text-[11px] italic leading-relaxed text-amber-100/75">
+              «{wisdomLine}»
+            </div>
           </div>
         </div>
 
