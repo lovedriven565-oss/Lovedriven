@@ -4,6 +4,7 @@
 interface Env {
   ROOMS: DurableObjectNamespace;
   MATCHMAKER: DurableObjectNamespace;
+  PROFILES: DurableObjectNamespace;
   TELEGRAM_BOT_TOKEN?: string;
   ALLOW_UNVERIFIED_CLIENTS?: string;
 }
@@ -132,7 +133,7 @@ function validatedFinishTime(reported: unknown, raceStartedAt: number | null): n
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Telegram-Init-Data',
 };
 
 function makeCode(len = 5): string {
@@ -222,6 +223,30 @@ async function isVerifiedPlayerMessage(
   return verifiedId === player.id;
 }
 
+async function apiPlayerIdFromRequest(
+  request: Request,
+  body: Record<string, unknown>,
+  env: Env
+): Promise<string | null> {
+  const playerId = typeof body.playerId === 'string' ? body.playerId.trim().slice(0, 40) : '';
+  if (!playerId) return null;
+  if (env.ALLOW_UNVERIFIED_CLIENTS === 'true') return playerId;
+
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return null;
+  const initData = request.headers.get('x-telegram-init-data') || '';
+  const verifiedId = await verifyTelegramInitData(initData, botToken);
+  return verifiedId === playerId ? verifiedId : null;
+}
+
+function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const profile = raw as Record<string, unknown>;
+  if (profile.id !== playerId) return null;
+  if (JSON.stringify(profile).length > 64 * 1024) return null;
+  return profile;
+}
+
 function sanitizePlayer(raw: unknown, fallbackId: string): PlayerInput {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 40) : fallbackId;
@@ -308,6 +333,33 @@ export default {
       return Response.json({ ok: true, runtime: 'cloudflare-workers' }, { headers: CORS_HEADERS });
     }
 
+    if (url.pathname === '/api/profile/get' || url.pathname === '/api/profile/save') {
+      if (request.method !== 'POST') {
+        return Response.json({ error: 'Method not allowed' }, { status: 405, headers: CORS_HEADERS });
+      }
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return Response.json({ error: 'Invalid JSON body' }, { status: 400, headers: CORS_HEADERS });
+      }
+      const playerId = await apiPlayerIdFromRequest(request, body, env);
+      if (!playerId) {
+        return Response.json({ error: 'Telegram profile auth failed' }, { status: 401, headers: CORS_HEADERS });
+      }
+      const id = env.PROFILES.idFromName(playerId);
+      const stub = env.PROFILES.get(id);
+      const forwarded = new Request(request.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const res = await stub.fetch(forwarded);
+      const headers = new Headers(res.headers);
+      Object.entries(CORS_HEADERS).forEach(([k, v]) => headers.set(k, v));
+      return new Response(res.body, { status: res.status, headers });
+    }
+
     if (url.pathname === '/api/challenge' || url.pathname.startsWith('/api/challenge/')) {
       const id = env.MATCHMAKER.idFromName('global-hub');
       const stub = env.MATCHMAKER.get(id);
@@ -330,6 +382,54 @@ export default {
     return new Response('Not found', { status: 404 });
   },
 };
+
+interface StoredProfileRecord {
+  profile: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export class ProfileDO {
+  private state: DurableObjectState;
+
+  constructor(state: DurableObjectState) {
+    this.state = state;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method !== 'POST') {
+      return Response.json({ error: 'Method not allowed' }, { status: 405 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    const playerId = typeof body.playerId === 'string' ? body.playerId.trim().slice(0, 40) : '';
+    if (!playerId) {
+      return Response.json({ error: 'Missing playerId' }, { status: 400 });
+    }
+
+    if (url.pathname === '/api/profile/get') {
+      const record = await this.state.storage.get<StoredProfileRecord>('record');
+      if (!record) return Response.json({ error: 'Profile not found' }, { status: 404 });
+      return Response.json(record);
+    }
+
+    if (url.pathname === '/api/profile/save') {
+      const profile = sanitizeProfilePayload(body.profile, playerId);
+      if (!profile) {
+        return Response.json({ error: 'Invalid profile payload' }, { status: 400 });
+      }
+      const record: StoredProfileRecord = { profile, updatedAt: Date.now() };
+      await this.state.storage.put('record', record);
+      return Response.json(record);
+    }
+
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  }
+}
 
 export class MatchmakerDO {
   private state: DurableObjectState;

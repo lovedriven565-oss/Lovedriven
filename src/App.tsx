@@ -24,6 +24,7 @@ import {
   getUpgradeCost,
 } from './data/gameData';
 import { multiplayerClient } from './services/multiplayerClient';
+import { loadServerProfile, saveServerProfile } from './services/profileClient';
 import {
   ActiveTab,
   GamePhase,
@@ -49,6 +50,7 @@ import {
 } from './utils/telegram';
 
 const STORAGE_KEY = 'ice_chute_tg_profile_v1';
+const STORAGE_UPDATED_KEY = 'ice_chute_tg_profile_v1_updated_at';
 
 function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): LiveTelemetry {
   return {
@@ -81,6 +83,28 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
   };
 }
 
+function normalizeProfileSnapshot(
+  parsed: PlayerProfile,
+  defaults: PlayerProfile,
+  identity: ReturnType<typeof getTelegramUserIdentity>,
+  preferredTrack?: TrackModeId
+): PlayerProfile {
+  return {
+    ...defaults,
+    ...parsed,
+    id: identity.id,
+    bestTimes: {
+      ...defaults.bestTimes,
+      ...(parsed.bestTimes || {}),
+    },
+    selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
+    name: identity.isTelegram ? identity.name : parsed.name || identity.name,
+    handle: identity.isTelegram ? identity.handle : identity.handle,
+    squad: (parsed.squad || []).filter((member) => member.verified === true),
+    starsPassActive: false,
+  };
+}
+
 export default function App() {
   const dailySeed = useMemo(() => getTodaySeed(), []);
   const identity = useMemo(() => getTelegramUserIdentity(), []);
@@ -96,20 +120,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as PlayerProfile;
-        return {
-          ...defaults,
-          ...parsed,
-          id: identity.id,
-          bestTimes: {
-            ...defaults.bestTimes,
-            ...(parsed.bestTimes || {}),
-          },
-          selectedTrack: challengedGhost?.trackId || parsed.selectedTrack || 'glacier',
-          name: identity.isTelegram ? identity.name : parsed.name || identity.name,
-          handle: identity.isTelegram ? identity.handle : identity.handle,
-          squad: (parsed.squad || []).filter((member) => member.verified === true),
-          starsPassActive: false,
-        };
+        return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
       }
     } catch {
       // Fallback to fresh profile
@@ -143,6 +154,10 @@ export default function App() {
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
+  const latestProfileRef = useRef(profile);
+  const profileServerReadyRef = useRef(false);
+  const profileSaveTimerRef = useRef<number | null>(null);
+  const lastServerProfileJsonRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -169,11 +184,75 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const initialProfile = profile;
+    let cancelled = false;
+    let localUpdatedAt = 0;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+      localUpdatedAt = Number(localStorage.getItem(STORAGE_UPDATED_KEY) || 0);
+    } catch {
+      localUpdatedAt = 0;
+    }
+
+    loadServerProfile(identity.id).then((remote) => {
+      if (cancelled) return;
+      const localChangedWhileLoading = latestProfileRef.current !== initialProfile;
+      const shouldAdoptRemote =
+        remote?.profile &&
+        !localChangedWhileLoading &&
+        (localUpdatedAt === 0 || remote.updatedAt >= localUpdatedAt);
+
+      if (shouldAdoptRemote) {
+        const defaults = createDefaultProfile(identity);
+        const normalizedRemote = normalizeProfileSnapshot(remote.profile, defaults, identity, challengedGhost?.trackId);
+        lastServerProfileJsonRef.current = JSON.stringify(normalizedRemote);
+        setProfile(normalizedRemote);
+      } else {
+        const snapshot = latestProfileRef.current;
+        void saveServerProfile(snapshot).then((record) => {
+          if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
+        });
+      }
+      profileServerReadyRef.current = true;
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    latestProfileRef.current = profile;
+    let serialized = '';
+    try {
+      serialized = JSON.stringify(profile);
+      const previous = localStorage.getItem(STORAGE_KEY);
+      if (previous !== serialized) {
+        localStorage.setItem(STORAGE_KEY, serialized);
+        if (previous !== null) {
+          localStorage.setItem(STORAGE_UPDATED_KEY, String(Date.now()));
+        }
+      }
     } catch {
       // Ignore quota errors
     }
+
+    if (!profileServerReadyRef.current || !serialized || serialized === lastServerProfileJsonRef.current) return;
+    if (profileSaveTimerRef.current !== null) {
+      window.clearTimeout(profileSaveTimerRef.current);
+    }
+    profileSaveTimerRef.current = window.setTimeout(() => {
+      const snapshot = profile;
+      void saveServerProfile(snapshot).then((record) => {
+        if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
+      });
+    }, 650);
+
+    return () => {
+      if (profileSaveTimerRef.current !== null) {
+        window.clearTimeout(profileSaveTimerRef.current);
+        profileSaveTimerRef.current = null;
+      }
+    };
   }, [profile]);
 
   // Connect & subscribe to WebSocket server when on Duel tab, deep-linked room, or racing online

@@ -143,6 +143,60 @@ const clientSockets = new Map<string, WebSocket>();
 const matchmakingQueue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
 const storedChallenges = new Map<string, StoredChallenge>();
 
+interface StoredProfileRecord {
+  profile: Record<string, unknown>;
+  updatedAt: number;
+}
+
+const PROFILE_STORE_PATH = path.resolve(__dirname, 'data', 'profiles.json');
+const storedProfiles = new Map<string, StoredProfileRecord>();
+
+function loadStoredProfiles() {
+  try {
+    const raw = fs.readFileSync(PROFILE_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, StoredProfileRecord>;
+    Object.entries(parsed).forEach(([playerId, record]) => {
+      if (record && typeof record === 'object' && record.profile && typeof record.profile === 'object') {
+        storedProfiles.set(playerId, {
+          profile: record.profile,
+          updatedAt: Number(record.updatedAt) || 0,
+        });
+      }
+    });
+  } catch {
+    // Missing or corrupt local dev store starts empty
+  }
+}
+
+function persistStoredProfiles() {
+  fs.mkdirSync(path.dirname(PROFILE_STORE_PATH), { recursive: true });
+  const payload = JSON.stringify(Object.fromEntries(storedProfiles));
+  const tmpPath = `${PROFILE_STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, payload);
+  fs.renameSync(tmpPath, PROFILE_STORE_PATH);
+}
+
+function apiPlayerIdFromRequest(req: express.Request): string | null {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const playerId = typeof body.playerId === 'string' ? body.playerId.trim().slice(0, 40) : '';
+  if (!playerId) return null;
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') return playerId;
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return null;
+  const initData = req.header('x-telegram-init-data') || '';
+  const verifiedId = verifyTelegramInitData(initData, botToken);
+  return verifiedId === playerId ? verifiedId : null;
+}
+
+function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const profile = raw as Record<string, unknown>;
+  if (profile.id !== playerId) return null;
+  if (JSON.stringify(profile).length > 64 * 1024) return null;
+  return profile;
+}
+
 function makeCode(len = 5): string {
   let out = '';
   for (let i = 0; i < len; i++) {
@@ -400,6 +454,7 @@ function computeAndBroadcastResults(room: Room) {
 }
 
 async function startServer() {
+  loadStoredProfiles();
   const app = express();
   app.use(express.json({ limit: '128kb' }));
 
@@ -409,7 +464,45 @@ async function startServer() {
       rooms: rooms.size,
       queue: matchmakingQueue.length,
       challenges: storedChallenges.size,
+      profiles: storedProfiles.size,
     });
+  });
+
+  app.post('/api/profile/get', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const record = storedProfiles.get(playerId);
+    if (!record) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    res.json(record);
+  });
+
+  app.post('/api/profile/save', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const profile = sanitizeProfilePayload(body.profile, playerId);
+    if (!profile) {
+      res.status(400).json({ error: 'Invalid profile payload' });
+      return;
+    }
+    const record = { profile, updatedAt: Date.now() };
+    storedProfiles.set(playerId, record);
+    try {
+      persistStoredProfiles();
+    } catch {
+      res.status(500).json({ error: 'Profile persistence failed' });
+      return;
+    }
+    res.json(record);
   });
 
   app.post('/api/challenge', (req, res) => {
