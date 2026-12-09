@@ -811,6 +811,10 @@ export class MatchmakerDO {
             sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
             return;
           }
+          if (this.rooms.get(code) !== room) {
+            sendJson(server, { type: 'error', message: `Комната ${code || '—'} не найдена` });
+            return;
+          }
           room.players.set(clientId, createRoomPlayer(clientId, server, player, false));
           this.clientToRoom.set(clientId, code);
           this.broadcastRoomState(room);
