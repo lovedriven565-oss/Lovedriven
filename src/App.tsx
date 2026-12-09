@@ -371,10 +371,12 @@ export default function App() {
         const isGlobalOrGlacierBest =
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
-        const trackHistory = [
-          ...(prev.raceHistory?.[runSummary.trackId] ?? []),
-          runSummary.finishTime,
-        ].slice(-8);
+        const trackHistory = runSummary.isOnlineDuel
+          ? (prev.raceHistory?.[runSummary.trackId] ?? [])
+          : [
+              ...(prev.raceHistory?.[runSummary.trackId] ?? []),
+              runSummary.finishTime,
+            ].slice(-8);
 
         return {
           ...prev,
