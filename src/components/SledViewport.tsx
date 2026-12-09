@@ -91,6 +91,7 @@ const _scaleZero = new THREE.Vector3(0, 0, 0);
 const _scaleOne = new THREE.Vector3(1, 1, 1);
 const SLED_EDGE_CLEARANCE = 0.85;
 const PLAYABLE_HALF_WIDTH = TRACK_HALF_WIDTH - SLED_EDGE_CLEARANCE;
+const EDGE_CONTACT_HEIGHT = 1.05;
 
 function sampleGhostAtTime(ghost: GhostRun, t: number): { z: number; x: number; roll: number } {
   const s = ghost.samples;
@@ -2180,7 +2181,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.vx = THREE.MathUtils.damp(sim.vx, targetVx, lateralDrag, dt);
           sim.localX += sim.vx * dt;
 
-          if (Math.abs(sim.localX) > PLAYABLE_HALF_WIDTH) {
+          const edgeSurfaceY =
+            trackElevationY(sim.z, trackWorld.curve) +
+            Math.pow(Math.min(Math.abs(sim.localX), PLAYABLE_HALF_WIDTH) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+          const touchesEdgeSurface = !sim.airborne || sim.y <= edgeSurfaceY + EDGE_CONTACT_HEIGHT;
+
+          if (Math.abs(sim.localX) > PLAYABLE_HALF_WIDTH && touchesEdgeSurface) {
             const edgeSide = sim.localX >= 0 ? 1 : -1;
             const impactSpeed = Math.abs(sim.vx);
             sim.localX = edgeSide * PLAYABLE_HALF_WIDTH;
