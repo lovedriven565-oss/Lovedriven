@@ -417,7 +417,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 >
                   <div className="text-xs font-bold truncate">{t.name}</div>
                   <div className="text-[11px] font-mono-num text-amber-400 mt-0.5">
-                    ×{t.frostMultiplier.toFixed(2)} FROST
+                    дружеский заезд
                   </div>
                 </button>
               );
@@ -456,7 +456,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 ? 'Отправь ссылку другу или дай код комнаты — старт откроется, когда зайдут минимум 2 игрока.'
                 : allReady
                   ? 'Все готовы — запускаем синхронный старт!'
-                  : 'Нажми «Готов к спуску». Победитель дуэли получает ×1.4 FROST!'}
+                  : 'Нажми «Готов к спуску». Дуэль дружеская: решает мастерство, без рейтинга и валюты.'}
             </p>
 
             <button
@@ -484,7 +484,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               Живая онлайн-дуэль с другом
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Реальный совместный заезд по WebSocket: обгоны, ледяные волны и награда ×1.4 победителю.
+              Реальный совместный заезд по WebSocket: обгоны и ледяные волны, без рейтинга и валюты.
             </p>
           </div>
 

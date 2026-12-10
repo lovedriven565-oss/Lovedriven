@@ -7,6 +7,7 @@ import {
   createDefaultProfile,
   evaluateMasteryChallenges,
   getDailyGiftPreview,
+  getCreditableRunRewards,
   getTrackCurveParams,
   normalizeDailyGiftState,
   trackCenterX,
@@ -48,6 +49,18 @@ assert.deepEqual(evaluateMasteryChallenges({ canyonTouches: 0, bestNearMissStrea
   'perfect_landing',
 ]);
 assert.deepEqual(evaluateMasteryChallenges({ canyonTouches: 2, bestNearMissStreak: 1, perfectLandings: 0 }), []);
+
+assert.deepEqual(
+  getCreditableRunRewards({ isOnlineDuel: true, frostTotal: 500, crystalsEarned: 8 }),
+  { frost: 0, crystals: 0 },
+  'friendly duels do not mint currency'
+);
+assert.deepEqual(
+  getCreditableRunRewards({ isOnlineDuel: false, frostTotal: 500, crystalsEarned: 8 }),
+  { frost: 500, crystals: 8 },
+  'solo league runs mint currency'
+);
+
 
 const curveA = getTrackCurveParams('daily-seed', 'glacier');
 const curveA2 = getTrackCurveParams('daily-seed', 'glacier');

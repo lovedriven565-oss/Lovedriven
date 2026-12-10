@@ -476,6 +476,14 @@ export function getDailyGoalStateForDate(state: DailyGoalState | undefined, date
   return normalized;
 }
 
+
+export function getCreditableRunRewards(
+  summary: Pick<RunSummary, 'isOnlineDuel' | 'frostTotal' | 'crystalsEarned'>
+): { frost: number; crystals: number } {
+  if (summary.isOnlineDuel) return { frost: 0, crystals: 0 };
+  return { frost: summary.frostTotal, crystals: summary.crystalsEarned };
+}
+
 export function advanceDailyGoal(
   state: DailyGoalState | undefined,
   date: string,

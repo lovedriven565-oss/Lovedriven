@@ -27,6 +27,7 @@ import {
   evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
+  getCreditableRunRewards,
   normalizeDailyGiftState,
   normalizeDailyGoalState,
   type VillageRestorationNode,
@@ -868,11 +869,20 @@ export default function App() {
 
       const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
       setNewlyRestoredNodes(newlyRestoredNodes);
-      const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, runSummary);
+      const dailyGoalSummary = runSummary.isOnlineDuel
+        ? {
+            ...runSummary,
+            crystalsEarned: 0,
+            iceRutMeters: 0,
+            tricksDone: 0,
+            ghostSlipstreamOvertakes: 0,
+          }
+        : runSummary;
+      const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, dailyGoalSummary);
       const profileRecordedGhost = compactGhostForProfile(runSummary.recordedGhost);
 
       setProfile((prev) => {
-        const updatedQuests = prev.quests.map((q) => {
+        const updatedQuests = runSummary.isOnlineDuel ? prev.quests : prev.quests.map((q) => {
           if (q.type === 'ice_meters') {
             return { ...q, progress: q.progress + runSummary.iceRutMeters };
           }
@@ -887,11 +897,12 @@ export default function App() {
 
         const prevTrackBest = prev.bestTimes?.[runSummary.trackId] ?? null;
         const nextTrackBest =
-          prevTrackBest === null || runSummary.finishTime < prevTrackBest
+          !runSummary.isOnlineDuel && (prevTrackBest === null || runSummary.finishTime < prevTrackBest)
             ? runSummary.finishTime
             : prevTrackBest;
 
         const isGlobalOrGlacierBest =
+          !runSummary.isOnlineDuel &&
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
         const trackHistory = runSummary.isOnlineDuel
@@ -933,15 +944,17 @@ export default function App() {
           if (!restoredVillageNodes.includes(node.id)) restoredVillageNodes.push(node.id);
         });
 
+        const creditableRewards = getCreditableRunRewards(runSummary);
+
         return {
           ...prev,
           frostBalance:
             prev.frostBalance +
-            runSummary.frostTotal +
+            creditableRewards.frost +
             (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardFrost : 0),
           crystalsBalance:
             prev.crystalsBalance +
-            runSummary.crystalsEarned +
+            creditableRewards.crystals +
             (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardCrystals : 0),
           bestTime: isGlobalOrGlacierBest ? runSummary.finishTime : prev.bestTime,
           bestTimes: {
@@ -959,7 +972,7 @@ export default function App() {
           bestGhosts,
           masterGhosts,
           totalRuns: prev.totalRuns + 1,
-          ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
+          ticketsLeft: Math.max(0, prev.ticketsLeft - (runSummary.isOnlineDuel ? 0 : 1)),
           quests: updatedQuests,
           restoredVillageNodes,
           dailyGoal: dailyGoalAdvance.state,

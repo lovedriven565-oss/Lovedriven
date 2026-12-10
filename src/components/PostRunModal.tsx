@@ -142,7 +142,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           <div>
             <div className="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
               {summary.isOnlineDuel && <Swords className="w-3.5 h-3.5" />}
-              {trackName} · {summary.isNewBest ? 'Новый рекорд' : 'Финиш'}
+              {trackName} · {summary.isOnlineDuel ? 'Дружеский финиш' : summary.isNewBest ? 'Новый рекорд' : 'Финиш'}
             </div>
             <div className="font-mono-num text-4xl font-extrabold text-white mt-1">
               {displayFinishTime.toFixed(2)}с
@@ -272,7 +272,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
         {summary.isOnlineDuel && roomResults && roomResults.length > 0 && (
           <div className="mt-4 rounded-xl bg-slate-900/95 border border-sky-400/25 overflow-hidden divide-y divide-white/10">
             <div className="px-3.5 py-2 text-[11px] font-semibold text-sky-300 bg-sky-500/10">
-              Зачёт онлайн-дуэли
+              Дружеская дуэль · без официального рейтинга
             </div>
             {roomResults.map((r) => (
               <div
@@ -315,14 +315,20 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">Заработано в Лиге</div>
+            <div className="text-slate-400">{summary.isOnlineDuel ? 'Награды дружеской дуэли' : 'Заработано в Лиге'}</div>
             <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
-              +{summary.frostTotal} FROST
+              +{summary.isOnlineDuel ? 0 : summary.frostTotal} FROST
             </div>
-            {summary.frostSquadBonus > 0 && (
-              <div className="text-[11px] text-emerald-400 font-mono-num">
-                вкл. +{summary.frostSquadBonus} от упряжки
+            {summary.isOnlineDuel ? (
+              <div className="text-[11px] text-sky-300 mt-0.5">
+                Валюта и рекорды начисляются в одиночных заездах Лиги
               </div>
+            ) : (
+              summary.frostSquadBonus > 0 && (
+                <div className="text-[11px] text-emerald-400 font-mono-num">
+                  вкл. +{summary.frostSquadBonus} от упряжки
+                </div>
+              )
             )}
           </div>
         </div>
