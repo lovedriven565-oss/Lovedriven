@@ -1359,6 +1359,26 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const RACE_COUNTDOWN_SECONDS = 2.6;
     let raceStepAccumulator = 0;
     let onlineRaceClock = 0;
+    const previousRenderPose = {
+      z: 0,
+      localX: 0,
+      y: trackElevationY(0, trackWorld.curve),
+      vy: 0,
+      vx: 0,
+      speed: 0,
+      roll: 0,
+      flipProgress: 0,
+    };
+    const captureRenderPose = () => {
+      previousRenderPose.z = sim.z;
+      previousRenderPose.localX = sim.localX;
+      previousRenderPose.y = sim.y;
+      previousRenderPose.vy = sim.vy;
+      previousRenderPose.vx = sim.vx;
+      previousRenderPose.speed = sim.speed;
+      previousRenderPose.roll = sim.roll;
+      previousRenderPose.flipProgress = sim.flipProgress;
+    };
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -1494,6 +1514,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       pendingPerfectLanding = false;
       raceStepAccumulator = 0;
       onlineRaceClock = 0;
+      captureRenderPose();
       snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
@@ -1962,6 +1983,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         );
         while (raceStepAccumulator >= FIXED_RACE_STEP && !sim.finished) {
           raceStepAccumulator -= FIXED_RACE_STEP;
+          captureRenderPose();
           const dt = FIXED_RACE_STEP;
           gameplayElapsed += dt;
         if (sim.countdownTimer > 0) {
@@ -2729,45 +2751,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             true
           );
 
-          const targetFov =
-            66 + speedNorm * 7 + (boostHot ? 9 : 0) + (inSlipstream ? 3 : 0) + (sim.comboCount >= 5 ? 3 : 0);
-          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, dt);
-          camera.updateProjectionMatrix();
-
-          const camBack = 6.25 - speedNorm * 1.1 + (boostHot ? 0.35 : 0);
-          const camUp = 3.0 - speedNorm * 0.75 + sim.camBounceY;
-          const speedVibration = sim.airborne ? 0 : speedNorm * speedNorm * 0.055;
-          const shakeAmp = sim.camShake + speedVibration;
-          const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
-          const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
-
-          const desiredCamPos = _vecA.set(
-            worldX - sim.vx * 0.08 + shakeX,
-            sim.y + camUp + shakeY,
-            sim.z - camBack
-          );
-          camera.position.lerp(desiredCamPos, 1 - Math.exp(-10 * dt));
-
-          const aheadY = trackElevationY(sim.z + 20, trackWorld.curve);
-          const lookTarget = _vecB.set(
-            trackCenterX(sim.z + 20, trackWorld.curve) * 0.28 + worldX * 0.72,
-            aheadY + 1.45,
-            sim.z + 20
-          );
-          camera.lookAt(lookTarget);
-
-          // Subtle camera banking in high-speed carves
-          sim.camBankRoll = THREE.MathUtils.damp(sim.camBankRoll, -sim.vx * 0.0055, 8, dt);
-          camera.rotateZ(sim.camBankRoll);
-
-          sunLight.position.set(worldX + 35, sim.y + 48, sim.z + 35);
-          sunLight.target.position.set(worldX, sim.y, sim.z + 14);
-          sunLight.target.updateMatrixWorld();
-
-          headLight.position.set(worldX, sim.y + 0.8, sim.z + 1.4);
-          headLight.target.position.set(worldX, aheadY - 0.5, sim.z + 24);
-          headLight.target.updateMatrixWorld();
-
           if (sim.bannerTimer > 0) {
             sim.bannerTimer -= dt;
             if (sim.bannerTimer <= 0) sim.bannerEvent = null;
@@ -2945,6 +2928,70 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           });
         }
         if (sim.finished) raceStepAccumulator = 0;
+      }
+
+      if (curPhase === 'racing' && !gameplayPaused && sim.countdownTimer <= 0 && !sim.finished) {
+        const renderDt = Math.min(rawDelta, 0.05);
+        const renderAlpha = THREE.MathUtils.clamp(raceStepAccumulator / FIXED_RACE_STEP, 0, 1);
+        const renderZ = THREE.MathUtils.lerp(previousRenderPose.z, sim.z, renderAlpha);
+        const renderLocalX = THREE.MathUtils.lerp(previousRenderPose.localX, sim.localX, renderAlpha);
+        const renderY = THREE.MathUtils.lerp(previousRenderPose.y, sim.y, renderAlpha);
+        const renderVx = THREE.MathUtils.lerp(previousRenderPose.vx, sim.vx, renderAlpha);
+        const renderVy = THREE.MathUtils.lerp(previousRenderPose.vy, sim.vy, renderAlpha);
+        const renderSpeed = THREE.MathUtils.lerp(previousRenderPose.speed, sim.speed, renderAlpha);
+        const renderRoll = THREE.MathUtils.lerp(previousRenderPose.roll, sim.roll, renderAlpha);
+        const renderFlip = THREE.MathUtils.lerp(previousRenderPose.flipProgress, sim.flipProgress, renderAlpha);
+        const renderWorldX = trackCenterX(renderZ, trackWorld.curve) + renderLocalX;
+        const renderSpeedNorm = THREE.MathUtils.clamp(renderSpeed / 68, 0, 1);
+        const boostHot = sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0;
+
+        const slopeAhead = trackElevationY(renderZ + 2, trackWorld.curve);
+        const slopeBehind = trackElevationY(renderZ - 2, trackWorld.curve);
+        const terrainPitch = Math.atan2(slopeBehind - slopeAhead, 4);
+        const airPitch = sim.airborne ? -renderVy * 0.025 : 0;
+        sledRig.root.position.set(renderWorldX, renderY + 0.02, renderZ);
+        sledRig.root.rotation.set(terrainPitch + airPitch, 0, renderRoll);
+        sledRig.bodyGroup.rotation.set(renderFlip * Math.PI * 2, 0, 0);
+
+        const targetFov =
+          66 +
+          renderSpeedNorm * 7 +
+          (boostHot ? 9 : 0) +
+          (sim.wasInSlipstream ? 3 : 0) +
+          (sim.comboCount >= 5 ? 3 : 0);
+        camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, renderDt);
+        camera.updateProjectionMatrix();
+
+        const camBack = 6.25 - renderSpeedNorm * 1.1 + (boostHot ? 0.35 : 0);
+        const camUp = 3.0 - renderSpeedNorm * 0.75 + sim.camBounceY;
+        const speedVibration = sim.airborne ? 0 : renderSpeedNorm * renderSpeedNorm * 0.055;
+        const shakeAmp = sim.camShake + speedVibration;
+        const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
+        const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
+        const desiredCamPos = _vecA.set(
+          renderWorldX - renderVx * 0.08 + shakeX,
+          renderY + camUp + shakeY,
+          renderZ - camBack
+        );
+        camera.position.lerp(desiredCamPos, 1 - Math.exp(-10 * renderDt));
+
+        const aheadY = trackElevationY(renderZ + 20, trackWorld.curve);
+        const lookTarget = _vecB.set(
+          trackCenterX(renderZ + 20, trackWorld.curve) * 0.28 + renderWorldX * 0.72,
+          aheadY + 1.45,
+          renderZ + 20
+        );
+        camera.lookAt(lookTarget);
+        sim.camBankRoll = THREE.MathUtils.damp(sim.camBankRoll, -renderVx * 0.0055, 8, renderDt);
+        camera.rotateZ(sim.camBankRoll);
+
+        sunLight.position.set(renderWorldX + 35, renderY + 48, renderZ + 35);
+        sunLight.target.position.set(renderWorldX, renderY, renderZ + 14);
+        sunLight.target.updateMatrixWorld();
+
+        headLight.position.set(renderWorldX, renderY + 0.8, renderZ + 1.4);
+        headLight.target.position.set(renderWorldX, aheadY - 0.5, renderZ + 24);
+        headLight.target.updateMatrixWorld();
       }
       }
 
