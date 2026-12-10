@@ -844,15 +844,6 @@ export default function App() {
       }
 
       const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
-      if (newlyRestoredNodes.length > 0) {
-        setVisibleRestoredVillageNodes((prev) => {
-          const next = [...prev];
-          newlyRestoredNodes.forEach((node) => {
-            if (!next.includes(node.id)) next.push(node.id);
-          });
-          return next;
-        });
-      }
       const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, runSummary);
       const profileRecordedGhost = compactGhostForProfile(runSummary.recordedGhost);
 
