@@ -2985,11 +2985,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
           sparkGeo.attributes.position.needsUpdate = true;
 
-          // Speed wind streaks
-          const showStreaks = boostHot || inSlipstream || onIceRut || sim.comboCount >= 5 || speedKmh > 110;
+          // Speed wind streaks scale in before nitro so fast plateau sections still feel fast.
+          const speedCue = THREE.MathUtils.clamp((speedKmh - 72) / 110, 0, 1);
+          const showStreaks = boostHot || inSlipstream || onIceRut || sim.comboCount >= 5 || speedCue > 0;
+          const cruiseStreakOpacity = Math.max(inSlipstream || onIceRut ? 0.28 : 0, 0.12 + speedCue * 0.3);
           streakMat.opacity = THREE.MathUtils.damp(
             streakMat.opacity,
-            showStreaks ? (boostHot ? 0.74 : sim.comboCount >= 5 ? 0.58 : 0.28) : 0,
+            showStreaks ? (boostHot ? 0.74 : sim.comboCount >= 5 ? 0.58 : cruiseStreakOpacity) : 0,
             8,
             dt
           );

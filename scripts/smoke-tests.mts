@@ -252,6 +252,17 @@ assert.equal(
   true,
   'camera dollies in during countdown for start anticipation'
 );
+assert.equal(
+  sledViewportSource.includes('const speedCue') && sledViewportSource.includes('cruiseStreakOpacity'),
+  true,
+  'plateau speed cues scale with speed before nitro'
+);
+const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
+assert.equal(
+  trackWorldSource.includes('hazardChevronInst') && trackWorldSource.includes('safeDirection * 1.35'),
+  true,
+  'rocks get directional warning chevrons before impact'
+);
 
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
 assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');

@@ -1298,7 +1298,28 @@ export function buildTrackWorld(
   rockInst.castShadow = true;
   rockInst.receiveShadow = true;
   rockCapInst.castShadow = true;
-  disposables.push(rockGeo, rockCapGeo, rockMat, rockCapMat);
+
+  const hazardChevronShape = new THREE.Shape();
+  hazardChevronShape.moveTo(-0.95, -0.58);
+  hazardChevronShape.lineTo(0.58, 0);
+  hazardChevronShape.lineTo(-0.95, 0.58);
+  hazardChevronShape.lineTo(-0.34, 0);
+  hazardChevronShape.closePath();
+  const hazardChevronGeo = new THREE.ShapeGeometry(hazardChevronShape);
+  const hazardChevronMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.76,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+  });
+  const hazardChevronInst = new THREE.InstancedMesh(hazardChevronGeo, hazardChevronMat, rockCount * 2);
+  hazardChevronInst.renderOrder = 2;
+  let placedHazardChevrons = 0;
+
+  disposables.push(rockGeo, rockCapGeo, rockMat, rockCapMat, hazardChevronGeo, hazardChevronMat);
 
   let placedRocks = 0;
   for (let attempt = 0; attempt < 420 && placedRocks < rockCount; attempt++) {
@@ -1331,6 +1352,27 @@ export function buildTrackWorld(
     tintColor.setHex(rng() > 0.4 ? 0x7c8ea3 : 0x526378);
     rockInst.setColorAt(placedRocks, tintColor);
 
+    const safeDirection = localX > 0 ? -1 : 1;
+    const safeLocalX = THREE.MathUtils.clamp(
+      localX + safeDirection * 4.8,
+      -TRACK_HALF_WIDTH + 2.2,
+      TRACK_HALF_WIDTH - 2.2
+    );
+    [18, 13].forEach((warningOffset) => {
+      const markerZ = z - warningOffset;
+      const markerCx = trackCenterX(markerZ, curve);
+      const markerY =
+        trackElevationY(markerZ, curve) +
+        Math.pow(Math.abs(safeLocalX) / TRACK_HALF_WIDTH, 2.4) * 1.95 +
+        0.09;
+      dummy.position.set(markerCx + safeLocalX, markerY, markerZ);
+      dummy.rotation.set(-Math.PI / 2, trackTangentYaw(markerZ), 0);
+      dummy.scale.set(safeDirection * 1.35, 1, 1);
+      dummy.updateMatrix();
+      hazardChevronInst.setMatrixAt(placedHazardChevrons, dummy.matrix);
+      placedHazardChevrons += 1;
+    });
+
     rocks.push({
       z,
       x: wx,
@@ -1342,9 +1384,11 @@ export function buildTrackWorld(
   }
   rockInst.count = placedRocks;
   rockCapInst.count = placedRocks;
+  hazardChevronInst.count = placedHazardChevrons;
   rockInst.computeBoundingSphere();
   rockCapInst.computeBoundingSphere();
-  group.add(rockInst, rockCapInst);
+  hazardChevronInst.computeBoundingSphere();
+  group.add(rockInst, rockCapInst, hazardChevronInst);
 
   // 8. Gold FROST Coins & Cyan Crystals
   const collectibles: CollectibleItem[] = [];
