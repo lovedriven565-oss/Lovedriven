@@ -542,7 +542,6 @@ export class MatchmakerDO {
   private rooms = new Map<string, Room>();
   private clientToRoom = new Map<string, string>();
   private queue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
-  private challengeWrites = new Map<string, number[]>();
   private env: Env;
 
   constructor(state: DurableObjectState, env: Env) {
@@ -704,30 +703,27 @@ export class MatchmakerDO {
     }
   }
 
-  private pruneChallengeWrites(now: number) {
-    this.challengeWrites.forEach((timestamps, key) => {
-      const recent = timestamps.filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
-      if (recent.length === 0) {
-        this.challengeWrites.delete(key);
-      } else {
-        this.challengeWrites.set(key, recent);
-      }
-    });
+  private async challengeRateStorageKey(rateKey: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rateKey));
+    return `rl_${hexFromBuffer(digest).slice(0, 32)}`;
   }
 
-  private isChallengeWriteLimited(rateKey: string): boolean {
+  private async isChallengeWriteLimited(rateKey: string): Promise<boolean> {
     const now = Date.now();
-    if (this.challengeWrites.size >= 256) {
-      this.pruneChallengeWrites(now);
-    }
-    const recent = (this.challengeWrites.get(rateKey) || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
-    if (recent.length >= CHALLENGE_RATE_LIMIT) {
-      this.challengeWrites.set(rateKey, recent);
-      return true;
-    }
-    recent.push(now);
-    this.challengeWrites.set(rateKey, recent);
-    return false;
+    const key = await this.challengeRateStorageKey(rateKey);
+    return this.state.storage.transaction(async (txn) => {
+      const stored = await txn.get<{ timestamps?: number[]; expiresAt?: number }>(key);
+      const active = stored && typeof stored.expiresAt === 'number' && stored.expiresAt > now ? stored : null;
+      const recent = (active?.timestamps || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+      const record = { timestamps: recent, expiresAt: now + CHALLENGE_RATE_WINDOW_MS };
+      if (recent.length >= CHALLENGE_RATE_LIMIT) {
+        await txn.put(key, record);
+        return true;
+      }
+      record.timestamps = [...recent, now];
+      await txn.put(key, record);
+      return false;
+    });
   }
 
   private async cleanupExpiredChallenges(): Promise<void> {
@@ -748,6 +744,17 @@ export class MatchmakerDO {
     }
     if (expiredKeys.length > 0) {
       await this.state.storage.delete(expiredKeys);
+    }
+
+    const rateEntries = await this.state.storage.list<{ expiresAt?: number }>({ prefix: 'rl_' });
+    const expiredRateKeys: string[] = [];
+    for (const [key, record] of rateEntries.entries()) {
+      if (!record || typeof record.expiresAt !== 'number' || record.expiresAt <= now) {
+        expiredRateKeys.push(key);
+      }
+    }
+    if (expiredRateKeys.length > 0) {
+      await this.state.storage.delete(expiredRateKeys);
     }
   }
 
@@ -831,7 +838,7 @@ export class MatchmakerDO {
         return Response.json({ error: 'Challenge payload too large' }, { status: 413 });
       }
       const rateKey = request.headers.get('cf-connecting-ip') || 'unknown';
-      if (this.isChallengeWriteLimited(rateKey)) {
+      if (await this.isChallengeWriteLimited(rateKey)) {
         return Response.json({ error: 'Too many challenges' }, { status: 429 });
       }
       let body: { ghost?: unknown };
