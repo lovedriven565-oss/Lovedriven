@@ -76,21 +76,20 @@ assert.equal(advanceTutorialStep('steer', { ...idleTutorial, playerX: 2.3 }), 'r
 assert.equal(advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 4 }), 'trick');
 assert.equal(
   advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 8 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
-  'rut'
-);
-assert.equal(
-  advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 10 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
-  'trick'
+  'trick',
+  'ice-rut skill counts even if performed before its prompt became active'
 );
 assert.equal(advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }), 'nitro');
 assert.equal(
   advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }, { iceRutMeters: 0, tricksDone: 1, nitroActivations: 0 }),
-  'trick'
+  'nitro',
+  'early trick does not leave tutorial stuck on step 3/4'
 );
 assert.equal(advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }), 'done');
 assert.equal(
   advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }, { iceRutMeters: 0, tricksDone: 0, nitroActivations: 1 }),
-  'nitro'
+  'done',
+  'early nitro does not leave tutorial stuck on step 4/4'
 );
 assert.equal(shouldHideCompletedTutorial(10, 12.3), false);
 assert.equal(shouldHideCompletedTutorial(10, 12.5), true);

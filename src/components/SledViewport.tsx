@@ -1833,7 +1833,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sim.nitroTimer = boostDuration;
         sim.nitroActivations += 1;
         sim.nitroCharge = Math.max(0, sim.nitroCharge - 50);
-        sim.camShake = 0.24;
+        sim.speed += 4.5;
+        sim.camShake = 0.3;
         setBanner('ТЕРМО-БУСТ!');
         setFoxLine(FOX_HOST_LINES.nitro, 2.7);
         soundEngine.playBoost();
@@ -2544,7 +2545,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             targetSpeed *= 0.78;
           }
 
-          const accelRate = onIceRut || sim.padBoostTimer > 0 ? 4.8 : 2.8;
+          const accelRate = sim.nitroTimer > 0 ? 5.6 : onIceRut || sim.padBoostTimer > 0 ? 4.8 : 2.8;
           sim.speed = THREE.MathUtils.damp(sim.speed, targetSpeed, accelRate, dt);
           sim.z += sim.speed * dt;
 
@@ -2973,7 +2974,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           const showStreaks = boostHot || inSlipstream || onIceRut || sim.comboCount >= 5 || speedKmh > 110;
           streakMat.opacity = THREE.MathUtils.damp(
             streakMat.opacity,
-            showStreaks ? (boostHot || sim.comboCount >= 5 ? 0.55 : 0.28) : 0,
+            showStreaks ? (boostHot ? 0.74 : sim.comboCount >= 5 ? 0.58 : 0.28) : 0,
             8,
             dt
           );
@@ -2985,7 +2986,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             const sx = camera.position.x + streakOffsets[i * 3];
             const sy = camera.position.y - 1.5 + streakOffsets[i * 3 + 1];
             const sz = camera.position.z + streakOffsets[i * 3 + 2];
-            const len = 1.6 + speedNorm * 2.5;
+            const len = 1.6 + speedNorm * 2.5 + (boostHot ? 0.9 : 0);
             const b = i * 6;
             streakPos[b] = sx;
             streakPos[b + 1] = sy;
@@ -3266,15 +3267,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const targetFov =
           66 +
           renderSpeedNorm * 7 +
-          (boostHot ? 9 : 0) +
+          (boostHot ? 12 : 0) +
           (sim.wasInSlipstream ? 3 : 0) +
           (sim.comboCount >= 5 ? 3 : 0);
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, renderDt);
         camera.updateProjectionMatrix();
 
-        const camBack = 6.25 - renderSpeedNorm * 1.1 + (boostHot ? 0.35 : 0);
-        const camUp = 3.0 - renderSpeedNorm * 0.75 + sim.camBounceY;
-        const speedVibration = sim.airborne ? 0 : renderSpeedNorm * renderSpeedNorm * 0.055;
+        const camBack = 6.25 - renderSpeedNorm * 1.1 - (boostHot ? 0.32 : 0);
+        const camUp = 3.0 - renderSpeedNorm * 0.75 - (boostHot ? 0.16 : 0) + sim.camBounceY;
+        const speedVibration = sim.airborne ? 0 : renderSpeedNorm * renderSpeedNorm * (boostHot ? 0.075 : 0.055);
         const shakeAmp = sim.camShake + speedVibration;
         const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;

@@ -182,7 +182,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             )}
 
             {showTutorialHints && tutorialStep && (
-              <div className="max-w-[250px] rounded-xl bg-sky-500/90 px-4 py-2 text-center text-xs font-bold leading-snug text-slate-950 shadow-lg">
+              <div className="absolute left-1/2 top-[118px] z-30 w-[min(252px,calc(100vw-32px))] -translate-x-1/2 rounded-xl bg-sky-500/92 px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-slate-950 shadow-lg">
                 {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
                 {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
                 {tutorialStep === 'trick' &&
@@ -217,8 +217,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
       <div className="flex items-end justify-between gap-2">
         <div className="flex flex-col gap-2">
           {telemetry.foxLine && !paused && telemetry.countdown === 0 && (
-            <div className="pointer-events-none flex w-[176px] min-[420px]:w-[232px] items-end gap-2">
-              <svg viewBox="0 0 48 40" className="h-9 w-11 shrink-0 drop-shadow-lg" aria-hidden="true">
+            <div className="pointer-events-none flex w-[148px] min-[420px]:w-[232px] items-end gap-1.5">
+              <svg viewBox="0 0 48 40" className="h-7 w-8 min-[420px]:h-9 min-[420px]:w-11 shrink-0 drop-shadow-lg" aria-hidden="true">
                 <path d="M10 15 L16 2 L22 14 Z" fill="#c2410c" />
                 <path d="M38 15 L32 2 L26 14 Z" fill="#c2410c" />
                 <path d="M11 15 C13 5 35 5 37 15 C39 27 31 35 24 35 C17 35 9 27 11 15 Z" fill="#ea580c" />
@@ -227,7 +227,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                 <circle cx="29" cy="17" r="1.8" fill="#111827" />
                 <path d="M22 23 L26 23 L24 26 Z" fill="#111827" />
               </svg>
-              <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm border border-orange-200/30 bg-slate-950/88 px-3 py-2 text-[11px] font-semibold leading-snug text-orange-50 shadow-xl">
+              <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm border border-orange-200/30 bg-slate-950/88 px-2.5 py-2 text-[10px] min-[420px]:text-[11px] font-semibold leading-snug text-orange-50 shadow-xl">
                 {telemetry.foxLine}
               </div>
             </div>
@@ -249,11 +249,10 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </div>
           )}
 
-          <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-3 min-[420px]:px-4 py-3 w-28 min-[420px]:w-44 sm:w-56">
+          <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-2.5 min-[420px]:px-4 py-3 w-[94px] min-[420px]:w-44 sm:w-56">
             <div className="flex items-center justify-between text-xs font-medium text-slate-300">
               <span className="flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5 text-sky-400" />
-                <span className="min-[420px]:hidden">Нитро</span>
                 <span className="hidden min-[420px]:inline">Термо-Нитро</span>
               </span>
               <span className="font-mono-num text-white">{telemetry.nitroCharge}%</span>
@@ -272,26 +271,35 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
         </div>
 
-        <div className="pointer-events-auto flex items-end gap-1.5 shrink-0">
+        <div className="pointer-events-auto flex flex-col items-end gap-1.5 min-[420px]:flex-row min-[420px]:items-end shrink-0">
           <button
             type="button"
             onClick={onTriggerWave}
             disabled={!waveReady}
-            className={`min-h-[56px] px-2.5 min-[420px]:px-3.5 py-2.5 rounded-2xl font-display font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`min-h-[52px] min-w-[46px] px-1.5 min-[420px]:px-3.5 py-2 rounded-2xl font-display font-bold text-[10px] min-[420px]:text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               waveReady
                 ? 'bg-cyan-300 text-slate-950 border-white shadow-lg'
                 : 'bg-slate-950/85 text-slate-400 border-white/10'
             }`}
           >
             <Snowflake className="w-4 h-4" />
-            <span>{waveReady ? (telemetry.isOnlineDuel ? 'Волна (E)' : 'Рывок (E)') : `${telemetry.waveCharge}%`}</span>
+            <span>
+              {waveReady ? (
+                <>
+                  <span className="min-[420px]:hidden">{telemetry.isOnlineDuel ? 'Волна' : 'Рывок'}</span>
+                  <span className="hidden min-[420px]:inline">{telemetry.isOnlineDuel ? 'Волна (E)' : 'Рывок (E)'}</span>
+                </>
+              ) : (
+                `${telemetry.waveCharge}%`
+              )}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onTriggerAction}
             disabled={!actionReady}
-            className={`min-h-[68px] min-w-[104px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-3 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-xs min-[420px]:text-sm flex items-center justify-center gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`min-h-[64px] min-w-[92px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-2.5 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-[11px] min-[420px]:text-sm flex items-center justify-center gap-1.5 min-[420px]:gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               telemetry.airborne
                 ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
                 : canBoost

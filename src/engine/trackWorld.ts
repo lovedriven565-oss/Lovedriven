@@ -1277,7 +1277,7 @@ export function buildTrackWorld(
   const rockGeo = new THREE.DodecahedronGeometry(1.1, 1);
   const rockCapGeo = new THREE.SphereGeometry(0.88, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52);
   const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x64748b,
+    color: 0x3f536b,
     map: rockAlbedoTex,
     normalMap: rockNormalTex,
     normalScale: new THREE.Vector2(0.9, 0.9),
@@ -1285,7 +1285,7 @@ export function buildTrackWorld(
     metalness: 0.08,
   });
   const rockCapMat = new THREE.MeshStandardMaterial({
-    color: trackId === 'aurora' ? 0xcbe4ff : 0xf1f5f9,
+    color: trackId === 'aurora' ? 0xaed7f5 : 0xdbe7f3,
     normalMap: snowNormalTex,
     normalScale: new THREE.Vector2(0.4, 0.4),
     roughness: 0.68,
@@ -1322,9 +1322,9 @@ export function buildTrackWorld(
     dummy.updateMatrix();
     rockInst.setMatrixAt(placedRocks, dummy.matrix);
 
-    dummy.position.set(wx, wy + 0.82 * scale, z);
+    dummy.position.set(wx, wy + 0.86 * scale, z);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(scale * 1.05, scale * 0.58, scale * 0.95);
+    dummy.scale.set(scale * 0.82, scale * 0.46, scale * 0.74);
     dummy.updateMatrix();
     rockCapInst.setMatrixAt(placedRocks, dummy.matrix);
 
@@ -1608,7 +1608,16 @@ export function buildTrackWorld(
     roughness: 0.72,
     metalness: 0.04,
   });
-  disposables.push(snowballGeo, snowballMat);
+  const snowballBandGeo = new THREE.TorusGeometry(1.24, 0.09, 6, 32);
+  snowballBandGeo.rotateX(Math.PI / 2);
+  const snowballBandMat = new THREE.MeshStandardMaterial({
+    color: 0x155e75,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.55,
+    roughness: 0.38,
+    metalness: 0.12,
+  });
+  disposables.push(snowballGeo, snowballMat, snowballBandGeo, snowballBandMat);
 
   const rollingCount =
     trackId === 'peak' ? 10 : trackId === 'canyon' || trackId === 'aurora' ? 8 : 6;
@@ -1621,6 +1630,9 @@ export function buildTrackWorld(
     const mesh = new THREE.Mesh(snowballGeo, snowballMat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    const iceBand = new THREE.Mesh(snowballBandGeo, snowballBandMat);
+    iceBand.rotation.z = (i % 3) * 0.42 - 0.42;
+    mesh.add(iceBand);
     mesh.position.set(cx, wy + 1.25, rz);
     group.add(mesh);
 

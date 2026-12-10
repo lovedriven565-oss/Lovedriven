@@ -151,9 +151,14 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
 
           <div className="text-right">
-            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-400">
+            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-400 whitespace-nowrap">
               <Trophy className="w-4 h-4" />
-              {summary.rankPosition} место из {summary.totalRacers}
+              <span className="min-[420px]:hidden">
+                {summary.rankPosition}/{summary.totalRacers} место
+              </span>
+              <span className="hidden min-[420px]:inline">
+                {summary.rankPosition} место из {summary.totalRacers}
+              </span>
             </div>
             {summary.beatFriendName && (
               <div className="text-xs font-semibold text-emerald-400 mt-1">
@@ -433,7 +438,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         </div>
 
-        <div className="mt-5 space-y-2.5">
+        <div className="sticky bottom-0 z-20 -mx-5 mt-5 space-y-2.5 border-t border-white/10 bg-[#0b1528]/96 px-5 pb-1 pt-2.5 backdrop-blur sm:-mx-6 sm:px-6">
           <button
             type="button"
             onClick={handleShareTelegram}
