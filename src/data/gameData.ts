@@ -958,10 +958,12 @@ export function getVillageResidentForNode(nodeId: VillageNodeId): VillageResiden
 export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunSummary): VillageRestorationNode[] {
   const unlocked = new Set<VillageNodeId>(profile.restoredVillageNodes || []);
   const totalRunsAfter = profile.totalRuns + 1;
+  const countsAsSoloRecord = !summary.isOnlineDuel;
   const bestTimesAfter = {
     ...profile.bestTimes,
     [summary.trackId]:
-      profile.bestTimes?.[summary.trackId] === null || summary.finishTime < (profile.bestTimes?.[summary.trackId] ?? Infinity)
+      countsAsSoloRecord &&
+      (profile.bestTimes?.[summary.trackId] === null || summary.finishTime < (profile.bestTimes?.[summary.trackId] ?? Infinity))
         ? summary.finishTime
         : profile.bestTimes?.[summary.trackId] ?? null,
   };
@@ -978,7 +980,7 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
       case 'tree_decor':
         return summary.crystalsEarned >= 8;
       case 'resident_returns':
-        return summary.isNewBest;
+        return countsAsSoloRecord && summary.isNewBest;
       case 'tower_bell':
         return summary.trackId === 'village' || profile.bestTimes?.village != null;
       case 'firewood_stack':
