@@ -14,6 +14,7 @@ export interface SledRig {
   scarfSegments: THREE.Mesh[];
   boosterGlows: THREE.Mesh[];
   boosterFlames: THREE.Mesh[];
+  boosterNozzles: THREE.Mesh[];
   shadowPlane: THREE.Mesh;
   dispose: () => void;
 }
@@ -218,12 +219,12 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
   bodyGroup.add(tailLed);
 
   const handlePost = new THREE.Mesh(handlePostGeo, darkTrimMat);
-  handlePost.position.set(0, 0.54, 0.56);
+  handlePost.position.set(0, 0.54, 0.28);
   handlePost.rotation.x = -0.35;
   bodyGroup.add(handlePost);
 
   const handleBar = new THREE.Mesh(handleBarGeo, runnerMat);
-  handleBar.position.set(0, 0.69, 0.49);
+  handleBar.position.set(0, 0.69, 0.2);
   bodyGroup.add(handleBar);
 
   [-0.49, 0.49].forEach((sx) => {
@@ -248,11 +249,13 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
 
   const boosterGlows: THREE.Mesh[] = [];
   const boosterFlames: THREE.Mesh[] = [];
+  const boosterNozzles: THREE.Mesh[] = [];
   [-0.25, 0.25].forEach((bx) => {
     const nozzle = new THREE.Mesh(nozzleGeo, darkTrimMat);
     nozzle.position.set(bx, 0.34, -1.3);
     nozzle.castShadow = true;
     bodyGroup.add(nozzle);
+    boosterNozzles.push(nozzle);
 
     const glow = new THREE.Mesh(glowGeo, boosterMat);
     glow.position.set(bx, 0.34, -1.49);
@@ -352,6 +355,7 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
     scarfSegments,
     boosterGlows,
     boosterFlames,
+    boosterNozzles,
     shadowPlane,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
@@ -361,6 +365,7 @@ export function buildPlayerSled(skinId: SledSkinId, maxAnisotropy: number): Sled
 
 export interface GhostSledRig {
   root: THREE.Group;
+  labelSprite: THREE.Sprite;
   dispose: () => void;
 }
 
@@ -432,6 +437,7 @@ export function buildGhostSled(label: string, isFriend: boolean, colorHex: numbe
 
   return {
     root,
+    labelSprite: sprite,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

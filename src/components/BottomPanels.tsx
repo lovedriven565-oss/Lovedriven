@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import {
   Check,
   Copy,
+  Flag,
   Gift,
+  Home,
   Lock,
   Radio,
   Share2,
@@ -14,7 +16,18 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { SLED_SKINS, TRACK_CONFIGS, buildDailyLeaderboard, getUpgradeCost } from '../data/gameData';
+import {
+  MASTERY_CHALLENGES,
+  SLED_SKINS,
+  TRACK_CONFIGS,
+  VILLAGE_RESTORATION_NODES,
+  VILLAGE_RESIDENTS,
+  buildDailyLeaderboard,
+  getDailyGoal,
+  getDailyGiftPreview,
+  getDailyGoalStateForDate,
+  getUpgradeCost,
+} from '../data/gameData';
 import {
   ActiveTab,
   GhostRun,
@@ -28,12 +41,15 @@ import {
   buildChallengeShareUrl,
   buildInviteUrl,
   buildRoomShareUrl,
+  buildShortChallengeShareUrl,
+  saveShortChallenge,
   shareViaTelegram,
 } from '../utils/telegram';
 
 interface BottomPanelsProps {
   activeTab: ActiveTab;
   profile: PlayerProfile;
+  dailySeed: string;
   challengedGhost: GhostRun | null;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   roomState: RoomStatePayload | null;
@@ -41,13 +57,14 @@ interface BottomPanelsProps {
   onStartRace: () => void;
   onOpenDuelTab: () => void;
   onSelectTrack: (trackId: TrackModeId) => void;
+  onToggleMasterLine: () => void;
   onClearChallenge: () => void;
   onSelectSkin: (skinId: SledSkinId) => void;
   onBuySkin: (skinId: SledSkinId) => void;
   onUpgrade: (stat: keyof UpgradeLevels) => void;
   onClaimQuest: (questId: string) => void;
+  onClaimDailyGift: () => void;
   onBuyStarsPack: (packId: 'pass' | 'frost_box' | 'tickets') => void;
-  onSimulateInviteFriend: () => void;
   onShareAction: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
@@ -61,6 +78,7 @@ interface BottomPanelsProps {
 export const BottomPanels: React.FC<BottomPanelsProps> = ({
   activeTab,
   profile,
+  dailySeed,
   challengedGhost,
   wsStatus,
   roomState,
@@ -68,13 +86,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   onStartRace,
   onOpenDuelTab,
   onSelectTrack,
+  onToggleMasterLine,
   onClearChallenge,
   onSelectSkin,
   onBuySkin,
   onUpgrade,
   onClaimQuest,
+  onClaimDailyGift,
   onBuyStarsPack,
-  onSimulateInviteFriend,
   onShareAction,
   onCreateRoom,
   onJoinRoom,
@@ -87,22 +106,29 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedRoom, setCopiedRoom] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [leagueSubTab, setLeagueSubTab] = useState<'leaders' | 'quests' | 'shop'>('leaders');
+  const [leagueSubTab, setLeagueSubTab] = useState<'leaders' | 'quests' | 'village' | 'shop'>('leaders');
 
   if (activeTab === 'race') {
     const activeTrack = TRACK_CONFIGS[profile.selectedTrack];
     const trackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+    const dailyGoal = getDailyGoal(dailySeed);
+    const dailyGoalState = getDailyGoalStateForDate(profile.dailyGoal, dailySeed);
+    const dailyGift = getDailyGiftPreview(profile.dailyGift, dailySeed);
+    const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
-      <div className="space-y-3.5">
+      <div className="space-y-3 max-h-[38vh] overflow-y-auto sheet-scroll pr-1">
         {challengedGhost && (
           <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-orange-300">
-                Прямой вызов из Telegram
+                Призрак друга из чата
               </div>
-              <div className="text-sm font-semibold text-white truncate">
-                {challengedGhost.racerName} · {challengedGhost.finishTime.toFixed(2)}с
+              <div className="text-sm font-semibold leading-snug text-white">
+                {challengedGhost.racerName} · «{TRACK_CONFIGS[challengedGhost.trackId || 'glacier'].name}»
+              </div>
+              <div className="text-[11px] leading-snug text-orange-100/75 mt-0.5">
+                {challengedGhost.finishTime.toFixed(2)}с · обгони линию и забери реванш
               </div>
             </div>
             <button
@@ -114,6 +140,30 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </button>
           </div>
         )}
+
+        <div className="rounded-2xl bg-sky-400/12 border border-sky-300/35 px-3.5 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="font-display text-lg font-extrabold text-white truncate">{activeTrack.name}</div>
+            <div className="text-[11px] text-slate-300 truncate">
+              {activeTrack.length} м · {activeTrack.difficultyLabel}
+              {trackBest !== null ? ` · рекорд ${trackBest.toFixed(2)}с` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onStartRace}
+            className="min-h-[54px] px-5 sm:px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg shrink-0"
+          >
+            {challengedGhost ? (
+              <>
+                <span className="min-[420px]:hidden">Вызов</span>
+                <span className="hidden min-[420px]:inline">Принять вызов</span>
+              </>
+            ) : (
+              'Поехали'
+            )}
+          </button>
+        </div>
 
         {/* 5 Alpine Slopes Selector */}
         <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 sheet-scroll">
@@ -143,6 +193,94 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           })}
         </div>
 
+        <div className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 ${
+          dailyGift.claimed
+            ? 'bg-emerald-500/10 border-emerald-400/25'
+            : 'bg-amber-400/12 border-amber-300/35'
+        }`}>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <Gift className="w-3.5 h-3.5" />
+              Снежный подарок · день {dailyGift.streak}
+            </div>
+            <div className="text-[11px] text-slate-300 mt-0.5">
+              {dailyGift.reward.frost} FROST + {dailyGift.reward.crystals} кристалл · серия растёт каждый день
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={dailyGift.claimed}
+            onClick={onClaimDailyGift}
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${
+              dailyGift.claimed
+                ? 'bg-slate-800 text-emerald-300'
+                : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+            }`}
+          >
+            {dailyGift.claimed ? 'Забрано' : 'Забрать'}
+          </button>
+        </div>
+
+        <div className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 ${
+          dailyGoalState.completed
+            ? 'bg-emerald-500/12 border-emerald-400/35'
+            : 'bg-slate-900/85 border-amber-400/25'
+        }`}>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <Flag className="w-3.5 h-3.5" />
+              Цель дня · общая для всех по UTC
+            </div>
+            <div className="text-sm font-semibold text-white mt-0.5 truncate">{dailyGoal.title}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              Награда: {dailyGoal.rewardFrost} FROST + {dailyGoal.rewardCrystals} кристалл
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className={`font-mono-num text-lg font-bold ${dailyGoalState.completed ? 'text-emerald-300' : 'text-white'}`}>
+              {dailyGoalState.completed
+                ? 'Готово'
+                : `${Math.floor(dailyGoalState.progress)}/${dailyGoal.target}${dailyGoal.usesMeters ? ' м' : ''}`}
+            </div>
+            <div className="text-[11px] text-slate-400">сегодня</div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleMasterLine}
+          disabled={profile.totalRuns < 3}
+          aria-pressed={profile.masterLineEnabled}
+          className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors ${
+            profile.masterLineEnabled
+              ? 'bg-cyan-400/14 border-cyan-300/45 text-white'
+              : profile.totalRuns >= 3
+                ? 'bg-slate-900/80 border-white/10 text-slate-200 hover:border-cyan-300/30'
+                : 'bg-slate-900/55 border-white/8 text-slate-500 cursor-not-allowed'
+          }`}
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-bold">Мастер-линия</span>
+            <span className="block text-[11px] text-slate-400 truncate">
+              {profile.totalRuns >= 3
+                ? 'Полупрозрачная линия лучшего записанного заезда'
+                : `Откроется после 3 заездов (${Math.min(profile.totalRuns, 3)}/3)`}
+            </span>
+          </span>
+          <span
+            className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+              profile.masterLineEnabled ? 'bg-cyan-400/80 border-cyan-200/70' : 'bg-slate-800 border-white/12'
+            }`}
+            aria-hidden="true"
+          >
+            <span
+              className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform ${
+                profile.masterLineEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </span>
+        </button>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
@@ -161,8 +299,24 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <span className="text-sky-300 font-mono-num">Рекорд {trackBest.toFixed(2)}с</span>
                 </>
               )}
-              <span aria-hidden="true">·</span>
-              <span>Упряжка +{profile.squad.length * 10}%</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {MASTERY_CHALLENGES.map((challenge) => {
+                const earned = masteryBadges.includes(challenge.id);
+                return (
+                  <span
+                    key={challenge.id}
+                    title={challenge.description}
+                    className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                      earned
+                        ? 'bg-emerald-400/12 border-emerald-300/35 text-emerald-300'
+                        : 'bg-slate-900/60 border-white/8 text-slate-500'
+                    }`}
+                  >
+                    {challenge.title}
+                  </span>
+                );
+              })}
             </div>
           </div>
 
@@ -176,13 +330,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               С другом
             </button>
 
-            <button
-              type="button"
-              onClick={onStartRace}
-              className="min-h-[52px] flex-1 sm:flex-none px-7 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg"
-            >
-              {challengedGhost ? 'Принять вызов' : 'Начать спуск'}
-            </button>
           </div>
         </div>
       </div>
@@ -270,7 +417,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 >
                   <div className="text-xs font-bold truncate">{t.name}</div>
                   <div className="text-[11px] font-mono-num text-amber-400 mt-0.5">
-                    ×{t.frostMultiplier.toFixed(2)} FROST
+                    дружеский заезд
                   </div>
                 </button>
               );
@@ -309,7 +456,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 ? 'Отправь ссылку другу или дай код комнаты — старт откроется, когда зайдут минимум 2 игрока.'
                 : allReady
                   ? 'Все готовы — запускаем синхронный старт!'
-                  : 'Нажми «Готов к спуску». Победитель дуэли получает ×1.4 FROST!'}
+                  : 'Нажми «Готов к спуску». Дуэль дружеская: решает мастерство, без рейтинга и валюты.'}
             </p>
 
             <button
@@ -337,7 +484,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               Живая онлайн-дуэль с другом
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Реальный совместный заезд по WebSocket: обгоны, ледяные волны и награда ×1.4 победителю.
+              Реальный совместный заезд по WebSocket: обгоны и ледяные волны, без рейтинга и валюты.
             </p>
           </div>
 
@@ -441,6 +588,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               {profile.frostBalance} FROST
             </span>
           </div>
+          <p className="text-xs text-slate-400 mb-2.5">
+            В онлайн-дуэлях тюнинг нормализуется: решают линия, трюки и слипстрим, а не кошелёк.
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {upgradeRows.map((u) => {
@@ -521,6 +671,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       />
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">{skin.subtitle}</p>
+                    <p className="text-[11px] italic leading-snug text-slate-300 mt-1.5">{skin.personality}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shadow-sm"
+                        style={{ backgroundColor: `#${skin.trailColor.toString(16).padStart(6, '0')}` }}
+                      />
+                      {skin.trailLabel}
+                    </div>
                     <p className="text-xs font-semibold text-sky-300 mt-1.5">{skin.bonusLabel}</p>
                   </div>
 
@@ -562,6 +720,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
 
   if (activeTab === 'league') {
     const leaderboard = buildDailyLeaderboard(profile);
+    const starsShopEnabled = import.meta.env.VITE_ENABLE_STARS_SHOP === 'true';
 
     return (
       <div className="space-y-4 max-h-[54vh] overflow-y-auto sheet-scroll pr-1">
@@ -569,10 +728,10 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div>
             <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
-              Лига дня · Фонд 3 400 FROST и 85 ★
+              Лига дня · клуб тренировочных призраков
             </h3>
             <p className="text-xs text-slate-400">
-              Выплаты каждый день в 21:00 МСК · Топ-3 получают Telegram Stars
+              Честная разминка против записанных линий, без вымышленных игроков и призов
             </p>
           </div>
 
@@ -597,13 +756,24 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setLeagueSubTab('shop')}
+              onClick={() => setLeagueSubTab('village')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
-                leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                leagueSubTab === 'village' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
-              Stars Магазин
+              Деревня
             </button>
+            {starsShopEnabled && (
+              <button
+                type="button"
+                onClick={() => setLeagueSubTab('shop')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+                  leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Stars Магазин
+              </button>
+            )}
           </div>
         </div>
 
@@ -644,7 +814,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   <div className="font-mono-num text-sm font-bold text-white">
                     {entry.bestTime.toFixed(2)}с
                   </div>
-                  <div className="text-[11px] font-mono-num text-amber-400">{entry.prizeHint}</div>
+                  {entry.prizeHint && (
+                    <div className="text-[11px] font-mono-num text-amber-400">{entry.prizeHint}</div>
+                  )}
                 </div>
               </div>
             ))}
@@ -698,7 +870,112 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </div>
         )}
 
-        {leagueSubTab === 'shop' && (
+        {leagueSubTab === 'village' && (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-white flex items-center gap-2">
+                    <Home className="w-4 h-4 text-emerald-300" />
+                    Восстановление деревни
+                  </div>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Узлы открываются заездами и мастерством, не деньгами. Каждый добавляет тёплую деталь к финишу.
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono-num text-xl font-bold text-emerald-300">
+                    {(profile.restoredVillageNodes || []).length}/{VILLAGE_RESTORATION_NODES.length}
+                  </div>
+                  <div className="text-[11px] text-slate-400">узлов</div>
+                </div>
+              </div>
+              <div className="mt-3 h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400"
+                  style={{
+                    width: `${Math.round(((profile.restoredVillageNodes || []).length / VILLAGE_RESTORATION_NODES.length) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {VILLAGE_RESIDENTS.map((resident) => {
+                const unlockedNodes = resident.nodes.filter((nodeId) =>
+                  (profile.restoredVillageNodes || []).includes(nodeId)
+                );
+                const nextNode = VILLAGE_RESTORATION_NODES.find(
+                  (node) => resident.nodes.includes(node.id) && !(profile.restoredVillageNodes || []).includes(node.id)
+                );
+                return (
+                  <div key={resident.id} className="rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black text-slate-950 shadow-lg"
+                        style={{ backgroundColor: resident.color }}
+                      >
+                        {resident.name[0]}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-white truncate">{resident.name}</div>
+                            <div className="text-[11px] text-slate-400 truncate">{resident.role}</div>
+                          </div>
+                          <div className="font-mono-num text-xs font-bold text-emerald-300 shrink-0">
+                            {unlockedNodes.length}/{resident.nodes.length}
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">«{resident.request}»</p>
+                        {nextNode && (
+                          <div className="mt-2 rounded-lg bg-white/5 px-2.5 py-2 text-[11px] leading-snug text-slate-400">
+                            Следующая просьба: <span className="font-semibold text-slate-200">{nextNode.title}</span> — {nextNode.unlockHint}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {VILLAGE_RESTORATION_NODES.map((node) => {
+                const unlocked = (profile.restoredVillageNodes || []).includes(node.id);
+                return (
+                  <div
+                    key={node.id}
+                    className={`rounded-xl border p-3.5 ${
+                      unlocked
+                        ? 'bg-emerald-500/12 border-emerald-400/35'
+                        : 'bg-slate-900/90 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white flex items-center gap-2">
+                          {unlocked ? (
+                            <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                          ) : (
+                            <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+                          )}
+                          {node.title}
+                        </div>
+                        <p className="text-xs text-slate-300 mt-1">{node.description}</p>
+                      </div>
+                    </div>
+                    <div className={`text-[11px] mt-2 ${unlocked ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      {unlocked ? 'Видно у финиша в следующем спуске' : node.unlockHint}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {starsShopEnabled && leagueSubTab === 'shop' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             <div className="rounded-xl bg-slate-900/90 border border-amber-400/30 p-3.5 flex flex-col justify-between gap-3">
               <div>
@@ -707,20 +984,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Сезонный Stars Pass
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  ×1.5 к доходу FROST в каждом заезде, безлимит билетов в Лигу и доступ к призам.
+                  ×1.5 к доходу FROST после подключения серверной оплаты. Сейчас бонус не начисляется.
                 </p>
               </div>
               <button
                 type="button"
-                disabled={profile.starsPassActive}
+                disabled
                 onClick={() => onBuyStarsPack('pass')}
-                className={`min-h-[40px] w-full rounded-lg text-xs font-bold whitespace-nowrap ${
-                  profile.starsPassActive
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                }`}
+                className="min-h-[40px] w-full rounded-lg text-xs font-bold whitespace-nowrap bg-slate-800 text-slate-400"
               >
-                {profile.starsPassActive ? 'Активен' : 'Активировать за 99 ★'}
+                Скоро · 99 ★
               </button>
             </div>
 
@@ -731,15 +1004,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Сундук Спринтера
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Мгновенно +1 000 FROST и +10 кристаллов для быстрой прокачки полозьев.
+                  Платёжный контур Stars ещё не подключён, поэтому бесплатное начисление отключено.
                 </p>
               </div>
               <button
                 type="button"
+                disabled
                 onClick={() => onBuyStarsPack('frost_box')}
-                className="min-h-[40px] w-full rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold whitespace-nowrap"
+                className="min-h-[40px] w-full rounded-lg bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap"
               >
-                Купить за 49 ★
+                Скоро · 49 ★
               </button>
             </div>
 
@@ -750,15 +1024,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   Пакет 10 Турнирных Билетов
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Дополнительные попытки побить рекорд Лиги дня и ворваться в топ-3.
+                  Дополнительные попытки появятся после серверного подтверждения оплаты Stars.
                 </p>
               </div>
               <button
                 type="button"
+                disabled
                 onClick={() => onBuyStarsPack('tickets')}
-                className="min-h-[40px] w-full rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold whitespace-nowrap"
+                className="min-h-[40px] w-full rounded-lg bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap"
               >
-                Пополнить за 25 ★
+                Скоро · 25 ★
               </button>
             </div>
           </div>
@@ -769,7 +1044,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
 
   // activeTab === 'squad'
   const inviteUrl = buildInviteUrl(profile.id);
-  const challengeReadyUrl = profile.bestGhost ? buildChallengeShareUrl(profile.bestGhost) : inviteUrl;
+  const challengeGhost =
+    profile.bestGhosts?.[profile.selectedTrack] ?? profile.masterGhosts?.[profile.selectedTrack];
 
   const handleCopyInvite = () => {
     navigator.clipboard?.writeText(inviteUrl);
@@ -777,12 +1053,18 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     setTimeout(() => setCopiedInvite(false), 1800);
   };
 
-  const handleInviteTelegram = () => {
+  const handleInviteTelegram = async () => {
     onShareAction();
     const text = profile.bestTime
-      ? `Я пролетел «Ледяной Желоб» за ${profile.bestTime.toFixed(2)}с! Присоединяйся к моей упряжке в Telegram — получишь +10% к фарму FROST и поборешься за призы Лиги.`
-      : `Залетай в 3D-спуск на санях прямо в Telegram! Соревнуемся на живой ледяной колее за призы дня.`;
-    shareViaTelegram(challengeReadyUrl, text);
+      ? `Я пролетел «Ледяной Желоб» за ${profile.bestTime.toFixed(2)}с! Присоединяйся к моей упряжке в Telegram и попробуй побить моего призрака.`
+      : `Залетай в 3D-спуск на санях прямо в Telegram! Соревнуемся на живой ледяной колее и делимся призраками.`;
+    if (!challengeGhost) {
+      shareViaTelegram(inviteUrl, text);
+      return;
+    }
+    const attributedGhost = { ...challengeGhost, creatorId: profile.id };
+    const shortId = await saveShortChallenge(attributedGhost);
+    shareViaTelegram(shortId ? buildShortChallengeShareUrl(shortId) : buildChallengeShareUrl(attributedGhost), text);
   };
 
   return (
@@ -794,14 +1076,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             Упряжка и реферальный буст
           </h3>
           <p className="text-xs text-slate-300 mt-0.5">
-            Каждый приглашённый друг даёт <span className="text-amber-400 font-semibold">+10% к доходу FROST</span> навсегда и 15% от его наград.
+            Ссылка приглашения уже реальная. FROST-бонус будет начисляться только после серверного подтверждения друга.
           </p>
         </div>
 
         <div className="text-left sm:text-right shrink-0">
-          <div className="text-xs text-slate-400">Текущий бонус упряжки</div>
+          <div className="text-xs text-slate-400">Проверенных друзей</div>
           <div className="font-mono-num text-xl font-bold text-amber-400">
-            +{profile.squad.length * 10}% FROST
+            {profile.squad.length}
           </div>
         </div>
       </div>
@@ -825,18 +1107,15 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           {copiedInvite ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           {copiedInvite ? 'Скопировано' : 'Ссылка'}
         </button>
-
-        <button
-          type="button"
-          onClick={onSimulateInviteFriend}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/10 hover:bg-slate-800 text-slate-300 text-xs font-medium whitespace-nowrap shrink-0"
-        >
-          Тест: +1 друг
-        </button>
       </div>
 
       {/* Squad Roster */}
       <div className="divide-y divide-white/10 rounded-xl bg-slate-900/90 border border-white/10 overflow-hidden">
+        {profile.squad.length === 0 && (
+          <div className="px-4 py-4 text-sm text-slate-400">
+            Пока нет подтверждённых друзей. Отправьте ссылку — без фейковых бонусов и ботов.
+          </div>
+        )}
         {profile.squad.map((m) => (
           <div key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">

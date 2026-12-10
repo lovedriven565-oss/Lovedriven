@@ -1,16 +1,23 @@
 import {
+  DailyGiftState,
+  DailyGoalState,
+  DailyGoalType,
   GhostRun,
   GhostSample,
   LeaderboardEntry,
+  MasteryChallengeId,
   PlayerProfile,
   QuestItem,
+  RunSummary,
   SledSkin,
   SledSkinId,
   TrackConfig,
   TrackModeId,
+  VillageNodeId,
   ZonePhase,
 } from '../types/game';
 
+export const PROFILE_SCHEMA_VERSION = 3;
 export const TRACK_LENGTH = 2600;
 export const TRACK_HALF_WIDTH = 14.5;
 
@@ -19,6 +26,42 @@ export const ZONE_LABELS: Record<ZonePhase, string> = {
   canyon: 'Ледяной каньон',
   village: 'Альпийская деревня',
 };
+
+export const MASTERY_CHALLENGES: Array<{
+  id: MasteryChallengeId;
+  title: string;
+  shortTitle: string;
+  description: string;
+}> = [
+  {
+    id: 'canyon_clean',
+    title: 'Каньон без касаний',
+    shortTitle: 'Каньон чисто',
+    description: 'Не задень валуны и ледяные глыбы в каньоне',
+  },
+  {
+    id: 'near_miss_streak',
+    title: 'Три впритирку подряд',
+    shortTitle: '3 впритирку',
+    description: 'Собери серию из 3 опасных объездов без удара',
+  },
+  {
+    id: 'perfect_landing',
+    title: 'Идеальное приземление',
+    shortTitle: 'Приземление',
+    description: 'Приземли хотя бы один трюк чисто и с разгоном',
+  },
+];
+
+export function evaluateMasteryChallenges(
+  summary: Pick<RunSummary, 'canyonTouches' | 'bestNearMissStreak' | 'perfectLandings'>
+): MasteryChallengeId[] {
+  const completed: MasteryChallengeId[] = [];
+  if (summary.canyonTouches === 0) completed.push('canyon_clean');
+  if (summary.bestNearMissStreak >= 3) completed.push('near_miss_streak');
+  if (summary.perfectLandings > 0) completed.push('perfect_landing');
+  return completed;
+}
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
@@ -357,7 +400,7 @@ export const TRACK_CONFIGS: Record<TrackModeId, TrackConfig> = {
 
 export function getTodaySeed(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
 }
 
 export function hashSeed(seedStr: string): number {
@@ -367,6 +410,158 @@ export function hashSeed(seedStr: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+export interface DailyGoalDefinition {
+  type: DailyGoalType;
+  title: string;
+  target: number;
+  rewardFrost: number;
+  rewardCrystals: number;
+  usesMeters: boolean;
+}
+
+export function getDailyGoal(seed: string): DailyGoalDefinition {
+  const goals: DailyGoalDefinition[] = [
+    {
+      type: 'crystals',
+      title: 'Собери 6 кристаллов',
+      target: 6,
+      rewardFrost: 120,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+    {
+      type: 'ice_rut',
+      title: 'Проедь 140 м по ледяной колее',
+      target: 140,
+      rewardFrost: 150,
+      rewardCrystals: 1,
+      usesMeters: true,
+    },
+    {
+      type: 'tricks',
+      title: 'Выполни 2 трюка с трамплина',
+      target: 2,
+      rewardFrost: 140,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+    {
+      type: 'overtakes',
+      title: 'Обгони 2 призраков в слипстриме',
+      target: 2,
+      rewardFrost: 160,
+      rewardCrystals: 1,
+      usesMeters: false,
+    },
+  ];
+  return goals[hashSeed(`daily-goal:${seed}`) % goals.length];
+}
+
+export function normalizeDailyGoalState(raw: unknown): DailyGoalState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { date: '', progress: 0, completed: false };
+  }
+  const value = raw as Partial<DailyGoalState>;
+  return {
+    date: typeof value.date === 'string' ? value.date : '',
+    progress: Number.isFinite(value.progress) ? Math.max(0, Math.min(9999, Number(value.progress))) : 0,
+    completed: value.completed === true,
+  };
+}
+
+export function getDailyGoalStateForDate(state: DailyGoalState | undefined, date: string): DailyGoalState {
+  const normalized = normalizeDailyGoalState(state);
+  if (normalized.date !== date) return { date, progress: 0, completed: false };
+  return normalized;
+}
+
+
+export function getCreditableRunRewards(
+  summary: Pick<RunSummary, 'isOnlineDuel' | 'frostTotal' | 'crystalsEarned'>
+): { frost: number; crystals: number } {
+  if (summary.isOnlineDuel) return { frost: 0, crystals: 0 };
+  return { frost: summary.frostTotal, crystals: summary.crystalsEarned };
+}
+
+export function advanceDailyGoal(
+  state: DailyGoalState | undefined,
+  date: string,
+  summary: RunSummary
+): { state: DailyGoalState; newlyCompleted: boolean; goal: DailyGoalDefinition } {
+  const goal = getDailyGoal(date);
+  const current = getDailyGoalStateForDate(state, date);
+  const metric =
+    goal.type === 'crystals'
+      ? summary.crystalsEarned
+      : goal.type === 'ice_rut'
+        ? summary.iceRutMeters
+        : goal.type === 'tricks'
+          ? summary.tricksDone
+          : summary.ghostSlipstreamOvertakes ?? 0;
+
+  if (current.completed) {
+    return { state: current, newlyCompleted: false, goal };
+  }
+
+  const progress = Math.min(goal.target, current.progress + Math.max(0, metric));
+  const completed = progress >= goal.target;
+  return {
+    state: { date, progress, completed },
+    newlyCompleted: completed,
+    goal,
+  };
+}
+
+export function normalizeDailyGiftState(raw: unknown): DailyGiftState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { lastClaimDate: '', streak: 0 };
+  }
+  const value = raw as Partial<DailyGiftState>;
+  return {
+    lastClaimDate: typeof value.lastClaimDate === 'string' ? value.lastClaimDate : '',
+    streak: Number.isFinite(value.streak) ? Math.max(0, Math.min(999, Number(value.streak))) : 0,
+  };
+}
+
+function isPreviousUtcDate(previous: string, current: string): boolean {
+  const prevMs = Date.parse(`${previous}T00:00:00Z`);
+  const currentMs = Date.parse(`${current}T00:00:00Z`);
+  return Number.isFinite(prevMs) && Number.isFinite(currentMs) && currentMs - prevMs === 86_400_000;
+}
+
+export function getDailyGiftReward(streak: number): { frost: number; crystals: number } {
+  const safeStreak = Math.max(1, Math.min(30, streak));
+  return {
+    frost: 70 + Math.min(6, safeStreak - 1) * 20,
+    crystals: safeStreak % 3 === 0 ? 2 : 1,
+  };
+}
+
+export function getDailyGiftPreview(
+  state: DailyGiftState | undefined,
+  date: string
+): { streak: number; reward: { frost: number; crystals: number }; claimed: boolean } {
+  const current = normalizeDailyGiftState(state);
+  if (current.lastClaimDate === date) {
+    return { streak: current.streak, reward: getDailyGiftReward(current.streak), claimed: true };
+  }
+  const streak = isPreviousUtcDate(current.lastClaimDate, date) ? current.streak + 1 : 1;
+  return { streak, reward: getDailyGiftReward(streak), claimed: false };
+}
+
+export function claimDailyGift(
+  state: DailyGiftState | undefined,
+  date: string
+): { state: DailyGiftState; reward: { frost: number; crystals: number }; alreadyClaimed: boolean } {
+  const current = normalizeDailyGiftState(state);
+  if (current.lastClaimDate === date) {
+    return { state: current, reward: { frost: 0, crystals: 0 }, alreadyClaimed: true };
+  }
+  const streak = isPreviousUtcDate(current.lastClaimDate, date) ? current.streak + 1 : 1;
+  const next = { lastClaimDate: date, streak };
+  return { state: next, reward: getDailyGiftReward(streak), alreadyClaimed: false };
 }
 
 export function createRng(seedNum: number): () => number {
@@ -444,6 +639,9 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     hullMetalness: 0.08,
     bonusLabel: 'Стандарт',
     speedBonus: 0,
+    personality: 'Спокойный старожил трасс: не торопится, но держит линию бережно.',
+    trailColor: 0xf59e0b,
+    trailLabel: 'тёплый кедровый след',
   },
   arctic_carbon: {
     id: 'arctic_carbon',
@@ -457,8 +655,11 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0x7dd3fc,
     hullRoughness: 0.28,
     hullMetalness: 0.55,
-    bonusLabel: '+4% к скорости',
-    speedBonus: 0.04,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
+    personality: 'Тихий точный резец: любит голубую колею и ровные входы в каньон.',
+    trailColor: 0x7dd3fc,
+    trailLabel: 'голубой карбоновый след',
   },
   olympic_gold: {
     id: 'olympic_gold',
@@ -472,8 +673,11 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0xfbbf24,
     hullRoughness: 0.16,
     hullMetalness: 0.88,
-    bonusLabel: '+8% к скорости',
-    speedBonus: 0.08,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
+    personality: 'Торжественный чемпион: греет площадь золотой полосой после финиша.',
+    trailColor: 0xfde68a,
+    trailLabel: 'золотой призовой след',
   },
   cyber_skiff: {
     id: 'cyber_skiff',
@@ -488,8 +692,11 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     scarfColor: 0x06b6d4,
     hullRoughness: 0.14,
     hullMetalness: 0.92,
-    bonusLabel: '+12% к скорости',
-    speedBonus: 0.12,
+    bonusLabel: 'Косметика · без бонуса к скорости',
+    speedBonus: 0,
+    personality: 'Смелая северная птица: обожает сальто, волну и холодный боковой ветер.',
+    trailColor: 0x67e8f9,
+    trailLabel: 'неоновый валькирийский след',
   },
 };
 
@@ -563,6 +770,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
       finishTime: sp.finishTime,
       seed: seedStr,
       trackId,
+      isSyntheticClub: true,
       samples,
     };
   });
@@ -602,7 +810,7 @@ export function createInitialQuests(): QuestItem[] {
     },
     {
       id: 'q_share',
-      title: 'Брось вызов другу в Telegram',
+      title: 'Приведи друга по своей ссылке',
       target: 1,
       progress: 0,
       rewardFrost: 300,
@@ -613,8 +821,195 @@ export function createInitialQuests(): QuestItem[] {
   ];
 }
 
+export interface VillageRestorationNode {
+  id: VillageNodeId;
+  title: string;
+  description: string;
+  unlockHint: string;
+}
+
+export const VILLAGE_RESTORATION_NODES: VillageRestorationNode[] = [
+  {
+    id: 'lit_lanterns',
+    title: 'Первые огни',
+    description: 'Тёплые фонари встречают каждый финиш.',
+    unlockHint: 'Заверши любой спуск',
+  },
+  {
+    id: 'cocoa_stall',
+    title: 'Какао-стойка',
+    description: 'У финиша появляется стойка с горячим какао.',
+    unlockHint: 'Заверши 2 спуска',
+  },
+  {
+    id: 'bridge_repair',
+    title: 'Мост через ручей',
+    description: 'Жители снова проходят к финишной площади короткой дорогой.',
+    unlockHint: 'Финишируй в каньоне',
+  },
+  {
+    id: 'tree_decor',
+    title: 'Ёлка у финиша',
+    description: 'Собранные кристаллы становятся огоньками на деревенской ёлке.',
+    unlockHint: 'Собери 8 кристаллов за один спуск',
+  },
+  {
+    id: 'resident_returns',
+    title: 'Первый житель вернулся',
+    description: 'На площади снова кто-то ждёт гонщиков.',
+    unlockHint: 'Поставь личный рекорд',
+  },
+  {
+    id: 'tower_bell',
+    title: 'Колокол башни',
+    description: 'Башня встречает финишёров вечерним светом.',
+    unlockHint: 'Финишируй в деревенском курорте',
+  },
+  {
+    id: 'firewood_stack',
+    title: 'Запас дров',
+    description: 'У домов появляются аккуратные поленницы для тёплых вечеров.',
+    unlockHint: 'Проедь 120 м по ледяной колее за спуск',
+  },
+  {
+    id: 'market_awning',
+    title: 'Рыночный навес',
+    description: 'Маленькая ярмарка открывается у финишной площади.',
+    unlockHint: 'Заверши 5 спусков',
+  },
+  {
+    id: 'star_garland',
+    title: 'Звёздная гирлянда',
+    description: 'Над финишем загорается гирлянда северного сияния.',
+    unlockHint: 'Финишируй под северным сиянием',
+  },
+  {
+    id: 'bench_circle',
+    title: 'Скамейки у костра',
+    description: 'После трюкового финиша есть где собраться и обсудить линию.',
+    unlockHint: 'Выполни трюк и финишируй',
+  },
+  {
+    id: 'rink_lights',
+    title: 'Огни катка',
+    description: 'Детский каток рядом с трассой снова светится вечером.',
+    unlockHint: 'Финишируй на пике',
+  },
+  {
+    id: 'village_square',
+    title: 'Живая площадь',
+    description: 'Финишная площадь становится тёплым центром деревни.',
+    unlockHint: 'Поставь рекорды на 3 трассах и заверши 7 спусков',
+  },
+];
+
+export interface VillageResident {
+  id: 'mira' | 'timur' | 'aya' | 'sayan';
+  name: string;
+  role: string;
+  color: string;
+  request: string;
+  thanks: string;
+  nodes: VillageNodeId[];
+}
+
+export const VILLAGE_RESIDENTS: VillageResident[] = [
+  {
+    id: 'mira',
+    name: 'Мира',
+    role: 'хранительница огней',
+    color: '#f59e0b',
+    request: 'Привези огоньки с северной трассы — без них финиш ночью совсем серый.',
+    thanks: 'Смотри, лёд снова светится тёплым! Деревня стала ближе.',
+    nodes: ['lit_lanterns', 'tree_decor', 'star_garland'],
+  },
+  {
+    id: 'timur',
+    name: 'Тимур',
+    role: 'плотник с моста',
+    color: '#38bdf8',
+    request: 'Покажи ровную линию по колее — тогда смело чинить короткую дорогу через ручей.',
+    thanks: 'Доски легли ровно. Теперь до финиша можно добраться без обхода.',
+    nodes: ['bridge_repair', 'firewood_stack', 'bench_circle'],
+  },
+  {
+    id: 'aya',
+    name: 'Ая',
+    role: 'хозяйка какао-стойки',
+    color: '#fb7185',
+    request: 'Привези жар скорости и хорошие истории — гонщики должны возвращаться к площади.',
+    thanks: 'Пахнет какао! После такого финиша у площади снова есть повод собраться.',
+    nodes: ['cocoa_stall', 'market_awning', 'village_square'],
+  },
+  {
+    id: 'sayan',
+    name: 'Саян',
+    role: 'старейшина башни',
+    color: '#a78bfa',
+    request: 'Верни деревне уверенных гонщиков — рекорд и чистые вершины услышит даже колокол.',
+    thanks: 'Колокол молчал недолго. Хорошая линия всегда возвращает людей домой.',
+    nodes: ['resident_returns', 'tower_bell', 'rink_lights'],
+  },
+];
+
+export function getVillageResidentForNode(nodeId: VillageNodeId): VillageResident {
+  return VILLAGE_RESIDENTS.find((resident) => resident.nodes.includes(nodeId)) ?? VILLAGE_RESIDENTS[0];
+}
+
+export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunSummary): VillageRestorationNode[] {
+  const unlocked = new Set<VillageNodeId>(profile.restoredVillageNodes || []);
+  const totalRunsAfter = profile.totalRuns + 1;
+  const countsAsSoloRecord = !summary.isOnlineDuel;
+  const verifiedBestTimesAfter = {
+    ...profile.verifiedBestTimes,
+    [summary.trackId]:
+      countsAsSoloRecord &&
+      (profile.verifiedBestTimes?.[summary.trackId] === null ||
+        summary.finishTime < (profile.verifiedBestTimes?.[summary.trackId] ?? Infinity))
+        ? summary.finishTime
+        : profile.verifiedBestTimes?.[summary.trackId] ?? null,
+  };
+  const tracksWithVerifiedBest = Object.values(verifiedBestTimesAfter).filter((time) => time != null).length;
+  const isVerifiedSoloRecord =
+    countsAsSoloRecord &&
+    (profile.verifiedBestTimes?.[summary.trackId] == null ||
+      summary.finishTime < (profile.verifiedBestTimes?.[summary.trackId] ?? Infinity));
+
+  const isUnlocked = (id: VillageNodeId): boolean => {
+    switch (id) {
+      case 'lit_lanterns':
+        return true;
+      case 'cocoa_stall':
+        return totalRunsAfter >= 2;
+      case 'bridge_repair':
+        return summary.trackId === 'canyon' || profile.bestTimes?.canyon != null;
+      case 'tree_decor':
+        return summary.crystalsEarned >= 8;
+      case 'resident_returns':
+        return isVerifiedSoloRecord;
+      case 'tower_bell':
+        return summary.trackId === 'village' || profile.bestTimes?.village != null;
+      case 'firewood_stack':
+        return summary.iceRutMeters >= 120;
+      case 'market_awning':
+        return totalRunsAfter >= 5;
+      case 'star_garland':
+        return summary.trackId === 'aurora' || profile.bestTimes?.aurora != null;
+      case 'bench_circle':
+        return summary.tricksDone >= 1;
+      case 'rink_lights':
+        return summary.trackId === 'peak' || profile.bestTimes?.peak != null;
+      case 'village_square':
+        return totalRunsAfter >= 7 && tracksWithVerifiedBest >= 3;
+    }
+  };
+
+  return VILLAGE_RESTORATION_NODES.filter((node) => !unlocked.has(node.id) && isUnlocked(node.id));
+}
+
 export function createDefaultProfile(identity: { id: string; name: string; handle: string }): PlayerProfile {
   return {
+    schemaVersion: PROFILE_SCHEMA_VERSION,
     id: identity.id,
     name: identity.name,
     handle: identity.handle,
@@ -629,9 +1024,33 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       canyon: null,
       village: null,
     },
+    verifiedBestTime: null,
+    verifiedBestTimes: {
+      glacier: null,
+      aurora: null,
+      peak: null,
+      canyon: null,
+      village: null,
+    },
+    raceHistory: {
+      glacier: [],
+      aurora: [],
+      peak: [],
+      canyon: [],
+      village: [],
+    },
+    masteryBadges: {
+      glacier: [],
+      aurora: [],
+      peak: [],
+      canyon: [],
+      village: [],
+    },
     selectedTrack: 'glacier',
-    bestGhost: null,
+    bestGhosts: {},
+    masterGhosts: {},
     totalRuns: 0,
+    masterLineEnabled: false,
     selectedSkin: 'classic_wood',
     unlockedSkins: ['classic_wood'],
     upgrades: {
@@ -640,18 +1059,12 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       booster: 1,
     },
     quests: createInitialQuests(),
-    squad: [
-      {
-        id: 'sq_1',
-        name: 'Тёма Скользкий',
-        handle: '@tema_go',
-        bestTime: 41.82,
-        earnedForYou: 85,
-        joinedToday: false,
-      },
-    ],
+    squad: [],
     ticketsLeft: 5,
     muted: false,
+    restoredVillageNodes: [],
+    dailyGoal: { date: '', progress: 0, completed: false },
+    dailyGift: { lastClaimDate: '', streak: 0 },
   };
 }
 
@@ -660,47 +1073,41 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
     {
       id: 'lb_1',
       name: 'Макс Ледокол',
-      handle: '@max_ice',
+      handle: 'тренировочный призрак',
       bestTime: 36.8,
       skinId: 'olympic_gold',
-      prizeHint: '1 500 FROST · 50 ★',
     },
     {
       id: 'lb_2',
       name: 'Кира Вьюга',
-      handle: '@kira_snow',
+      handle: 'тренировочный призрак',
       bestTime: 39.9,
       skinId: 'arctic_carbon',
-      prizeHint: '900 FROST · 25 ★',
     },
     {
       id: 'lb_3',
       name: 'Тёма Скользкий',
-      handle: '@tema_go',
+      handle: 'тренировочный призрак',
       bestTime: 41.82,
       skinId: 'classic_wood',
-      isFriend: true,
-      prizeHint: '500 FROST · 10 ★',
     },
     {
       id: 'lb_4',
       name: 'Дэн Карвинг',
-      handle: '@den_carve',
+      handle: 'тренировочный призрак',
       bestTime: 43.5,
       skinId: 'classic_wood',
-      prizeHint: '250 FROST',
     },
     {
       id: 'lb_5',
       name: 'Алина Пик',
-      handle: '@alina_alp',
+      handle: 'тренировочный призрак',
       bestTime: 46.15,
       skinId: 'arctic_carbon',
-      prizeHint: '150 FROST',
     },
   ];
 
-  const glacierBest = profile.bestTimes?.glacier ?? profile.bestTime;
+  const glacierBest = profile.verifiedBestTimes?.glacier ?? profile.verifiedBestTime;
   if (glacierBest !== null) {
     entries.push({
       id: profile.id,
@@ -713,9 +1120,5 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
   }
 
   entries.sort((a, b) => a.bestTime - b.bestTime);
-  const prizeSlots = ['1 500 FROST · 50 ★', '900 FROST · 25 ★', '500 FROST · 10 ★', '250 FROST', '150 FROST', '100 FROST'];
-  return entries.map((e, idx) => ({
-    ...e,
-    prizeHint: prizeSlots[idx] ?? 'Участие',
-  }));
+  return entries;
 }

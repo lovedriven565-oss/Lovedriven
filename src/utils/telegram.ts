@@ -5,21 +5,49 @@ interface TelegramUserRaw {
   first_name?: string;
   last_name?: string;
   username?: string;
+  is_premium?: boolean;
+}
+
+interface TelegramBackButton {
+  show?: () => void;
+  hide?: () => void;
+  onClick?: (callback: () => void) => void;
+  offClick?: (callback: () => void) => void;
 }
 
 interface TelegramWebApp {
   ready?: () => void;
   expand?: () => void;
   disableVerticalSwipes?: () => void;
+  requestFullscreen?: () => void;
+  lockOrientation?: (orientation: 'portrait' | 'landscape') => void;
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
+  onEvent?: (eventType: string, callback: () => void) => void;
+  offEvent?: (eventType: string, callback: () => void) => void;
+  BackButton?: TelegramBackButton;
+  version?: string;
+  isVersionAtLeast?: (version: string) => boolean;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
   switchInlineQuery?: (query: string, chooseChatTypes?: string[]) => void;
+  shareToStory?: (
+    mediaUrl: string,
+    params?: {
+      text?: string;
+      widget_link?: {
+        url: string;
+        name?: string;
+      };
+    }
+  ) => void;
   HapticFeedback?: {
     impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
     notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
     selectionChanged: () => void;
   };
+  initData?: string;
   initDataUnsafe?: {
     user?: TelegramUserRaw;
     start_param?: string;
@@ -39,18 +67,56 @@ export function getTelegramWebApp(): TelegramWebApp | null {
   return window.Telegram?.WebApp ?? null;
 }
 
+export function isTelegramVersionAtLeast(tg: TelegramWebApp, minimum: string): boolean {
+  try {
+    if (typeof tg.isVersionAtLeast === 'function') {
+      return tg.isVersionAtLeast(minimum);
+    }
+  } catch {
+    // Fall through to numeric comparison
+  }
+  const parse = (value: string) => value.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const actual = parse(tg.version || '0.0');
+  const required = parse(minimum);
+  for (let i = 0; i < Math.max(actual.length, required.length); i++) {
+    const a = actual[i] || 0;
+    const b = required[i] || 0;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+
 export function initTelegramApp(): void {
   const tg = getTelegramWebApp();
   if (!tg) return;
   try {
     tg.ready?.();
     tg.expand?.();
-    tg.disableVerticalSwipes?.();
-    tg.setHeaderColor?.('#060b16');
-    tg.setBackgroundColor?.('#060b16');
+    if (isTelegramVersionAtLeast(tg, '7.7')) {
+      tg.disableVerticalSwipes?.();
+    }
+    if (isTelegramVersionAtLeast(tg, '6.1')) {
+      tg.setHeaderColor?.('#060b16');
+      tg.setBackgroundColor?.('#060b16');
+    }
   } catch {
     // Graceful fallback outside Telegram container
   }
+  if (!isTelegramVersionAtLeast(tg, '8.0')) return;
+  try {
+    tg.requestFullscreen?.();
+  } catch {
+    // Fullscreen can be unavailable even in supported clients
+  }
+  try {
+    tg.lockOrientation?.('portrait');
+  } catch {
+    // Orientation lock can require a platform-specific implementation
+  }
+}
+
+export function getTelegramInitData(): string {
+  return getTelegramWebApp()?.initData || '';
 }
 
 export function getTelegramUserIdentity(): { id: string; name: string; handle: string; isTelegram: boolean } {
@@ -127,7 +193,8 @@ export function parseLaunchDeepLink(): LaunchDeepLink {
 
 export function hapticImpact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light'): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.impactOccurred(style);
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.impactOccurred(style);
   } catch {
     // Ignore outside TG
   }
@@ -135,7 +202,8 @@ export function hapticImpact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'so
 
 export function hapticNotify(type: 'error' | 'success' | 'warning'): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.notificationOccurred(type);
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.notificationOccurred(type);
   } catch {
     // Ignore outside TG
   }
@@ -143,7 +211,8 @@ export function hapticNotify(type: 'error' | 'success' | 'warning'): void {
 
 export function hapticSelection(): void {
   try {
-    getTelegramWebApp()?.HapticFeedback?.selectionChanged();
+    const tg = getTelegramWebApp();
+    if (tg && isTelegramVersionAtLeast(tg, '6.1')) tg.HapticFeedback?.selectionChanged();
   } catch {
     // Ignore outside TG
   }
@@ -193,6 +262,7 @@ export function encodeChallengeToken(ghost: GhostRun): string {
   const payload = {
     n: ghost.racerName.slice(0, 18),
     h: ghost.handle.slice(0, 20),
+    c: ghost.creatorId?.slice(0, 40),
     k: ghost.skinId,
     f: Math.round(ghost.finishTime * 100),
     d: ghost.seed,
@@ -202,10 +272,16 @@ export function encodeChallengeToken(ghost: GhostRun): string {
   return toBase64Url(JSON.stringify(payload));
 }
 
+const CHALLENGE_SEED_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isValidChallengeSeed(seed: unknown): seed is string {
+  return typeof seed === 'string' && CHALLENGE_SEED_PATTERN.test(seed);
+}
+
 export function decodeChallengeToken(token: string): GhostRun | null {
   try {
     const raw = JSON.parse(fromBase64Url(token));
-    if (!raw || !Array.isArray(raw.p) || raw.p.length < 8) return null;
+    if (!raw || !Array.isArray(raw.p) || raw.p.length < 8 || !isValidChallengeSeed(raw.d)) return null;
     const samples: GhostSample[] = [];
     for (let i = 0; i + 3 < raw.p.length; i += 4) {
       samples.push({
@@ -219,9 +295,10 @@ export function decodeChallengeToken(token: string): GhostRun | null {
       id: `challenge_${raw.f}`,
       racerName: String(raw.n || 'Соперник'),
       handle: String(raw.h || '@challenger'),
+      creatorId: typeof raw.c === 'string' && raw.c.trim() ? raw.c.slice(0, 40) : undefined,
       skinId: (raw.k as SledSkinId) || 'arctic_carbon',
       finishTime: Number(raw.f) / 100,
-      seed: String(raw.d || ''),
+      seed: raw.d,
       trackId:
         raw.m === 'aurora' || raw.m === 'peak' || raw.m === 'canyon' || raw.m === 'village'
           ? raw.m
@@ -234,37 +311,66 @@ export function decodeChallengeToken(token: string): GhostRun | null {
   }
 }
 
+function buildSafeWebAppUrl(configure: (url: URL) => void): string {
+  const url = new URL(window.location.origin + window.location.pathname);
+  configure(url);
+  return url.toString();
+}
+
+function buildTelegramStartAppUrl(startParam: string): string | null {
+  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
+  if (!tgAppUrl) return null;
+  const sep = tgAppUrl.includes('?') ? '&' : '?';
+  return `${tgAppUrl}${sep}startapp=${encodeURIComponent(startParam)}`;
+}
+
 export function buildChallengeShareUrl(ghost: GhostRun): string {
   const token = encodeChallengeToken(ghost);
-  const url = new URL(window.location.href);
-  url.searchParams.delete('room');
-  url.searchParams.set('challenge', token);
-  return url.toString();
+  return buildSafeWebAppUrl((url) => {
+    url.searchParams.set('challenge', token);
+  });
+}
+
+export function buildShortChallengeShareUrl(shortId: string): string {
+  return (
+    buildTelegramStartAppUrl(shortId) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('cid', shortId);
+    })
+  );
 }
 
 export function buildRoomShareUrl(roomCode: string): string {
-  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
-  if (tgAppUrl) {
-    const sep = tgAppUrl.includes('?') ? '&' : '?';
-    return `${tgAppUrl}${sep}startapp=room_${roomCode}`;
-  }
-  const url = new URL(window.location.href);
-  url.searchParams.delete('challenge');
-  url.searchParams.set('room', roomCode);
-  return url.toString();
+  return (
+    buildTelegramStartAppUrl(`room_${roomCode}`) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('room', roomCode);
+    })
+  );
 }
 
 export function buildInviteUrl(playerId: string): string {
-  const tgAppUrl = (import.meta.env.VITE_TG_APP_URL as string | undefined)?.trim();
-  if (tgAppUrl) {
-    const sep = tgAppUrl.includes('?') ? '&' : '?';
-    return `${tgAppUrl}${sep}startapp=ref_${encodeURIComponent(playerId)}`;
+  return (
+    buildTelegramStartAppUrl(`ref_${playerId}`) ||
+    buildSafeWebAppUrl((url) => {
+      url.searchParams.set('ref', playerId);
+    })
+  );
+}
+
+function compactGhostForUpload(ghost: GhostRun, maxSamples = 120): GhostRun {
+  if (ghost.samples.length <= maxSamples) return ghost;
+  const lastSample = ghost.samples[ghost.samples.length - 1];
+  const stride = Math.ceil((ghost.samples.length - 1) / (maxSamples - 1));
+  const samples = ghost.samples.filter((_, index) => index % stride === 0);
+  if (lastSample && samples[samples.length - 1] !== lastSample) {
+    if (samples.length >= maxSamples) {
+      samples[samples.length - 1] = lastSample;
+    } else {
+      samples.push(lastSample);
+    }
   }
-  const url = new URL(window.location.href);
-  url.searchParams.delete('challenge');
-  url.searchParams.delete('room');
-  url.searchParams.set('ref', playerId);
-  return url.toString();
+  return { ...ghost, samples, isCompacted: true };
 }
 
 export async function saveShortChallenge(ghost: GhostRun): Promise<string | null> {
@@ -273,7 +379,7 @@ export async function saveShortChallenge(ghost: GhostRun): Promise<string | null
     const res = await fetch(`${apiBase}/api/challenge`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ghost }),
+      body: JSON.stringify({ ghost: compactGhostForUpload(ghost) }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { id?: string };
@@ -289,10 +395,42 @@ export async function fetchShortChallenge(shortId: string): Promise<GhostRun | n
     const res = await fetch(`${apiBase}/api/challenge/${encodeURIComponent(shortId)}`);
     if (!res.ok) return null;
     const data = (await res.json()) as { ghost?: GhostRun };
-    if (!data.ghost) return null;
+    if (!data.ghost || !isValidChallengeSeed(data.ghost.seed)) return null;
     return { ...data.ghost, isChallengedFriend: true };
   } catch {
     return null;
+  }
+}
+
+export function canShareToStory(): boolean {
+  const tg = getTelegramWebApp();
+  return Boolean(tg?.shareToStory && isTelegramVersionAtLeast(tg, '7.8'));
+}
+
+export function shareResultToStory(input: {
+  trackName: string;
+  finishTime: number;
+  challengeUrl: string;
+}): boolean {
+  const tg = getTelegramWebApp();
+  if (!canShareToStory() || !tg?.shareToStory) return false;
+  try {
+    const isPremium = Boolean(tg.initDataUnsafe?.user?.is_premium);
+    const mediaUrl = new URL(isPremium ? '/story-card-linked.png' : '/story-card.png', window.location.origin).toString();
+    tg.shareToStory(mediaUrl, {
+      text: `Ледяной Желоб · ${input.trackName} · ${input.finishTime.toFixed(2)}с`,
+      ...(isPremium
+        ? {
+            widget_link: {
+              url: input.challengeUrl,
+              name: 'Обогнать призрака',
+            },
+          }
+        : {}),
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

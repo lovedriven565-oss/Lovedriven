@@ -1,6 +1,7 @@
 export type SledSkinId = 'classic_wood' | 'arctic_carbon' | 'olympic_gold' | 'cyber_skiff';
 export type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village';
 export type ZonePhase = 'plateau' | 'canyon' | 'village';
+export type MasteryChallengeId = 'canyon_clean' | 'near_miss_streak' | 'perfect_landing';
 
 export interface ZoneAtmosphere {
   fogColor: number;
@@ -54,6 +55,9 @@ export interface SledSkin {
   hullMetalness: number;
   bonusLabel: string;
   speedBonus: number;
+  personality: string;
+  trailColor: number;
+  trailLabel: string;
 }
 
 export interface UpgradeLevels {
@@ -78,6 +82,9 @@ export interface GhostRun {
   seed: string;
   trackId?: TrackModeId;
   isChallengedFriend?: boolean;
+  isSyntheticClub?: boolean;
+  isCompacted?: boolean;
+  creatorId?: string;
   samples: GhostSample[];
 }
 
@@ -99,6 +106,7 @@ export interface SquadMember {
   bestTime: number | null;
   earnedForYou: number;
   joinedToday: boolean;
+  verified?: boolean;
 }
 
 export interface LeaderboardEntry {
@@ -119,6 +127,8 @@ export interface LiveTelemetry {
   elapsedTime: number;
   nitroCharge: number;
   nitroActive: boolean;
+  nitroActivations: number;
+  iceRutMeters: number;
   onIceRut: boolean;
   inSlipstream: boolean;
   slipstreamTargetName: string | null;
@@ -134,11 +144,31 @@ export interface LiveTelemetry {
   incomingWaveFlash: number;
   countdown: number;
   bannerEvent: string | null;
+  foxLine: string | null;
   rankPosition: number;
   totalRacers: number;
   gapMeters: number; // positive = ahead of 1st rival/ghost, negative = behind
+  playerX: number;
   zonePhase: ZonePhase;
   zoneLabel: string;
+}
+
+export interface ReplayFrame {
+  t: number;
+  z: number;
+  x: number;
+  y: number;
+  roll: number;
+  flip: number;
+  speed: number;
+  nitro: boolean;
+}
+
+export interface RunHighlight {
+  label: string;
+  startTime: number;
+  endTime: number;
+  frames: ReplayFrame[];
 }
 
 export interface RunSummary {
@@ -155,11 +185,46 @@ export interface RunSummary {
   iceRutMeters: number;
   tricksDone: number;
   overtakes: number;
+  ghostSlipstreamOvertakes: number;
+  crashCount: number;
+  nearMissCount: number;
+  canyonTouches: number;
+  bestNearMissStreak: number;
+  perfectLandings: number;
   maxSpeedKmh: number;
   peakCombo: number;
   beatFriendName: string | null;
   isOnlineDuel?: boolean;
   recordedGhost: GhostRun;
+  highlight?: RunHighlight;
+  foxFinishLine?: string | null;
+}
+
+export type VillageNodeId =
+  | 'lit_lanterns'
+  | 'cocoa_stall'
+  | 'bridge_repair'
+  | 'tree_decor'
+  | 'resident_returns'
+  | 'tower_bell'
+  | 'firewood_stack'
+  | 'market_awning'
+  | 'star_garland'
+  | 'bench_circle'
+  | 'rink_lights'
+  | 'village_square';
+
+export type DailyGoalType = 'crystals' | 'ice_rut' | 'tricks' | 'overtakes';
+
+export interface DailyGoalState {
+  date: string;
+  progress: number;
+  completed: boolean;
+}
+
+export interface DailyGiftState {
+  lastClaimDate: string;
+  streak: number;
 }
 
 export interface PlayerProfile {
@@ -169,11 +234,18 @@ export interface PlayerProfile {
   frostBalance: number;
   crystalsBalance: number;
   starsPassActive: boolean;
+  schemaVersion: number;
   bestTime: number | null;
   bestTimes: Record<TrackModeId, number | null>;
+  verifiedBestTime: number | null;
+  verifiedBestTimes: Record<TrackModeId, number | null>;
+  raceHistory: Record<TrackModeId, number[]>;
+  masteryBadges: Record<TrackModeId, MasteryChallengeId[]>;
   selectedTrack: TrackModeId;
-  bestGhost: GhostRun | null;
+  bestGhosts: Partial<Record<TrackModeId, GhostRun>>;
+  masterGhosts: Partial<Record<TrackModeId, GhostRun>>;
   totalRuns: number;
+  masterLineEnabled: boolean;
   selectedSkin: SledSkinId;
   unlockedSkins: SledSkinId[];
   upgrades: UpgradeLevels;
@@ -181,6 +253,9 @@ export interface PlayerProfile {
   squad: SquadMember[];
   ticketsLeft: number;
   muted: boolean;
+  restoredVillageNodes: VillageNodeId[];
+  dailyGoal: DailyGoalState;
+  dailyGift: DailyGiftState;
 }
 
 export type GamePhase = 'menu' | 'racing' | 'finished';

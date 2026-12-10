@@ -1,12 +1,17 @@
 import React from 'react';
-import { Flame, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { Flame, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { LiveTelemetry } from '../types/game';
+import type { TutorialStep } from '../utils/tutorial';
 
 interface RaceHudProps {
   telemetry: LiveTelemetry;
   muted: boolean;
+  paused: boolean;
+  showTutorialHints: boolean;
+  tutorialStep: TutorialStep | null;
   rivalEmote: { fromName: string; emoji: string } | null;
   onToggleMute: () => void;
+  onResumeRace: () => void;
   onTriggerAction: () => void;
   onTriggerWave: () => void;
   onSendEmote: (emoji: string) => void;
@@ -16,8 +21,12 @@ interface RaceHudProps {
 export const RaceHud: React.FC<RaceHudProps> = ({
   telemetry,
   muted,
+  paused,
+  showTutorialHints,
+  tutorialStep,
   rivalEmote,
   onToggleMute,
+  onResumeRace,
   onTriggerAction,
   onTriggerWave,
   onSendEmote,
@@ -25,8 +34,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
 }) => {
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
   const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
-  const actionReady = telemetry.airborne || canBoost;
-  const waveReady = telemetry.waveCharge >= 100;
+  const actionReady = !paused && (telemetry.airborne || canBoost);
+  const waveReady = !paused && telemetry.waveCharge >= 100;
   const aheadLeader = telemetry.gapMeters >= 0;
 
   return (
@@ -43,15 +52,16 @@ export const RaceHud: React.FC<RaceHudProps> = ({
       )}
 
       {/* Top Row: Compact Telemetry */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2">
         {/* Left: Timer, Rank, Gap & Distance */}
-        <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-4 py-2.5 min-w-[176px]">
+        <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-3 min-[420px]:px-4 py-2.5 w-[132px] min-[420px]:w-auto min-[420px]:min-w-[176px] min-w-0 shrink-0">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="font-mono-num text-2xl font-bold text-white tracking-tight">
+            <span className="font-mono-num text-xl min-[420px]:text-2xl font-bold text-white tracking-tight">
               {telemetry.elapsedTime.toFixed(2)}с
             </span>
-            <span className="text-xs font-semibold text-sky-400 whitespace-nowrap">
-              {telemetry.rankPosition}/{telemetry.totalRacers} место
+            <span className="text-[10px] min-[420px]:text-xs font-semibold text-sky-400 whitespace-nowrap">
+              <span className="min-[420px]:hidden">{telemetry.rankPosition}/{telemetry.totalRacers}</span>
+              <span className="hidden min-[420px]:inline">{telemetry.rankPosition}/{telemetry.totalRacers} место</span>
             </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono-num">
@@ -84,9 +94,9 @@ export const RaceHud: React.FC<RaceHudProps> = ({
         </div>
 
         {/* Right: Speed, Combo, Earned FROST & Controls */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          <div className="rounded-2xl bg-slate-950/85 border border-white/10 px-3.5 py-2 text-right">
-            <div className="font-mono-num text-xl font-bold text-white leading-none">
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+          <div className="rounded-2xl bg-slate-950/85 border border-white/10 px-2 min-[420px]:px-3.5 py-2 text-right w-[84px] min-[420px]:w-auto min-w-0 overflow-hidden">
+            <div className="font-mono-num text-lg min-[420px]:text-xl font-bold text-white leading-none whitespace-nowrap">
               {telemetry.speedKmh} <span className="text-xs font-medium text-slate-400">км/ч</span>
             </div>
             <div className="mt-1 flex items-center justify-end gap-2 text-xs font-mono-num">
@@ -95,7 +105,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                   ×{telemetry.comboCount}
                 </span>
               )}
-              <span className="text-amber-400">+{telemetry.frostEarned} FROST</span>
+              <span className="text-amber-400 truncate">+{telemetry.frostEarned} FROST</span>
             </div>
           </div>
 
@@ -119,9 +129,31 @@ export const RaceHud: React.FC<RaceHudProps> = ({
         </div>
       </div>
 
-      {/* Center: Countdown or Live Status Feedback */}
+      {/* Center: Countdown, Pause or Live Status Feedback */}
       <div className="flex flex-col items-center justify-center text-center">
-        {telemetry.countdown > 0 ? (
+        {paused ? (
+          <div className="pointer-events-auto rounded-3xl bg-slate-950/92 border border-sky-300/35 px-7 py-6 shadow-2xl">
+            <div className="text-xs font-semibold text-sky-300 tracking-wide">Пауза спуска</div>
+            <div className="font-display text-3xl font-extrabold text-white mt-1">Сани ждут</div>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={onResumeRace}
+                className="min-h-[48px] px-5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-extrabold text-sm flex items-center gap-2"
+              >
+                <Play className="w-4 h-4" />
+                Продолжить
+              </button>
+              <button
+                type="button"
+                onClick={onAbortRace}
+                className="min-h-[48px] px-4 rounded-xl bg-slate-900 border border-white/10 text-slate-200 font-semibold text-sm"
+              >
+                Выйти
+              </button>
+            </div>
+          </div>
+        ) : telemetry.countdown > 0 ? (
           <div className="rounded-3xl bg-slate-950/85 border border-white/15 px-10 py-6">
             <div className="text-xs font-medium text-sky-300 tracking-wide">
               {telemetry.isOnlineDuel ? 'Живая дуэль · Старт через' : 'Старт спуска через'}
@@ -129,6 +161,11 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <div className="font-display text-7xl font-extrabold text-white mt-1 tabular-nums">
               {telemetry.countdown}
             </div>
+            {showTutorialHints && (
+              <div className="mt-3 text-xs font-semibold text-slate-200 leading-relaxed">
+                Сначала поверни, затем поймай колею,<br />сделай трюк и включи нитро.
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2">
@@ -141,6 +178,17 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             {telemetry.bannerEvent && (
               <div className="rounded-xl bg-slate-950/90 border border-sky-400/40 px-4 py-1.5 text-sm font-display font-bold text-white shadow-lg">
                 {telemetry.bannerEvent}
+              </div>
+            )}
+
+            {showTutorialHints && tutorialStep && (
+              <div className="max-w-[250px] rounded-xl bg-sky-500/90 px-4 py-2 text-center text-xs font-bold leading-snug text-slate-950 shadow-lg">
+                {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
+                {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
+                {tutorialStep === 'trick' &&
+                  (telemetry.airborne ? '3/4 · В воздухе жми «Трюк 360°»' : '3/4 · Дождись трамплина и сделай трюк')}
+                {tutorialStep === 'nitro' && '4/4 · Финальный шаг: включи Термо-Нитро'}
+                {tutorialStep === 'done' && 'Готово! Теперь держи линию и лети к финишу'}
               </div>
             )}
 
@@ -166,8 +214,25 @@ export const RaceHud: React.FC<RaceHudProps> = ({
       </div>
 
       {/* Bottom Row: Nitro Meter, Emotes (in duel), Frost Wave & Nitro/Trick */}
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-end justify-between gap-2">
         <div className="flex flex-col gap-2">
+          {telemetry.foxLine && !paused && telemetry.countdown === 0 && (
+            <div className="pointer-events-none flex w-[176px] min-[420px]:w-[232px] items-end gap-2">
+              <svg viewBox="0 0 48 40" className="h-9 w-11 shrink-0 drop-shadow-lg" aria-hidden="true">
+                <path d="M10 15 L16 2 L22 14 Z" fill="#c2410c" />
+                <path d="M38 15 L32 2 L26 14 Z" fill="#c2410c" />
+                <path d="M11 15 C13 5 35 5 37 15 C39 27 31 35 24 35 C17 35 9 27 11 15 Z" fill="#ea580c" />
+                <path d="M18 24 C21 29 27 29 30 24 C28 33 20 33 18 24 Z" fill="#fff7ed" />
+                <circle cx="19" cy="17" r="1.8" fill="#111827" />
+                <circle cx="29" cy="17" r="1.8" fill="#111827" />
+                <path d="M22 23 L26 23 L24 26 Z" fill="#111827" />
+              </svg>
+              <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm border border-orange-200/30 bg-slate-950/88 px-3 py-2 text-[11px] font-semibold leading-snug text-orange-50 shadow-xl">
+                {telemetry.foxLine}
+              </div>
+            </div>
+          )}
+
           {telemetry.isOnlineDuel && telemetry.countdown === 0 && (
             <div className="pointer-events-auto flex items-center gap-1.5">
               {['🔥', '❄️', '⚡'].map((emoji) => (
@@ -184,11 +249,12 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </div>
           )}
 
-          <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-4 py-3 w-44 sm:w-56">
+          <div className="pointer-events-auto rounded-2xl bg-slate-950/85 border border-white/10 px-3 min-[420px]:px-4 py-3 w-28 min-[420px]:w-44 sm:w-56">
             <div className="flex items-center justify-between text-xs font-medium text-slate-300">
               <span className="flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5 text-sky-400" />
-                Термо-Нитро
+                <span className="min-[420px]:hidden">Нитро</span>
+                <span className="hidden min-[420px]:inline">Термо-Нитро</span>
               </span>
               <span className="font-mono-num text-white">{telemetry.nitroCharge}%</span>
             </div>
@@ -206,12 +272,12 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
         </div>
 
-        <div className="pointer-events-auto flex items-end gap-2">
+        <div className="pointer-events-auto flex items-end gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onTriggerWave}
             disabled={!waveReady}
-            className={`min-h-[56px] px-3.5 py-2.5 rounded-2xl font-display font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`min-h-[56px] px-2.5 min-[420px]:px-3.5 py-2.5 rounded-2xl font-display font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               waveReady
                 ? 'bg-cyan-300 text-slate-950 border-white shadow-lg'
                 : 'bg-slate-950/85 text-slate-400 border-white/10'
@@ -225,7 +291,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             type="button"
             onClick={onTriggerAction}
             disabled={!actionReady}
-            className={`min-h-[68px] min-w-[128px] sm:min-w-[142px] px-4 py-3 rounded-2xl font-display font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`min-h-[68px] min-w-[104px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-3 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-xs min-[420px]:text-sm flex items-center justify-center gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               telemetry.airborne
                 ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
                 : canBoost

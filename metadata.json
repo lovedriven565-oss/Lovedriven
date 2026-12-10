@@ -1,8 +1,5 @@
 {
   "name": "Ледяной Желоб — 3D Спуск для Telegram",
   "description": "Соревновательный 3D скоростной спуск на санях для Telegram Mini App с живой ледяной колеёй, призраками друзей, слипстримом и турнирной лигой.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "requestFramePermissions": []
 }

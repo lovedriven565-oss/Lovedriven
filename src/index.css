@@ -50,10 +50,31 @@
 }
 
 .tg-safe-top {
-  padding-top: max(12px, var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  padding-top: max(
+    12px,
+    var(--tg-content-safe-area-inset-top, var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)))
+  );
 }
 
 .tg-safe-bottom {
-  padding-bottom: max(12px, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-bottom: max(
+    12px,
+    var(--tg-content-safe-area-inset-bottom, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))
+  );
 }
 
+
+@keyframes village-cutscene-glow {
+  0%, 100% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 rgba(252, 211, 77, 0);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 16px rgba(252, 211, 77, 0.85);
+  }
+}
+
+.village-cutscene-light {
+  animation: village-cutscene-glow 1.6s ease-in-out infinite;
+}

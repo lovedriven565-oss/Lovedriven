@@ -15,15 +15,26 @@ import { PostRunModal } from './components/PostRunModal';
 import { RaceHud } from './components/RaceHud';
 import { SledViewport } from './components/SledViewport';
 import {
+  PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
   ZONE_LABELS,
+  VILLAGE_RESTORATION_NODES,
+  advanceDailyGoal,
   buildClubGhosts,
+  claimDailyGift,
   createDefaultProfile,
+  evaluateMasteryChallenges,
+  evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
+  getCreditableRunRewards,
+  normalizeDailyGiftState,
+  normalizeDailyGoalState,
+  type VillageRestorationNode,
 } from './data/gameData';
 import { multiplayerClient } from './services/multiplayerClient';
+import { loadReferralCount, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
 import {
   ActiveTab,
   GamePhase,
@@ -34,21 +45,27 @@ import {
   SledSkinId,
   TrackModeId,
   UpgradeLevels,
+  VillageNodeId,
 } from './types/game';
 import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
+import { advanceTutorialStep, shouldHideCompletedTutorial, type TutorialStep } from './utils/tutorial';
 import {
   decodeChallengeToken,
   fetchShortChallenge,
   getTelegramUserIdentity,
+  getTelegramWebApp,
   hapticImpact,
   hapticNotify,
   hapticSelection,
   initTelegramApp,
+  isTelegramVersionAtLeast,
   parseLaunchDeepLink,
 } from './utils/telegram';
 
 const STORAGE_KEY = 'ice_chute_tg_profile_v1';
+const STORAGE_UPDATED_KEY = 'ice_chute_tg_profile_v1_updated_at';
+const STORAGE_CLOUD_UNKNOWN_KEY = 'ice_chute_tg_profile_cloud_unknown';
 
 function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): LiveTelemetry {
   return {
@@ -58,6 +75,8 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     elapsedTime: 0,
     nitroCharge: 45,
     nitroActive: false,
+    nitroActivations: 0,
+    iceRutMeters: 0,
     onIceRut: false,
     inSlipstream: false,
     slipstreamTargetName: null,
@@ -73,22 +92,172 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     incomingWaveFlash: 0,
     countdown: 3,
     bannerEvent: null,
+    foxLine: null,
     rankPosition: 1,
     totalRacers: 4,
     gapMeters: 0,
+    playerX: 0,
     zonePhase: 'plateau',
     zoneLabel: ZONE_LABELS.plateau,
   };
 }
 
+function profileProgressionFingerprint(profile: PlayerProfile): string {
+  const { selectedTrack: _selectedTrack, ...progression } = profile;
+  return JSON.stringify(progression);
+}
+
+const MAX_STORED_GHOST_SAMPLES = 96;
+
+function compactGhostForProfile(ghost: GhostRun): GhostRun {
+  if (ghost.isCompacted && ghost.samples.length <= MAX_STORED_GHOST_SAMPLES) return ghost;
+  const lastSampleIndex = ghost.samples.length - 1;
+  const stride =
+    ghost.samples.length <= MAX_STORED_GHOST_SAMPLES
+      ? 1
+      : Math.ceil((ghost.samples.length - 1) / (MAX_STORED_GHOST_SAMPLES - 1));
+  const retainedSamples = ghost.samples.filter((_, index) => index % stride === 0);
+  const lastSample = ghost.samples[lastSampleIndex];
+  if (lastSample && retainedSamples[retainedSamples.length - 1] !== lastSample) {
+    if (retainedSamples.length >= MAX_STORED_GHOST_SAMPLES) {
+      retainedSamples[retainedSamples.length - 1] = lastSample;
+    } else {
+      retainedSamples.push(lastSample);
+    }
+  }
+  return {
+    ...ghost,
+    isCompacted: true,
+    finishTime: Number(ghost.finishTime.toFixed(2)),
+    samples: retainedSamples
+      .map((sample) => ({
+        t: Number(sample.t.toFixed(2)),
+        z: Number(sample.z.toFixed(2)),
+        x: Number(sample.x.toFixed(3)),
+        roll: Number(sample.roll.toFixed(3)),
+      })),
+  };
+}
+
+type LegacyGhostProfileFields = {
+  bestGhost?: GhostRun | null;
+  latestGhost?: GhostRun | null;
+};
+
+function normalizeBestGhosts(
+  storedGhosts: PlayerProfile['bestGhosts'] | undefined,
+  legacyGhosts: Array<GhostRun | null | undefined>
+): PlayerProfile['bestGhosts'] {
+  const normalized: PlayerProfile['bestGhosts'] = {};
+  const addGhost = (ghost: GhostRun | null | undefined) => {
+    if (!ghost) return;
+    const trackId = ghost.trackId || 'glacier';
+    if (!(trackId in TRACK_CONFIGS)) return;
+    const compacted = compactGhostForProfile(ghost);
+    const existing = normalized[trackId];
+    if (!existing || compacted.finishTime < existing.finishTime) {
+      normalized[trackId] = compacted;
+    }
+  };
+
+  Object.values(storedGhosts || {}).forEach(addGhost);
+  legacyGhosts.forEach(addGhost);
+  return normalized;
+}
+
+function normalizeMasterGhosts(
+  storedGhosts: PlayerProfile['masterGhosts'] | undefined,
+  legacyGhosts: Array<GhostRun | null | undefined>
+): PlayerProfile['masterGhosts'] {
+  const currentSeed = getTodaySeed();
+  const normalized: PlayerProfile['masterGhosts'] = {};
+  const addGhost = (ghost: GhostRun | null | undefined) => {
+    if (!ghost) return;
+    const trackId = ghost.trackId || 'glacier';
+    if (!(trackId in TRACK_CONFIGS)) return;
+    const compacted = compactGhostForProfile(ghost);
+    const existing = normalized[trackId];
+    const candidateIsCurrent = compacted.seed === currentSeed;
+    const existingIsCurrent = existing?.seed === currentSeed;
+    if (
+      !existing ||
+      (candidateIsCurrent && !existingIsCurrent) ||
+      (candidateIsCurrent === existingIsCurrent && compacted.finishTime < existing.finishTime)
+    ) {
+      normalized[trackId] = compacted;
+    }
+  };
+
+  Object.values(storedGhosts || {}).forEach(addGhost);
+  legacyGhosts.forEach(addGhost);
+  return normalized;
+}
+
+function normalizeProfileSnapshot(
+  parsed: PlayerProfile,
+  defaults: PlayerProfile,
+  identity: ReturnType<typeof getTelegramUserIdentity>,
+  preferredTrack?: TrackModeId
+): PlayerProfile {
+  const legacyFields = parsed as PlayerProfile & LegacyGhostProfileFields;
+  const {
+    bestGhost: legacyBestGhost,
+    latestGhost: legacyLatestGhost,
+    ...parsedWithoutLegacyGhosts
+  } = legacyFields;
+  const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
+  const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost, ...storedMasterGhosts]);
+  const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
+  const migratedVerifiedBestTimes = parsed.schemaVersion === 2 ? parsed.bestTimes : parsed.verifiedBestTimes;
+  const migratedVerifiedBestTime = parsed.schemaVersion === 2 ? parsed.bestTime : parsed.verifiedBestTime;
+  return {
+    ...defaults,
+    ...parsedWithoutLegacyGhosts,
+    schemaVersion: PROFILE_SCHEMA_VERSION,
+    id: identity.id,
+    bestTimes: {
+      ...defaults.bestTimes,
+      ...(parsed.bestTimes || {}),
+    },
+    verifiedBestTime: migratedVerifiedBestTime ?? defaults.verifiedBestTime,
+    verifiedBestTimes: {
+      ...defaults.verifiedBestTimes,
+      ...(migratedVerifiedBestTimes || {}),
+    },
+    raceHistory: {
+      ...defaults.raceHistory,
+      ...(parsed.raceHistory || {}),
+    },
+    masteryBadges: {
+      ...defaults.masteryBadges,
+      ...(parsed.masteryBadges || {}),
+    },
+    selectedTrack: preferredTrack || parsed.selectedTrack || 'glacier',
+    name: identity.isTelegram ? identity.name : parsed.name || identity.name,
+    handle: identity.isTelegram ? identity.handle : identity.handle,
+    bestGhosts,
+    masterGhosts,
+    squad: (parsed.squad || []).filter((member) => member.verified === true),
+    starsPassActive: false,
+    restoredVillageNodes: Array.isArray(parsed.restoredVillageNodes)
+      ? parsed.restoredVillageNodes.filter((nodeId): nodeId is VillageNodeId =>
+          VILLAGE_RESTORATION_NODES.some((node) => node.id === nodeId)
+        )
+      : defaults.restoredVillageNodes,
+    dailyGoal: normalizeDailyGoalState(parsed.dailyGoal),
+    dailyGift: normalizeDailyGiftState(parsed.dailyGift),
+  };
+}
+
 export default function App() {
-  const dailySeed = useMemo(() => getTodaySeed(), []);
+  const [dailySeed, setDailySeed] = useState(() => getTodaySeed());
   const identity = useMemo(() => getTelegramUserIdentity(), []);
   const deepLink = useMemo(() => parseLaunchDeepLink(), []);
 
   const [challengedGhost, setChallengedGhost] = useState<GhostRun | null>(() =>
     deepLink.challengeToken ? decodeChallengeToken(deepLink.challengeToken) : null
   );
+  const [challengeDeepLinkResolved, setChallengeDeepLinkResolved] = useState(() => !deepLink.challengeShortId);
 
   const [profile, setProfile] = useState<PlayerProfile>(() => {
     const defaults = createDefaultProfile(identity);
@@ -96,18 +265,9 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as PlayerProfile;
-        return {
-          ...defaults,
-          ...parsed,
-          id: identity.id,
-          bestTimes: {
-            ...defaults.bestTimes,
-            ...(parsed.bestTimes || {}),
-          },
-          selectedTrack: challengedGhost?.trackId || parsed.selectedTrack || 'glacier',
-          name: identity.isTelegram ? identity.name : parsed.name || identity.name,
-          handle: identity.isTelegram ? identity.handle : identity.handle,
-        };
+        if (parsed.id === identity.id || !identity.isTelegram) {
+          return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
+        }
       }
     } catch {
       // Fallback to fresh profile
@@ -119,14 +279,33 @@ export default function App() {
   });
 
   const [phase, setPhase] = useState<GamePhase>('menu');
+  const [profileServerResolved, setProfileServerResolved] = useState(false);
+  const [racePaused, setRacePaused] = useState(false);
   const [runKey, setRunKey] = useState(1);
+
+  useEffect(() => {
+    if (phase !== 'menu') return;
+    const syncDailySeed = () => {
+      const currentSeed = getTodaySeed();
+      setDailySeed((prev) => (prev === currentSeed ? prev : currentSeed));
+    };
+    syncDailySeed();
+    const timer = window.setInterval(syncDailySeed, 30_000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
   const [activeTab, setActiveTab] = useState<ActiveTab>(deepLink.roomCode ? 'duel' : 'race');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(() =>
     buildInitialTelemetry(profile.selectedTrack)
   );
   const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [highlightReplayActive, setHighlightReplayActive] = useState(false);
+  const [firstFinishCelebration, setFirstFinishCelebration] = useState(false);
+  const [newlyRestoredNodes, setNewlyRestoredNodes] = useState<VillageRestorationNode[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [visibleRestoredVillageNodes, setVisibleRestoredVillageNodes] = useState<VillageNodeId[]>(
+    () => profile.restoredVillageNodes || []
+  );
 
   // Real-time Online Duel state
   const [wsStatus, setWsStatus] = useState<'disconnected' | 'connecting' | 'connected'>('disconnected');
@@ -137,10 +316,37 @@ export default function App() {
   const [roomResults, setRoomResults] = useState<RoomResultEntry[] | null>(null);
   const [incomingWaveEvent, setIncomingWaveEvent] = useState<{ seq: number; fromName: string } | null>(null);
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
+  const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(null);
 
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
+  const recordedDuelDiaryRunRef = useRef<string | null>(null);
+  const tutorialDoneAtRef = useRef<number | null>(null);
+  const tutorialBaselineRef = useRef({ iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 });
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
+  const latestProfileRef = useRef(profile);
+  const lastLocalProgressionFingerprintRef = useRef(profileProgressionFingerprint(profile));
+  const profileServerReadyRef = useRef(false);
+  const profileSaveTimerRef = useRef<number | null>(null);
+  const lastServerProfileJsonRef = useRef<string | null>(null);
+  const profileSaveInFlightRef = useRef(false);
+  const queuedProfileSaveRef = useRef<PlayerProfile | null>(null);
+
+  const queueServerProfileSave = (snapshot: PlayerProfile): void => {
+    if (profileSaveInFlightRef.current) {
+      queuedProfileSaveRef.current = snapshot;
+      return;
+    }
+
+    profileSaveInFlightRef.current = true;
+    void saveServerProfile(snapshot).then((record) => {
+      profileSaveInFlightRef.current = false;
+      if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
+      const queued = queuedProfileSaveRef.current;
+      queuedProfileSaveRef.current = null;
+      if (queued) queueServerProfileSave(queued);
+    });
+  };
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -149,29 +355,252 @@ export default function App() {
     }, 2800);
   }, []);
 
+  const syncReferralQuest = useCallback(async () => {
+    if (!profileServerResolved) return;
+    const count = await loadReferralCount(identity.id);
+    if (count === null) return;
+    setProfile((prev) => {
+      let changed = false;
+      const quests = prev.quests.map((quest) => {
+        if (quest.type !== 'share') return quest;
+        const progress = Math.min(quest.target, count);
+        const title = 'Приведи друга по своей ссылке';
+        if (quest.progress === progress && quest.title === title) return quest;
+        changed = true;
+        return { ...quest, progress, title };
+      });
+      return changed ? { ...prev, quests } : prev;
+    });
+  }, [identity.id, profileServerResolved]);
+
+  useEffect(() => {
+    if (!deepLink.refId || deepLink.refId === identity.id) return;
+    void reportReferralOpen(identity.id, deepLink.refId);
+  }, [deepLink.refId, identity.id]);
+
+  useEffect(() => {
+    const referrerId = challengedGhost?.creatorId;
+    if (!referrerId || referrerId === identity.id) return;
+    void reportReferralOpen(identity.id, referrerId);
+  }, [challengedGhost?.creatorId, identity.id]);
+
+  const shareQuestIncomplete = profile.quests.some((quest) => quest.type === 'share' && quest.progress < quest.target);
+
+  useEffect(() => {
+    if (!shareQuestIncomplete) return;
+    let cancelled = false;
+    const sync = async () => {
+      if (!cancelled) await syncReferralQuest();
+    };
+    void sync();
+    const timer = window.setInterval(sync, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [syncReferralQuest, shareQuestIncomplete]);
+
   useEffect(() => {
     initTelegramApp();
     soundEngine.setMuted(profile.muted);
 
     if (deepLink.challengeShortId) {
-      fetchShortChallenge(deepLink.challengeShortId).then((ghost) => {
-        if (ghost) {
-          setChallengedGhost(ghost);
-          if (ghost.trackId) {
-            setProfile((prev) => ({ ...prev, selectedTrack: ghost.trackId! }));
+      fetchShortChallenge(deepLink.challengeShortId)
+        .then((ghost) => {
+          if (ghost) {
+            setChallengedGhost(ghost);
+            if (ghost.trackId) {
+              setProfile((prev) => ({ ...prev, selectedTrack: ghost.trackId! }));
+            }
+            showToast(`Вызов загружен: ${ghost.racerName}`);
           }
-          showToast(`Вызов загружен: ${ghost.racerName}`);
-        }
-      });
+        })
+        .finally(() => setChallengeDeepLinkResolved(true));
     }
   }, []);
 
   useEffect(() => {
+    if (phase !== 'racing') {
+      setRacePaused(false);
+    }
+
+    const pauseForBackground = () => {
+      if (phase === 'racing' && !isOnlineRaceActive) setRacePaused(true);
+      soundEngine.setBackgrounded(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        pauseForBackground();
+      } else {
+        soundEngine.setBackgrounded(false);
+        if (phase === 'racing' && !racePaused) soundEngine.resume();
+      }
+    };
+    const tg = getTelegramWebApp();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    tg?.onEvent?.('deactivated', pauseForBackground);
+    tg?.onEvent?.('activated', onVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      tg?.offEvent?.('deactivated', pauseForBackground);
+      tg?.offEvent?.('activated', onVisibilityChange);
+    };
+  }, [phase, racePaused, isOnlineRaceActive]);
+
+  useEffect(() => {
+    const tg = getTelegramWebApp();
+    if (!tg) return;
+    if (!isTelegramVersionAtLeast(tg, '6.2')) return;
+    if (phase === 'racing') {
+      tg.enableClosingConfirmation?.();
+    } else {
+      tg.disableClosingConfirmation?.();
+    }
+    return () => tg.disableClosingConfirmation?.();
+  }, [phase]);
+
+  useEffect(() => {
+    const tg = getTelegramWebApp();
+    const backButton = tg?.BackButton;
+    if (!tg || !backButton || !isTelegramVersionAtLeast(tg, '6.1')) return;
+
+    const handleBack = () => {
+      if (phase === 'racing') {
+        if (!isOnlineRaceActive) {
+          setRacePaused(true);
+          soundEngine.suspend();
+        }
+        return;
+      }
+      if (phase === 'finished') {
+        setIsOnlineRaceActive(false);
+        setPhase('menu');
+        return;
+      }
+      if (activeTab !== 'race') {
+        soundEngine.playClick();
+        hapticSelection();
+        setActiveTab('race');
+      }
+    };
+
+    const shouldShow =
+      (phase !== 'menu' || activeTab !== 'race') && !(phase === 'racing' && isOnlineRaceActive);
+    if (shouldShow) {
+      backButton.onClick?.(handleBack);
+      backButton.show?.();
+    } else {
+      backButton.hide?.();
+    }
+
+    return () => {
+      backButton.offClick?.(handleBack);
+      if (shouldShow) backButton.hide?.();
+    };
+  }, [phase, activeTab, isOnlineRaceActive]);
+
+  useEffect(() => {
+    const initialProfile = profile;
+    let cancelled = false;
+    let localUpdatedAt = 0;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+      localUpdatedAt = Number(localStorage.getItem(STORAGE_UPDATED_KEY) || 0);
+    } catch {
+      localUpdatedAt = 0;
+    }
+
+    loadServerProfile(identity.id).then((result) => {
+      if (cancelled) return;
+      if (result.failed) {
+        try {
+          localStorage.setItem(STORAGE_CLOUD_UNKNOWN_KEY, '1');
+        } catch {
+          // Ignore storage failures
+        }
+        setProfileServerResolved(true);
+        return;
+      }
+      const remote = result.record;
+      let cloudWasUnknown = false;
+      try {
+        cloudWasUnknown = localStorage.getItem(STORAGE_CLOUD_UNKNOWN_KEY) === '1';
+      } catch {
+        cloudWasUnknown = false;
+      }
+      const localChangedWhileLoading =
+        profileProgressionFingerprint(latestProfileRef.current) !== profileProgressionFingerprint(initialProfile);
+      const shouldAdoptRemote =
+        remote?.profile &&
+        !localChangedWhileLoading &&
+        (cloudWasUnknown || localUpdatedAt === 0 || remote.updatedAt >= localUpdatedAt);
+
+      if (shouldAdoptRemote) {
+        const defaults = createDefaultProfile(identity);
+        const currentProfile = latestProfileRef.current;
+        const preferredTrack =
+          currentProfile.selectedTrack !== initialProfile.selectedTrack ? currentProfile.selectedTrack : challengedGhost?.trackId;
+        const normalizedRemote = normalizeProfileSnapshot(remote.profile, defaults, identity, preferredTrack);
+        lastServerProfileJsonRef.current = JSON.stringify(normalizedRemote);
+        setProfile(normalizedRemote);
+        try {
+          localStorage.removeItem(STORAGE_CLOUD_UNKNOWN_KEY);
+        } catch {
+          // Ignore storage failures
+        }
+      } else {
+        queueServerProfileSave(latestProfileRef.current);
+      }
+      profileServerReadyRef.current = true;
+      setProfileServerResolved(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    latestProfileRef.current = profile;
+    const progressionFingerprint = profileProgressionFingerprint(profile);
+    const progressionChanged = progressionFingerprint !== lastLocalProgressionFingerprintRef.current;
+    lastLocalProgressionFingerprintRef.current = progressionFingerprint;
+
+    let serialized = '';
+    try {
+      serialized = JSON.stringify(profile);
+      const previous = localStorage.getItem(STORAGE_KEY);
+      if (previous !== serialized) {
+        localStorage.setItem(STORAGE_KEY, serialized);
+        if (previous !== null && progressionChanged) {
+          localStorage.setItem(STORAGE_UPDATED_KEY, String(Date.now()));
+        }
+      }
     } catch {
       // Ignore quota errors
     }
+
+    const hasPendingProfileSave = profileSaveInFlightRef.current || queuedProfileSaveRef.current !== null;
+    if (
+      !profileServerReadyRef.current ||
+      !serialized ||
+      (serialized === lastServerProfileJsonRef.current && !hasPendingProfileSave)
+    ) {
+      return;
+    }
+    if (profileSaveTimerRef.current !== null) {
+      window.clearTimeout(profileSaveTimerRef.current);
+    }
+    profileSaveTimerRef.current = window.setTimeout(() => {
+      queueServerProfileSave(profile);
+    }, 650);
+
+    return () => {
+      if (profileSaveTimerRef.current !== null) {
+        window.clearTimeout(profileSaveTimerRef.current);
+        profileSaveTimerRef.current = null;
+      }
+    };
   }, [profile]);
 
   // Connect & subscribe to WebSocket server when on Duel tab, deep-linked room, or racing online
@@ -198,10 +627,14 @@ export default function App() {
         setInQueue(false);
         setSummary(null);
         setRoomResults(null);
+        setRacePaused(false);
         onlineRivalsRef.current = [];
         setLiveRaceSeed(msg.raceSeed);
         setIsOnlineRaceActive(true);
         setProfile((prev) => ({ ...prev, selectedTrack: msg.trackId }));
+        setTutorialStep(null);
+        tutorialDoneAtRef.current = null;
+        tutorialBaselineRef.current = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
         setTelemetry(buildInitialTelemetry(msg.trackId, true));
         setRunKey((k) => k + 1);
         setPhase('racing');
@@ -265,24 +698,75 @@ export default function App() {
     }
   }, [deepLink.roomCode, profile.id, profile.name, profile.handle, profile.selectedSkin]);
 
-  const activeTrackSeed = isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : dailySeed;
+  useEffect(() => {
+    if (!summary?.isOnlineDuel || !roomResults) return;
+    const ownResult = roomResults.find((result) => result.id === profile.id);
+    if (ownResult?.finishTime == null) return;
+    if (recordedDuelDiaryRunRef.current === summary.recordedGhost.id) return;
+    recordedDuelDiaryRunRef.current = summary.recordedGhost.id;
+
+    const officialFinishTime = ownResult.finishTime;
+    setProfile((prev) => {
+      const existingHistory = prev.raceHistory?.[summary.trackId] ?? [];
+      return {
+        ...prev,
+        raceHistory: {
+          ...prev.raceHistory,
+          [summary.trackId]: [...existingHistory, officialFinishTime].slice(-8),
+        },
+      };
+    });
+  }, [roomResults, summary, profile.id]);
+
+  const challengeTrackSeed =
+    challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)
+      ? challengedGhost.seed
+      : null;
+  const activeTrackSeed =
+    isOnlineRaceActive && liveRaceSeed ? liveRaceSeed : challengeTrackSeed || dailySeed;
 
   const activeGhosts = useMemo(() => {
     if (isOnlineRaceActive) return [];
-    const club = buildClubGhosts(dailySeed, profile.selectedTrack);
+    const club = buildClubGhosts(activeTrackSeed, profile.selectedTrack);
+    const masterGhost = profile.masterGhosts?.[profile.selectedTrack];
     const list: GhostRun[] = [];
     if (challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)) {
       list.push(challengedGhost);
-    } else if (
-      profile.bestGhost &&
-      profile.bestGhost.seed === dailySeed &&
-      (profile.bestGhost.trackId || 'glacier') === profile.selectedTrack
-    ) {
-      list.push({ ...profile.bestGhost, racerName: 'Твой рекорд' });
+    } else if (masterGhost && masterGhost.seed === activeTrackSeed) {
+      list.push({ ...masterGhost, racerName: 'Твой рекорд' });
     }
     list.push(...club);
     return list.slice(0, 4);
-  }, [isOnlineRaceActive, dailySeed, profile.selectedTrack, challengedGhost, profile.bestGhost]);
+  }, [isOnlineRaceActive, activeTrackSeed, profile.selectedTrack, challengedGhost, profile.masterGhosts]);
+
+  const masterLineGhost = useMemo(() => {
+    if (!profile.masterLineEnabled || profile.totalRuns < 3 || isOnlineRaceActive) return null;
+    // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
+    const recordedGhosts = Array.from(
+      new Map(
+        [profile.masterGhosts?.[profile.selectedTrack], ...activeGhosts]
+          .filter((ghost): ghost is GhostRun => Boolean(ghost))
+          .map((ghost) => [ghost.id, ghost])
+      ).values()
+    );
+    const candidates = recordedGhosts.filter(
+      (ghost) =>
+        ghost.samples.length > 4 &&
+        ghost.isSyntheticClub !== true &&
+        ghost.seed === activeTrackSeed &&
+        (ghost.trackId || 'glacier') === profile.selectedTrack
+    );
+    if (candidates.length === 0) return null;
+    return candidates.reduce((fastest, ghost) => (ghost.finishTime < fastest.finishTime ? ghost : fastest));
+  }, [
+    profile.masterLineEnabled,
+    profile.totalRuns,
+    isOnlineRaceActive,
+    activeGhosts,
+    activeTrackSeed,
+    profile.selectedTrack,
+    profile.masterGhosts,
+  ]);
 
   const onlineRoster = useMemo(() => {
     if (!isOnlineRaceActive || !roomState) return [];
@@ -298,6 +782,21 @@ export default function App() {
     setProfile((prev) => ({ ...prev, selectedTrack: trackId }));
   }, []);
 
+  useEffect(() => {
+    if (phase === 'menu') {
+      setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
+    }
+  }, [phase, profile.restoredVillageNodes]);
+
+  const handleToggleMasterLine = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playClick();
+    hapticSelection();
+    setProfile((prev) =>
+      prev.totalRuns >= 3 ? { ...prev, masterLineEnabled: !prev.masterLineEnabled } : prev
+    );
+  }, []);
+
   const handleStartRace = useCallback(() => {
     soundEngine.unlock();
     soundEngine.playClick();
@@ -306,13 +805,85 @@ export default function App() {
     setLiveRaceSeed(null);
     setRoomResults(null);
     setSummary(null);
+    setHighlightReplayActive(false);
+    setRacePaused(false);
+    setTutorialStep(profile.totalRuns === 0 ? 'steer' : null);
+    tutorialDoneAtRef.current = null;
+    tutorialBaselineRef.current = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
+    setDailySeed(getTodaySeed());
+    setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
     setRunKey((k) => k + 1);
     setPhase('racing');
-  }, [profile.selectedTrack]);
+  }, [profile.selectedTrack, profile.restoredVillageNodes, profile.totalRuns]);
+
+  const firstAutoStartRef = useRef(false);
+  useEffect(() => {
+    if (
+      firstAutoStartRef.current ||
+      !profileServerResolved ||
+      phase !== 'menu' ||
+      profile.totalRuns > 0 ||
+      deepLink.roomCode ||
+      (deepLink.challengeShortId && !challengeDeepLinkResolved)
+    ) {
+      return;
+    }
+    firstAutoStartRef.current = true;
+    handleStartRace();
+  }, [
+    challengeDeepLinkResolved,
+    deepLink.challengeShortId,
+    deepLink.roomCode,
+    handleStartRace,
+    phase,
+    profile.totalRuns,
+    profileServerResolved,
+  ]);
+
+  useEffect(() => {
+    if (!tutorialStep || phase !== 'racing' || isOnlineRaceActive || telemetry.countdown > 0) return;
+
+    if (tutorialStep === 'done') {
+      if (shouldHideCompletedTutorial(tutorialDoneAtRef.current, telemetry.elapsedTime)) {
+        setTutorialStep(null);
+      }
+      return;
+    }
+
+    const nextStep = advanceTutorialStep(tutorialStep, telemetry, tutorialBaselineRef.current);
+    if (nextStep === tutorialStep) return;
+    tutorialBaselineRef.current = {
+      iceRutMeters: telemetry.iceRutMeters,
+      tricksDone: telemetry.tricksDone,
+      nitroActivations: telemetry.nitroActivations,
+    };
+    if (nextStep === 'done') {
+      tutorialDoneAtRef.current = telemetry.elapsedTime;
+      soundEngine.playCrystal();
+      hapticNotify('success');
+    } else {
+      soundEngine.playCoin();
+      hapticSelection();
+    }
+    setTutorialStep(nextStep);
+  }, [isOnlineRaceActive, phase, telemetry, tutorialStep]);
+
+  useEffect(() => {
+    if (phase !== 'finished') setHighlightReplayActive(false);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!highlightReplayActive || !summary?.highlight) return;
+    const durationMs = Math.max(800, (summary.highlight.endTime - summary.highlight.startTime) * 1000 + 500);
+    const timeout = window.setTimeout(() => setHighlightReplayActive(false), durationMs);
+    return () => window.clearTimeout(timeout);
+  }, [highlightReplayActive, summary]);
 
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
+    soundEngine.resume();
+    setRacePaused(false);
     if (isOnlineRaceActive) {
       setIsOnlineRaceActive(false);
       setActiveTab('duel');
@@ -332,6 +903,10 @@ export default function App() {
   const handleFinishRace = useCallback(
     (runSummary: RunSummary) => {
       setSummary(runSummary);
+      setHighlightReplayActive(false);
+      setFirstFinishCelebration(latestProfileRef.current.totalRuns === 0 && !runSummary.isOnlineDuel);
+      setRacePaused(false);
+      soundEngine.resume();
       setPhase('finished');
 
       if (runSummary.isOnlineDuel) {
@@ -342,8 +917,22 @@ export default function App() {
         );
       }
 
+      const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
+      setNewlyRestoredNodes(newlyRestoredNodes);
+      const dailyGoalSummary = runSummary.isOnlineDuel
+        ? {
+            ...runSummary,
+            crystalsEarned: 0,
+            iceRutMeters: 0,
+            tricksDone: 0,
+            ghostSlipstreamOvertakes: 0,
+          }
+        : runSummary;
+      const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, dailyGoalSummary);
+      const profileRecordedGhost = compactGhostForProfile(runSummary.recordedGhost);
+
       setProfile((prev) => {
-        const updatedQuests = prev.quests.map((q) => {
+        const updatedQuests = runSummary.isOnlineDuel ? prev.quests : prev.quests.map((q) => {
           if (q.type === 'ice_meters') {
             return { ...q, progress: q.progress + runSummary.iceRutMeters };
           }
@@ -358,31 +947,123 @@ export default function App() {
 
         const prevTrackBest = prev.bestTimes?.[runSummary.trackId] ?? null;
         const nextTrackBest =
-          prevTrackBest === null || runSummary.finishTime < prevTrackBest
+          !runSummary.isOnlineDuel && (prevTrackBest === null || runSummary.finishTime < prevTrackBest)
             ? runSummary.finishTime
             : prevTrackBest;
 
         const isGlobalOrGlacierBest =
+          !runSummary.isOnlineDuel &&
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
+        const prevVerifiedTrackBest = prev.verifiedBestTimes?.[runSummary.trackId] ?? null;
+        const nextVerifiedTrackBest =
+          !runSummary.isOnlineDuel &&
+          (prevVerifiedTrackBest === null || runSummary.finishTime < prevVerifiedTrackBest)
+            ? runSummary.finishTime
+            : prevVerifiedTrackBest;
+        const isVerifiedGlacierBest =
+          !runSummary.isOnlineDuel &&
+          runSummary.trackId === 'glacier' &&
+          (prev.verifiedBestTime === null || runSummary.finishTime < prev.verifiedBestTime);
+        const trackHistory = runSummary.isOnlineDuel
+          ? (prev.raceHistory?.[runSummary.trackId] ?? [])
+          : [
+              ...(prev.raceHistory?.[runSummary.trackId] ?? []),
+              runSummary.finishTime,
+            ].slice(-8);
+        const existingBadges = prev.masteryBadges?.[runSummary.trackId] ?? [];
+        const earnedNow = evaluateMasteryChallenges(runSummary).filter(
+          (badge) => !existingBadges.includes(badge)
+        );
+        const existingBestGhost = prev.bestGhosts?.[runSummary.trackId];
+        const shouldStoreBestGhost =
+          !runSummary.isOnlineDuel &&
+          (!existingBestGhost || runSummary.finishTime < existingBestGhost.finishTime);
+        const bestGhosts = shouldStoreBestGhost
+          ? {
+              ...(prev.bestGhosts || {}),
+              [runSummary.trackId]: profileRecordedGhost,
+            }
+          : (prev.bestGhosts || {});
+        const existingMasterGhost = prev.masterGhosts?.[runSummary.trackId];
+        const shouldStoreMasterGhost =
+          !runSummary.isOnlineDuel &&
+          runSummary.recordedGhost.seed === dailySeed &&
+          (!existingMasterGhost ||
+            existingMasterGhost.seed !== runSummary.recordedGhost.seed ||
+            runSummary.finishTime < existingMasterGhost.finishTime);
+        const masterGhosts = shouldStoreMasterGhost
+          ? {
+              ...(prev.masterGhosts || {}),
+              [runSummary.trackId]: profileRecordedGhost,
+            }
+          : (prev.masterGhosts || {});
+
+        const restoredVillageNodes = [...(prev.restoredVillageNodes || [])];
+        newlyRestoredNodes.forEach((node) => {
+          if (!restoredVillageNodes.includes(node.id)) restoredVillageNodes.push(node.id);
+        });
+
+        const creditableRewards = getCreditableRunRewards(runSummary);
 
         return {
           ...prev,
-          frostBalance: prev.frostBalance + runSummary.frostTotal,
-          crystalsBalance: prev.crystalsBalance + runSummary.crystalsEarned,
+          frostBalance:
+            prev.frostBalance +
+            creditableRewards.frost +
+            (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardFrost : 0),
+          crystalsBalance:
+            prev.crystalsBalance +
+            creditableRewards.crystals +
+            (dailyGoalAdvance.newlyCompleted ? dailyGoalAdvance.goal.rewardCrystals : 0),
           bestTime: isGlobalOrGlacierBest ? runSummary.finishTime : prev.bestTime,
           bestTimes: {
             ...prev.bestTimes,
             [runSummary.trackId]: nextTrackBest,
           },
-          bestGhost: runSummary.isNewBest ? runSummary.recordedGhost : prev.bestGhost,
+          verifiedBestTime: isVerifiedGlacierBest ? runSummary.finishTime : prev.verifiedBestTime,
+          verifiedBestTimes: {
+            ...prev.verifiedBestTimes,
+            [runSummary.trackId]: nextVerifiedTrackBest,
+          },
+          raceHistory: {
+            ...prev.raceHistory,
+            [runSummary.trackId]: trackHistory,
+          },
+          masteryBadges: {
+            ...prev.masteryBadges,
+            [runSummary.trackId]: [...existingBadges, ...earnedNow],
+          },
+          bestGhosts,
+          masterGhosts,
           totalRuns: prev.totalRuns + 1,
-          ticketsLeft: Math.max(0, prev.ticketsLeft - 1),
+          ticketsLeft: Math.max(0, prev.ticketsLeft - (runSummary.isOnlineDuel ? 0 : 1)),
           quests: updatedQuests,
+          restoredVillageNodes,
+          dailyGoal: dailyGoalAdvance.state,
         };
       });
+
+      const successMessages: string[] = [];
+      if (dailyGoalAdvance.newlyCompleted) {
+        successMessages.push(
+          `Цель дня выполнена: +${dailyGoalAdvance.goal.rewardFrost} FROST и +${dailyGoalAdvance.goal.rewardCrystals} кристалл`
+        );
+      }
+      if (newlyRestoredNodes.length > 0) {
+        successMessages.push(
+          newlyRestoredNodes.length === 1
+            ? `Деревня восстановлена: ${newlyRestoredNodes[0].title}`
+            : `Деревня оживает: +${newlyRestoredNodes.length} улучшения`
+        );
+      }
+      if (successMessages.length > 0) {
+        soundEngine.playCrystal();
+        hapticNotify('success');
+        showToast(successMessages.join(' · '));
+      }
     },
-    []
+    [dailySeed, showToast]
   );
 
   const handleSelectSkin = useCallback((skinId: SledSkinId) => {
@@ -457,68 +1138,41 @@ export default function App() {
     [showToast]
   );
 
-  const handleBuyStarsPack = useCallback(
-    (packId: 'pass' | 'frost_box' | 'tickets') => {
-      soundEngine.unlock();
-      soundEngine.playFinish();
+  const handleClaimDailyGift = useCallback(() => {
+    soundEngine.unlock();
+    if (!profileServerResolved) {
+      showToast('Профиль ещё синхронизируется — подарок откроется через секунду');
+      return;
+    }
+    setProfile((prev) => {
+      const claim = claimDailyGift(prev.dailyGift, dailySeed);
+      if (claim.alreadyClaimed) return prev;
+      soundEngine.playCrystal();
       hapticNotify('success');
+      showToast(
+        `Снежный подарок дня ${claim.state.streak}: +${claim.reward.frost} FROST и +${claim.reward.crystals} крист.`
+      );
+      return {
+        ...prev,
+        frostBalance: prev.frostBalance + claim.reward.frost,
+        crystalsBalance: prev.crystalsBalance + claim.reward.crystals,
+        dailyGift: claim.state,
+      };
+    });
+  }, [dailySeed, profileServerResolved, showToast]);
 
-      setProfile((prev) => {
-        if (packId === 'pass') {
-          showToast('Stars Pass активирован: ×1.5 к доходу FROST');
-          return { ...prev, starsPassActive: true, ticketsLeft: prev.ticketsLeft + 10 };
-        }
-        if (packId === 'frost_box') {
-          showToast('+1 000 FROST и +10 кристаллов зачислены');
-          return {
-            ...prev,
-            frostBalance: prev.frostBalance + 1000,
-            crystalsBalance: prev.crystalsBalance + 10,
-          };
-        }
-        showToast('+10 билетов Лиги добавлены');
-        return { ...prev, ticketsLeft: prev.ticketsLeft + 10 };
-      });
+  const handleBuyStarsPack = useCallback(
+    (_packId: 'pass' | 'frost_box' | 'tickets') => {
+      soundEngine.unlock();
+      hapticNotify('warning');
+      showToast('Покупки Stars отключены до серверного подтверждения оплаты');
     },
     [showToast]
   );
 
   const handleShareAction = useCallback(() => {
-    setProfile((prev) => ({
-      ...prev,
-      quests: prev.quests.map((q) =>
-        q.type === 'share' ? { ...q, progress: Math.max(q.progress, 1) } : q
-      ),
-    }));
-  }, []);
-
-  const handleSimulateInviteFriend = useCallback(() => {
-    soundEngine.unlock();
-    soundEngine.playOvertake();
-    hapticNotify('success');
-    const names = ['Влад Буран', 'Соня Сноу', 'Игорь Лёд', 'Лена Трасса', 'Ник Фрост'];
-    setProfile((prev) => {
-      const nextIdx = prev.squad.length;
-      const pick = names[nextIdx % names.length];
-      showToast(`${pick} присоединился к упряжке (+10% FROST)`);
-      return {
-        ...prev,
-        frostBalance: prev.frostBalance + 100,
-        ticketsLeft: prev.ticketsLeft + 1,
-        squad: [
-          ...prev.squad,
-          {
-            id: `sq_${Date.now()}`,
-            name: pick,
-            handle: `@rider_${nextIdx + 10}`,
-            bestTime: Number((39.5 + (nextIdx % 4) * 1.4).toFixed(2)),
-            earnedForYou: 100,
-            joinedToday: true,
-          },
-        ],
-      };
-    });
-  }, [showToast]);
+    void syncReferralQuest();
+  }, [syncReferralQuest]);
 
   const handleClearChallenge = useCallback(() => {
     setChallengedGhost(null);
@@ -609,17 +1263,32 @@ export default function App() {
   ];
 
   const currentTrackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+  const currentVerifiedTrackBest = profile.verifiedBestTimes?.[profile.selectedTrack] ?? null;
+  const summaryTrackHistory = summary ? (profile.raceHistory[summary.trackId] ?? []) : [];
+  const summaryOfficialFinishTime = summary?.isOnlineDuel
+    ? (roomResults?.find((result) => result.id === profile.id)?.finishTime ?? null)
+    : null;
+  const summaryLastHistoryTime = summaryTrackHistory[summaryTrackHistory.length - 1];
+  const diaryIncludesCurrent = summary
+    ? !summary.isOnlineDuel ||
+      (summaryOfficialFinishTime !== null &&
+        summaryLastHistoryTime !== undefined &&
+        Math.abs(summaryLastHistoryTime - summaryOfficialFinishTime) < 0.005)
+    : false;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-slate-950 select-none">
       <SledViewport
         phase={phase}
+        paused={racePaused}
         runKey={runKey}
         trackSeed={activeTrackSeed}
         trackId={profile.selectedTrack}
         skinId={profile.selectedSkin}
         upgrades={profile.upgrades}
+        restoredVillageNodes={visibleRestoredVillageNodes}
         ghosts={activeGhosts}
+        masterLineGhost={masterLineGhost}
         isOnlineDuel={isOnlineRaceActive}
         onlineRoster={onlineRoster}
         onlineRivalsRef={onlineRivalsRef}
@@ -627,11 +1296,13 @@ export default function App() {
         playerName={profile.name}
         playerHandle={profile.handle}
         playerId={profile.id}
-        previousBest={currentTrackBest}
+        previousBest={currentVerifiedTrackBest}
         squadCount={profile.squad.length}
         starsPassActive={profile.starsPassActive}
         triggerActionRef={triggerActionRef}
         triggerWaveRef={triggerWaveRef}
+        replayHighlight={summary?.highlight ?? null}
+        replayActive={highlightReplayActive}
         onSendTelemetry={(data) => multiplayerClient.sendTelemetry(data)}
         onTriggerFrostWave={() => multiplayerClient.sendEvent('frost_wave')}
         onTelemetry={setTelemetry}
@@ -648,7 +1319,7 @@ export default function App() {
         <>
           <header className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 tg-safe-top bg-slate-950/85 border-b border-white/10">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="font-display text-base sm:text-lg font-extrabold text-white tracking-tight whitespace-nowrap shrink-0">
+              <span className="hidden min-[380px]:inline font-display text-base sm:text-lg font-extrabold text-white tracking-tight whitespace-nowrap shrink-0">
                 Ледяной Желоб
               </span>
               <span className="hidden sm:inline text-xs text-slate-400 truncate">
@@ -710,10 +1381,11 @@ export default function App() {
             </button>
 
             {!dockCollapsed && (
-              <div className="w-full rounded-2xl bg-slate-950/92 border border-white/12 p-4 sm:p-5 shadow-2xl">
+              <div className="w-full rounded-2xl bg-slate-950/92 border border-white/12 p-3 sm:p-4 shadow-2xl">
                 <BottomPanels
                   activeTab={activeTab}
                   profile={profile}
+                  dailySeed={dailySeed}
                   challengedGhost={challengedGhost}
                   wsStatus={wsStatus}
                   roomState={roomState}
@@ -726,13 +1398,14 @@ export default function App() {
                     setActiveTab('duel');
                   }}
                   onSelectTrack={handleSelectTrack}
+                  onToggleMasterLine={handleToggleMasterLine}
                   onClearChallenge={handleClearChallenge}
                   onSelectSkin={handleSelectSkin}
                   onBuySkin={handleBuySkin}
                   onUpgrade={handleUpgrade}
                   onClaimQuest={handleClaimQuest}
+                  onClaimDailyGift={handleClaimDailyGift}
                   onBuyStarsPack={handleBuyStarsPack}
-                  onSimulateInviteFriend={handleSimulateInviteFriend}
                   onShareAction={handleShareAction}
                   onCreateRoom={handleCreateRoom}
                   onJoinRoom={handleJoinRoom}
@@ -760,6 +1433,7 @@ export default function App() {
                       <button
                         key={t.id}
                         type="button"
+                        aria-label={t.label}
                         onClick={() => {
                           soundEngine.unlock();
                           soundEngine.playClick();
@@ -773,7 +1447,7 @@ export default function App() {
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span>{t.label}</span>
+                        <span className="hidden min-[420px]:inline">{t.label}</span>
                         {unclaimedQuests > 0 && (
                           <span
                             className={`font-mono-num text-[11px] font-bold ${
@@ -806,8 +1480,17 @@ export default function App() {
         <RaceHud
           telemetry={telemetry}
           muted={profile.muted}
+          paused={racePaused}
+          showTutorialHints={profile.totalRuns === 0 && !isOnlineRaceActive}
+          tutorialStep={tutorialStep}
           rivalEmote={rivalEmote}
           onToggleMute={handleToggleMute}
+          onResumeRace={() => {
+            soundEngine.unlock();
+            soundEngine.resume();
+            hapticImpact('medium');
+            setRacePaused(false);
+          }}
           onTriggerAction={() => triggerActionRef.current?.()}
           onTriggerWave={() => triggerWaveRef.current?.()}
           onSendEmote={(emoji) => multiplayerClient.sendEvent('emote', emoji)}
@@ -815,11 +1498,28 @@ export default function App() {
         />
       )}
 
-      {phase === 'finished' && summary && (
+      {phase === 'finished' && summary && highlightReplayActive && summary.highlight && (
+        <div className="absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-2xl bg-slate-950/88 border border-amber-300/35 px-4 py-3 text-center shadow-2xl tg-safe-top">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-300">{summary.highlight.label}</div>
+          <button
+            type="button"
+            onClick={() => setHighlightReplayActive(false)}
+            className="mt-2 min-h-[36px] rounded-lg bg-amber-400 px-3 text-xs font-bold text-slate-950"
+          >
+            Вернуться к итогам
+          </button>
+        </div>
+      )}
+
+      {phase === 'finished' && summary && !highlightReplayActive && (
         <PostRunModal
           summary={summary}
+          raceHistory={summaryTrackHistory}
+          historyIncludesCurrent={diaryIncludesCurrent}
           roomResults={roomResults}
           playerId={profile.id}
+          isFirstFinish={firstFinishCelebration}
+          newlyRestoredNodes={newlyRestoredNodes}
           onRaceAgain={() => {
             if (summary.isOnlineDuel) {
               setIsOnlineRaceActive(false);
@@ -833,6 +1533,7 @@ export default function App() {
             setIsOnlineRaceActive(false);
             setPhase('menu');
           }}
+          onReplayHighlight={summary.highlight ? () => setHighlightReplayActive(true) : undefined}
           onShareSuccess={handleShareAction}
         />
       )}

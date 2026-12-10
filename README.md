@@ -23,6 +23,8 @@ npm run dev
 
 Приложение поднимается на `http://localhost:3000` (фронтенд + `/ws` + `/api/challenge`).
 
+Для локальных дуэлей вне Telegram создайте `.env` с `ALLOW_UNVERIFIED_CLIENTS=true`; без `TELEGRAM_BOT_TOKEN` сервер иначе отклоняет вход в комнаты. В продакшене этот флаг не включайте.
+
 Проверка типов и продакшен-сборка:
 
 ```bash
@@ -50,7 +52,12 @@ npm start
    cd cloudflare
    npx wrangler deploy
    ```
-2. Подключите GitHub-репозиторий к **Cloudflare Pages**:
+2. Для продакшен-мультиплеера задайте секрет бота, чтобы сервер проверял Telegram `initData` при входе в комнаты:
+   ```bash
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+   ```
+   `ALLOW_UNVERIFIED_CLIENTS=true` используйте только для локальной отладки вне Telegram.
+3. Подключите GitHub-репозиторий к **Cloudflare Pages**:
    - Build command: `npm run build`
    - Build output directory: `dist`
    - Environment variables: `VITE_WS_URL=wss://<your-worker>.workers.dev/ws` и `VITE_API_URL=https://<your-worker>.workers.dev`

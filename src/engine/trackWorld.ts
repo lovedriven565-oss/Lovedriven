@@ -81,6 +81,11 @@ export interface RollingBoulder {
   mesh: THREE.Mesh;
 }
 
+export interface HeroPinePlacement {
+  matrix: THREE.Matrix4;
+  sourceIndex: number;
+}
+
 export interface TrackWorld {
   group: THREE.Group;
   curve: TrackCurveParams;
@@ -93,8 +98,32 @@ export interface TrackWorld {
   collectibles: CollectibleItem[];
   coinInstanced: THREE.InstancedMesh;
   crystalInstanced: THREE.InstancedMesh;
+  heroPinePlacements: HeroPinePlacement[];
+  proceduralPineMeshes: THREE.InstancedMesh[];
+  finishArchMatrix: THREE.Matrix4;
+  canyonGateMatrix: THREE.Matrix4;
+  frozenWaterfallMatrix: THREE.Matrix4;
+  clockTowerMatrix: THREE.Matrix4;
+  iceBridgeMatrix: THREE.Matrix4;
+  cocoaFireMatrix: THREE.Matrix4;
+  finishPodiumMatrix: THREE.Matrix4;
+  crystalClusterMatrices: THREE.Matrix4[];
+  iceGuardianMatrix: THREE.Matrix4;
+  spectatorMatrices: THREE.Matrix4[];
+  snowFoxMatrix: THREE.Matrix4;
+  alpineChaletMatrices: THREE.Matrix4[];
+  villageLanternMatrices: THREE.Matrix4[];
+  snowmanMatrices: THREE.Matrix4[];
+  snowBarricadeMatrices: THREE.Matrix4[];
+  marketStallMatrices: THREE.Matrix4[];
+  villageTreeMatrices: THREE.Matrix4[];
+  skiLiftTowerMatrices: THREE.Matrix4[];
+  treeGroveMatrices: THREE.Matrix4[];
+  villageClutterMatrices: THREE.Matrix4[];
+  proceduralFinishArchMeshes: THREE.Mesh[];
   crystalLightAnchors: THREE.Vector3[];
   lanternLightAnchors: THREE.Vector3[];
+  terrainYOffsetAt: (z: number, localX: number) => number;
   dispose: () => void;
 }
 
@@ -113,6 +142,7 @@ export function buildTrackWorld(
 
   const crystalLightAnchors: THREE.Vector3[] = [];
   const lanternLightAnchors: THREE.Vector3[] = [];
+  const heroPinePlacements: HeroPinePlacement[] = [];
 
   // Shared PBR Texture Maps (SRGB albedos + NoColorSpace normals/roughness)
   const snowTex = createSnowAlbedoTexture(maxAnisotropy);
@@ -433,6 +463,15 @@ export function buildTrackWorld(
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
 
+    const maxHeroPines = isSoftwareGl ? 16 : 48;
+    if (
+      heroPinePlacements.length < maxHeroPines &&
+      placedTrees % 2 === 0 &&
+      offset < TRACK_HALF_WIDTH + 8
+    ) {
+      heroPinePlacements.push({ matrix: dummy.matrix.clone(), sourceIndex: placedTrees });
+    }
+
     trunkInst.setMatrixAt(placedTrees, dummy.matrix);
     cone1Inst.setMatrixAt(placedTrees, dummy.matrix);
     cone2Inst.setMatrixAt(placedTrees, dummy.matrix);
@@ -501,6 +540,50 @@ export function buildTrackWorld(
   const canyonStartZ = c1Frac * trackLength;
   const canyonEndZ = c2Frac * trackLength;
   const canyonSpan = Math.max(180, canyonEndZ - canyonStartZ);
+  const canyonGateZ = canyonStartZ + 110;
+
+  const estimateTerrainYOffset = (z: number, localX: number) => {
+    const absX = Math.abs(localX);
+    if (absX <= TRACK_HALF_WIDTH) {
+      return Math.pow(absX / TRACK_HALF_WIDTH, 2.4) * 1.95;
+    }
+
+    const zp = computeZoneProgress(Math.max(0, z), trackLength, cfg.zoneCutoffs);
+    const xFrac = localX / totalWidth + 0.5;
+    const ix = xFrac * xSegments;
+    const cliffDist = absX - TRACK_HALF_WIDTH;
+    const undulation = Math.sin(z * 0.065 + ix * 1.1) * 1.7;
+    const crag = Math.sin(z * 0.14 + ix * 2.1) * 2.1;
+
+    const plateauY = 1.95 + Math.pow(cliffDist * 0.24, 1.38) * 3.1 + undulation;
+    const canyonY = 1.95 + Math.pow(cliffDist * 0.38, 1.52) * 6.4 + crag;
+    const villageY =
+      1.95 +
+      Math.min(3.4, cliffDist * 0.34) +
+      Math.max(0, cliffDist - 12) * 0.52 +
+      undulation * 0.45;
+
+    return plateauY * zp.plateauWeight + canyonY * zp.canyonWeight + villageY * zp.villageWeight;
+  };
+
+  const trackTangentYaw = (z: number) =>
+    Math.atan((trackCenterX(z + 2, curve) - trackCenterX(z - 2, curve)) / 4);
+
+  const makeScenicMatrix = (z: number, side: 1 | -1, outsideOffset: number, yOffset = 0) => {
+    const cx = trackCenterX(z, curve);
+    const trackYaw = trackTangentYaw(z);
+    const lateralX = -side * (TRACK_HALF_WIDTH + outsideOffset);
+    const yaw = trackYaw + side * Math.PI * 0.5;
+    const matrix = new THREE.Matrix4().makeRotationY(yaw);
+    matrix.setPosition(
+      cx + lateralX * Math.cos(trackYaw),
+      trackElevationY(z, curve) + estimateTerrainYOffset(z, lateralX) + yOffset,
+      z - lateralX * Math.sin(trackYaw)
+    );
+    return matrix;
+  };
+
+  const canyonGateMatrix = makeScenicMatrix(canyonGateZ, 1, 8.5, 0.2);
 
   for (let i = 0; i < spireMax; i++) {
     const z = canyonStartZ - 20 + (i / spireMax) * (canyonSpan + 40);
@@ -582,6 +665,7 @@ export function buildTrackWorld(
   group.add(cBaseInst, shardMainInst, shardSideInst);
 
   // 4C. Monumental Ice Cave Spanning Arches inside Zone 2
+  const iceBridgeZ = canyonStartZ + canyonSpan * 0.58;
   const iceArchCount = trackId === 'canyon' ? 10 : 6;
   const icePillarGeo = new THREE.CylinderGeometry(1.7, 2.7, 13.5, 7);
   const iceBeamGeo = new THREE.BoxGeometry(34, 3.2, 4.4);
@@ -591,6 +675,7 @@ export function buildTrackWorld(
 
   for (let i = 0; i < iceArchCount; i++) {
     const az = canyonStartZ + ((i + 0.5) / iceArchCount) * canyonSpan;
+    if (Math.abs(az - iceBridgeZ) < 70) continue;
     const cx = trackCenterX(az, curve);
     const cy = trackElevationY(az, curve);
 
@@ -599,7 +684,8 @@ export function buildTrackWorld(
 
     [-15.4, 15.4].forEach((px, pIdx) => {
       const pillar = new THREE.Mesh(icePillarGeo, glacialIceMat);
-      pillar.position.set(px, 6.2, 0);
+      pillar.position.set(px, 8.9, 0);
+      pillar.scale.y = 1.45;
       pillar.rotation.z = pIdx === 0 ? -0.14 : 0.14;
       pillar.castShadow = true;
       caveArch.add(pillar);
@@ -610,14 +696,14 @@ export function buildTrackWorld(
     });
 
     const span = new THREE.Mesh(iceBeamGeo, glacialIceMat);
-    span.position.set(0, 12.2, 0);
+    span.position.set(0, 17.4, 0);
     span.castShadow = true;
     caveArch.add(span);
 
     // Hanging icicles underneath the arch ceiling
     for (let k = -3; k <= 3; k++) {
       const icicle = new THREE.Mesh(icicleGeo, glacialIceMat);
-      icicle.position.set(k * 3.8, 9.6 - Math.abs(k % 2) * 0.4, (k % 2) * 0.8);
+      icicle.position.set(k * 3.8, 14.8 - Math.abs(k % 2) * 0.4, (k % 2) * 0.8);
       icicle.rotation.x = Math.PI;
       caveArch.add(icicle);
     }
@@ -629,9 +715,81 @@ export function buildTrackWorld(
   // =========================================================================
   // ZONE 3 BIOME: Alpine Timber Village, Warm Lanterns & Wooden Slalom Arches
   // =========================================================================
+  const frozenWaterfallMatrix = makeScenicMatrix(
+    canyonStartZ + canyonSpan * 0.48,
+    1,
+    5.8,
+    0.15
+  );
+
+  const iceBridgeMatrix = new THREE.Matrix4().makeRotationY(trackTangentYaw(iceBridgeZ));
+  iceBridgeMatrix.setPosition(
+    trackCenterX(iceBridgeZ, curve),
+    trackElevationY(iceBridgeZ, curve) + 5.5,
+    iceBridgeZ
+  );
+
+  const scaleScenicMatrix = (matrix: THREE.Matrix4, scale: number) =>
+    matrix.clone().multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
+  const crystalClusterMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.16, 1, 3.2, -0.34), 1),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.3, -1, 2.8, -0.34), 0.86),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.43, 1, 3.7, -0.34), 1.12),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.69, -1, 3.3, -0.34), 0.94),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ + canyonSpan * 0.94, 1, 2.9, -0.34), 0.9),
+  ];
+  const iceGuardianMatrix = makeScenicMatrix(
+    canyonStartZ + canyonSpan * 0.84,
+    1,
+    3.1,
+    0.2
+  );
+
   const villageStartZ = c2Frac * trackLength;
   const villageEndZ = trackLength - 45;
   const villageSpan = Math.max(200, villageEndZ - villageStartZ);
+  const clockTowerMatrix = makeScenicMatrix(villageStartZ + 72, -1, 4.4, 0.2);
+  const cocoaFireMatrix = makeScenicMatrix(villageStartZ + 240, 1, 4.8, 0.1);
+  const finishPodiumMatrix = makeScenicMatrix(trackLength - 92, 1, 4.8, 0.15);
+  const spectatorMatrices = [
+    makeScenicMatrix(trackLength - 90, 1, 3.1, 0.05),
+    makeScenicMatrix(trackLength - 64, 1, 4.1, 0.05),
+    makeScenicMatrix(villageStartZ + 244, 1, 2.8, 0.05),
+  ];
+  const snowFoxMatrix = makeScenicMatrix(villageStartZ + 236, 1, 2.25, 0.03);
+  const alpineChaletMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.55, -1, 11.5, -0.15), 1),
+  ];
+  const villageLanternMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(villageStartZ + 26, -1, 1.8, 0.02), 1),
+    scaleScenicMatrix(makeScenicMatrix(villageStartZ + 228, 1, 3.4, 0.02), 0.92),
+    scaleScenicMatrix(makeScenicMatrix(trackLength - 105, 1, 3.6, 0.02), 1.04),
+  ];
+  const snowmanMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(villageStartZ + 214, 1, 5.1, 0.02), 1),
+    scaleScenicMatrix(makeScenicMatrix(trackLength - 70, -1, 3.6, 0.02), 0.92),
+  ];
+  const snowBarricadeMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.75, 1, 1.7, 0.02), 1),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.9, -1, 1.6, 0.02), 0.92),
+    scaleScenicMatrix(makeScenicMatrix(villageStartZ + 96, 1, 1.8, 0.02), 1.05),
+  ];
+  const marketStallMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(villageStartZ + 150, -1, 4.9, -0.55), 1),
+  ];
+  const villageTreeMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(trackLength - 30, 1, 5.7, 0.02), 1),
+  ];
+  const skiLiftTowerMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.3, 1, 7.5, -6.2), 1),
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.82, 1, 8.0, -6.2), 0.94),
+  ];
+  const treeGroveMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(canyonStartZ * 0.42, -1, 9.0, -0.8), 1),
+  ];
+  const villageClutterMatrices = [
+    scaleScenicMatrix(makeScenicMatrix(trackLength - 132, -1, 4.2, -0.4), 1),
+  ];
 
   const timberMat = new THREE.MeshStandardMaterial({
     map: timberAlbedoTex,
@@ -838,50 +996,77 @@ export function buildTrackWorld(
     pennantGoldMat
   );
 
+  const archPostInst = new THREE.InstancedMesh(vPostGeo, timberMat, villageArchCount * 2);
+  const archBeamInst = new THREE.InstancedMesh(vBeamGeo, timberMat, villageArchCount);
+  const archSnowInst = new THREE.InstancedMesh(vRoofCapGeo, roofSnowMat, villageArchCount);
+  const archLanternInst = new THREE.InstancedMesh(vHangLanternGeo, warmGlassMat, villageArchCount * 2);
+  const archHaloInst = new THREE.InstancedMesh(vHangHaloGeo, lanternHaloMat, villageArchCount * 2);
+  const archRedPennantInst = new THREE.InstancedMesh(pennantGeo, pennantRedMat, villageArchCount * 5);
+  const archGoldPennantInst = new THREE.InstancedMesh(pennantGeo, pennantGoldMat, villageArchCount * 6);
+  archPostInst.castShadow = true;
+  archBeamInst.castShadow = true;
+
+  let archPostIdx = 0;
+  let archBeamIdx = 0;
+  let archSnowIdx = 0;
+  let archLanternIdx = 0;
+  let archHaloIdx = 0;
+  let archRedPennantIdx = 0;
+  let archGoldPennantIdx = 0;
+  const writeArchInstance = (
+    instanced: THREE.InstancedMesh,
+    index: number,
+    baseX: number,
+    baseY: number,
+    baseZ: number,
+    localX: number,
+    localY: number,
+    localZ: number,
+    rotateX = 0
+  ) => {
+    dummy.position.set(baseX + localX, baseY + localY, baseZ + localZ);
+    dummy.rotation.set(rotateX, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(index, dummy.matrix);
+  };
+
   for (let i = 0; i < villageArchCount; i++) {
     const az = villageStartZ + ((i + 0.55) / villageArchCount) * (villageSpan - 30);
     const cx = trackCenterX(az, curve);
     const cy = trackElevationY(az, curve);
 
-    const vArch = new THREE.Group();
-    vArch.position.set(cx, cy, az);
-
     [-14.6, 14.6].forEach((px) => {
-      const post = new THREE.Mesh(vPostGeo, timberMat);
-      post.position.set(px, 5.2, 0);
-      post.castShadow = true;
-      vArch.add(post);
+      writeArchInstance(archPostInst, archPostIdx++, cx, cy, az, px, 5.2, 0);
     });
-
-    const beam = new THREE.Mesh(vBeamGeo, timberMat);
-    beam.position.set(0, 9.2, 0);
-    beam.castShadow = true;
-    vArch.add(beam);
-
-    const snowCap = new THREE.Mesh(vRoofCapGeo, roofSnowMat);
-    snowCap.position.set(0, 9.85, 0);
-    vArch.add(snowCap);
-
+    writeArchInstance(archBeamInst, archBeamIdx++, cx, cy, az, 0, 9.2, 0);
+    writeArchInstance(archSnowInst, archSnowIdx++, cx, cy, az, 0, 9.85, 0);
     [-7.5, 7.5].forEach((lx) => {
-      const lGlass = new THREE.Mesh(vHangLanternGeo, warmGlassMat);
-      lGlass.position.set(lx, 8.2, 0);
-      vArch.add(lGlass);
-
-      const halo = new THREE.Mesh(vHangHaloGeo, lanternHaloMat);
-      halo.position.set(lx, 8.2, 0);
-      vArch.add(halo);
+      writeArchInstance(archLanternInst, archLanternIdx++, cx, cy, az, lx, 8.2, 0);
+      writeArchInstance(archHaloInst, archHaloIdx++, cx, cy, az, lx, 8.2, 0);
     });
 
     for (let p = -5; p <= 5; p++) {
-      const pen = new THREE.Mesh(pennantGeo, p % 2 === 0 ? pennantRedMat : pennantGoldMat);
-      pen.position.set(p * 2.1, 8.25, 0.4);
-      pen.rotation.x = Math.PI;
-      vArch.add(pen);
+      const instanced = p % 2 === 0 ? archRedPennantInst : archGoldPennantInst;
+      const index = p % 2 === 0 ? archRedPennantIdx++ : archGoldPennantIdx++;
+      writeArchInstance(instanced, index, cx, cy, az, p * 2.1, 8.25, 0.4, Math.PI);
     }
 
     lanternLightAnchors.push(new THREE.Vector3(cx, cy + 7.2, az));
-    group.add(vArch);
   }
+
+  [
+    archPostInst,
+    archBeamInst,
+    archSnowInst,
+    archLanternInst,
+    archHaloInst,
+    archRedPennantInst,
+    archGoldPennantInst,
+  ].forEach((instanced) => {
+    instanced.computeBoundingSphere();
+    group.add(instanced);
+  });
 
   // 5. Slalom Gate Flags lining track shoulders (Plateau + outer guides)
   const gateCount = 66;
@@ -946,34 +1131,14 @@ export function buildTrackWorld(
   const railMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
   disposables.push(rampGeo, rampMat, rampTrimGeo, rampTrimMat, railGeo, railMat);
 
+  const rampPlacements: Array<{ x: number; y: number; z: number }> = [];
   for (let rz = 270; rz < trackLength - 180; rz += cfg.rampSpacing) {
     const cx = trackCenterX(rz, curve);
     const rx = (rng() - 0.5) * 11;
     const wx = cx + rx;
     const wy = trackElevationY(rz, curve) + Math.pow(Math.abs(rx) / TRACK_HALF_WIDTH, 2.4) * 1.95;
 
-    const rampGroup = new THREE.Group();
-    rampGroup.position.set(wx, wy + 0.18, rz);
-    rampGroup.rotation.x = -0.32;
-
-    const deck = new THREE.Mesh(rampGeo, rampMat);
-    deck.castShadow = true;
-    deck.receiveShadow = true;
-    rampGroup.add(deck);
-
-    [-2.2, 2.2].forEach((sx) => {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(sx, 0.36, 0);
-      rampGroup.add(rail);
-    });
-
-    [-1.4, 0.6, 2.65].forEach((cz) => {
-      const lip = new THREE.Mesh(rampTrimGeo, rampTrimMat);
-      lip.position.set(0, 0.33, cz);
-      rampGroup.add(lip);
-    });
-
-    group.add(rampGroup);
+    rampPlacements.push({ x: wx, y: wy + 0.18, z: rz });
     ramps.push({
       z: rz,
       x: wx,
@@ -982,6 +1147,47 @@ export function buildTrackWorld(
       height: 1.5,
     });
   }
+
+  const rampDeckInst = new THREE.InstancedMesh(rampGeo, rampMat, rampPlacements.length);
+  const rampRailInst = new THREE.InstancedMesh(railGeo, railMat, rampPlacements.length * 2);
+  const rampLipInst = new THREE.InstancedMesh(rampTrimGeo, rampTrimMat, rampPlacements.length * 3);
+  rampDeckInst.castShadow = true;
+  rampDeckInst.receiveShadow = true;
+
+  const rampBase = new THREE.Object3D();
+  const rampLocalMatrix = new THREE.Matrix4();
+  const writeRampInstance = (
+    instanced: THREE.InstancedMesh,
+    index: number,
+    placement: { x: number; y: number; z: number },
+    localX: number,
+    localY: number,
+    localZ: number
+  ) => {
+    rampBase.position.set(placement.x, placement.y, placement.z);
+    rampBase.rotation.set(-0.32, 0, 0);
+    rampBase.scale.set(1, 1, 1);
+    rampBase.updateMatrix();
+    rampLocalMatrix.identity().setPosition(localX, localY, localZ);
+    instanced.setMatrixAt(index, rampBase.matrix.clone().multiply(rampLocalMatrix));
+  };
+
+  let rampRailIdx = 0;
+  let rampLipIdx = 0;
+  rampPlacements.forEach((placement, index) => {
+    writeRampInstance(rampDeckInst, index, placement, 0, 0, 0);
+    [-2.2, 2.2].forEach((sx) => {
+      writeRampInstance(rampRailInst, rampRailIdx++, placement, sx, 0.36, 0);
+    });
+    [-1.4, 0.6, 2.65].forEach((cz) => {
+      writeRampInstance(rampLipInst, rampLipIdx++, placement, 0, 0.33, cz);
+    });
+  });
+
+  [rampDeckInst, rampRailInst, rampLipInst].forEach((instanced) => {
+    instanced.computeBoundingSphere();
+    group.add(instanced);
+  });
 
   // 7. Snow-Capped PBR Granite Boulders
   const rocks: ObstacleRock[] = [];
@@ -1013,8 +1219,9 @@ export function buildTrackWorld(
 
   let placedRocks = 0;
   for (let attempt = 0; attempt < 420 && placedRocks < rockCount; attempt++) {
-    const z = 140 + rng() * (trackLength - 240);
+    const z = 620 + rng() * (trackLength - 720);
     if (ramps.some((r) => Math.abs(r.z - z) < 28)) continue;
+    if (Math.abs(z - canyonGateZ) < 38) continue;
 
     const cx = trackCenterX(z, curve);
     const rutX = iceRutOffsetX(z, curve);
@@ -1150,6 +1357,8 @@ export function buildTrackWorld(
   const finY = trackElevationY(trackLength, curve);
   const archGroup = new THREE.Group();
   archGroup.position.set(finCx, finY, trackLength);
+  const finishArchMatrix = new THREE.Matrix4().makeTranslation(finCx, finY, trackLength);
+  const proceduralFinishArchMeshes: THREE.Mesh[] = [];
 
   const postGeo = new THREE.CylinderGeometry(0.45, 0.54, 9.2, 12);
   const postMat = new THREE.MeshPhysicalMaterial({
@@ -1195,10 +1404,12 @@ export function buildTrackWorld(
     post.position.set(px, 4.6, 0);
     post.castShadow = true;
     archGroup.add(post);
+    proceduralFinishArchMeshes.push(post);
 
     const beacon = new THREE.Mesh(beaconGeo, warmGlassMat);
     beacon.position.set(px, 9.4, 0);
     archGroup.add(beacon);
+    proceduralFinishArchMeshes.push(beacon);
 
     const stand = new THREE.Mesh(standGeo, timberMat);
     stand.position.set(px * 1.38, 2.2, -3.5);
@@ -1208,6 +1419,7 @@ export function buildTrackWorld(
   const banner = new THREE.Mesh(bannerGeo, bannerMat);
   banner.position.set(0, 8.2, 0);
   archGroup.add(banner);
+  proceduralFinishArchMeshes.push(banner);
 
   const finLine = new THREE.Mesh(finLineGeo, finLineMat);
   finLine.position.set(0, 0.14, 0);
@@ -1318,8 +1530,9 @@ export function buildTrackWorld(
   const rollingCount =
     trackId === 'peak' ? 10 : trackId === 'canyon' || trackId === 'aurora' ? 8 : 6;
   for (let i = 0; i < rollingCount; i++) {
-    const rz = 420 + (i / rollingCount) * (trackLength - 620);
+    const rz = 620 + (i / rollingCount) * (trackLength - 820);
     if (ramps.some((r) => Math.abs(r.z - rz) < 35)) continue;
+    if (Math.abs(rz - canyonGateZ) < 45) continue;
     const cx = trackCenterX(rz, curve);
     const wy = trackElevationY(rz, curve);
     const mesh = new THREE.Mesh(snowballGeo, snowballMat);
@@ -1355,8 +1568,32 @@ export function buildTrackWorld(
     collectibles,
     coinInstanced,
     crystalInstanced,
+    heroPinePlacements,
+    proceduralPineMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
+    finishArchMatrix,
+    canyonGateMatrix,
+    frozenWaterfallMatrix,
+    clockTowerMatrix,
+    iceBridgeMatrix,
+    cocoaFireMatrix,
+    finishPodiumMatrix,
+    crystalClusterMatrices,
+    iceGuardianMatrix,
+    spectatorMatrices,
+    snowFoxMatrix,
+    alpineChaletMatrices,
+    villageLanternMatrices,
+    snowmanMatrices,
+    snowBarricadeMatrices,
+    marketStallMatrices,
+    villageTreeMatrices,
+    skiLiftTowerMatrices,
+    treeGroveMatrices,
+    villageClutterMatrices,
+    proceduralFinishArchMeshes,
     crystalLightAnchors,
     lanternLightAnchors,
+    terrainYOffsetAt: estimateTerrainYOffset,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

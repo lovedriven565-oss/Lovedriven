@@ -1,5 +1,6 @@
 import { SledSkinId, TrackModeId } from '../types/game';
 import { ServerWsMessage } from '../types/multiplayer';
+import { getTelegramInitData } from '../utils/telegram';
 
 type MessageListener = (msg: ServerWsMessage) => void;
 type StatusListener = (status: 'disconnected' | 'connecting' | 'connected') => void;
@@ -9,6 +10,17 @@ function resolveWsUrl(): string {
   if (envUrl) return envUrl;
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
+}
+
+function isAuthTransportSafe(urlString: string): boolean {
+  try {
+    const url = new URL(urlString, window.location.href);
+    if (url.protocol === 'wss:') return true;
+    if (url.protocol !== 'ws:') return false;
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 class MultiplayerClient {
@@ -103,8 +115,10 @@ class MultiplayerClient {
     this.setStatus('disconnected');
   }
 
-  private send(payload: Record<string, unknown>) {
-    const raw = JSON.stringify(payload);
+  private send(payload: Record<string, unknown>, includeAuth = false) {
+    const transportSafe = isAuthTransportSafe(this.ws?.url ?? resolveWsUrl());
+    const initData = includeAuth && transportSafe ? getTelegramInitData() : '';
+    const raw = JSON.stringify(initData ? { ...payload, auth: { initData } } : payload);
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.pendingQueue.push(raw);
       this.connect();
@@ -114,15 +128,15 @@ class MultiplayerClient {
   }
 
   public createRoom(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
-    this.send({ type: 'room:create', player, trackId });
+    this.send({ type: 'room:create', player, trackId }, true);
   }
 
   public joinRoom(code: string, player: { id: string; name: string; handle: string; skinId: SledSkinId }) {
-    this.send({ type: 'room:join', code: code.trim().toUpperCase(), player });
+    this.send({ type: 'room:join', code: code.trim().toUpperCase(), player }, true);
   }
 
   public joinQueue(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
-    this.send({ type: 'queue:join', player, trackId });
+    this.send({ type: 'queue:join', player, trackId }, true);
   }
 
   public leaveQueue() {

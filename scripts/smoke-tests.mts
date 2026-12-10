@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  PROFILE_SCHEMA_VERSION,
+  SLED_SKINS,
+  TRACK_CONFIGS,
+  buildDailyLeaderboard,
+  claimDailyGift,
+  createDefaultProfile,
+  evaluateMasteryChallenges,
+  evaluateVillageRestoration,
+  getDailyGiftPreview,
+  getCreditableRunRewards,
+  getTrackCurveParams,
+  normalizeDailyGiftState,
+  trackCenterX,
+} from '../src/data/gameData';
+import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
+import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
+import type { GhostRun, RunSummary } from '../src/types/game';
+
+assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
+
+for (const [id, track] of Object.entries(TRACK_CONFIGS)) {
+  assert.ok(track.length > 3000, `${id} has a race-length track`);
+  assert.ok(track.zoneCutoffs[0] > 0.2 && track.zoneCutoffs[0] < track.zoneCutoffs[1], `${id} zone order`);
+  assert.ok(track.zoneCutoffs[1] < 0.9, `${id} leaves a village finale`);
+}
+
+for (const skin of Object.values(SLED_SKINS)) {
+  assert.ok(skin.personality.length >= 20, `${skin.id} has a personality`);
+  assert.ok(skin.trailLabel.length >= 5, `${skin.id} names its trail`);
+  assert.ok(Number.isInteger(skin.trailColor) && skin.trailColor >= 0 && skin.trailColor <= 0xffffff, `${skin.id} trail color`);
+}
+
+assert.deepEqual(normalizeDailyGiftState(undefined), { lastClaimDate: '', streak: 0 });
+const firstGift = claimDailyGift(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).dailyGift, '2026-12-10');
+assert.equal(firstGift.alreadyClaimed, false);
+assert.equal(firstGift.state.streak, 1);
+assert.equal(firstGift.reward.frost, 70);
+const secondGift = claimDailyGift(firstGift.state, '2026-12-11');
+assert.equal(secondGift.state.streak, 2);
+assert.equal(secondGift.reward.frost, 90);
+const thirdGift = claimDailyGift(secondGift.state, '2026-12-12');
+assert.equal(thirdGift.state.streak, 3);
+assert.equal(thirdGift.reward.crystals, 2);
+const duplicateGift = claimDailyGift(thirdGift.state, '2026-12-12');
+assert.equal(duplicateGift.alreadyClaimed, true);
+assert.equal(duplicateGift.reward.frost, 0);
+assert.deepEqual(getDailyGiftPreview(thirdGift.state, '2026-12-12').claimed, true);
+
+assert.deepEqual(evaluateMasteryChallenges({ canyonTouches: 0, bestNearMissStreak: 3, perfectLandings: 1 }), [
+  'canyon_clean',
+  'near_miss_streak',
+  'perfect_landing',
+]);
+assert.deepEqual(evaluateMasteryChallenges({ canyonTouches: 2, bestNearMissStreak: 1, perfectLandings: 0 }), []);
+
+assert.deepEqual(
+  getCreditableRunRewards({ isOnlineDuel: true, frostTotal: 500, crystalsEarned: 8 }),
+  { frost: 0, crystals: 0 },
+  'friendly duels do not mint currency'
+);
+assert.deepEqual(
+  getCreditableRunRewards({ isOnlineDuel: false, frostTotal: 500, crystalsEarned: 8 }),
+  { frost: 500, crystals: 8 },
+  'solo league runs mint currency'
+);
+
+
+
+
+const idleTutorial = { playerX: 0, iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
+assert.equal(advanceTutorialStep('steer', idleTutorial), 'steer');
+assert.equal(advanceTutorialStep('steer', { ...idleTutorial, playerX: 2.3 }), 'rut');
+assert.equal(advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 4 }), 'trick');
+assert.equal(
+  advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 8 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
+  'rut'
+);
+assert.equal(
+  advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 10 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
+  'trick'
+);
+assert.equal(advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }), 'nitro');
+assert.equal(
+  advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }, { iceRutMeters: 0, tricksDone: 1, nitroActivations: 0 }),
+  'trick'
+);
+assert.equal(advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }), 'done');
+assert.equal(
+  advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }, { iceRutMeters: 0, tricksDone: 0, nitroActivations: 1 }),
+  'nitro'
+);
+assert.equal(shouldHideCompletedTutorial(10, 12.3), false);
+assert.equal(shouldHideCompletedTutorial(10, 12.5), true);
+
+const summaryGhost: GhostRun = {
+  id: 'summary_ghost',
+  racerName: 'Тест',
+  handle: '@test',
+  skinId: 'classic_wood',
+  finishTime: 60,
+  seed: 'unitseed',
+  trackId: 'glacier',
+  samples: Array.from({ length: 8 }, (_, index) => ({ t: index, z: index * 100, x: 0, roll: 0 })),
+};
+function makeRunSummary(overrides: Partial<RunSummary>): RunSummary {
+  return {
+    trackId: 'glacier',
+    finishTime: 60,
+    isNewBest: false,
+    previousBest: null,
+    rankPosition: 1,
+    totalRacers: 1,
+    frostBase: 100,
+    frostSquadBonus: 0,
+    frostTotal: 100,
+    crystalsEarned: 0,
+    iceRutMeters: 0,
+    tricksDone: 0,
+    overtakes: 0,
+    ghostSlipstreamOvertakes: 0,
+    crashCount: 0,
+    nearMissCount: 0,
+    canyonTouches: 0,
+    bestNearMissStreak: 0,
+    perfectLandings: 0,
+    maxSpeedKmh: 80,
+    peakCombo: 1,
+    beatFriendName: null,
+    recordedGhost: summaryGhost,
+    ...overrides,
+  };
+}
+const restorationProfile = createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' });
+const duelRestores = evaluateVillageRestoration(
+  restorationProfile,
+  makeRunSummary({ isOnlineDuel: true, isNewBest: true, finishTime: 40 })
+).map((node) => node.id);
+assert.equal(duelRestores.includes('resident_returns'), false, 'friendly duel does not unlock record resident');
+const soloRestores = evaluateVillageRestoration(
+  restorationProfile,
+  makeRunSummary({ isOnlineDuel: false, isNewBest: true, finishTime: 40 })
+).map((node) => node.id);
+assert.equal(soloRestores.includes('resident_returns'), true, 'solo record unlocks record resident');
+
+const unverifiedLeaderboardProfile = {
+  ...restorationProfile,
+  bestTime: 30,
+  bestTimes: { ...restorationProfile.bestTimes, glacier: 30 },
+};
+assert.equal(
+  buildDailyLeaderboard(unverifiedLeaderboardProfile).some((entry) => entry.isPlayer),
+  false,
+  'unprovenanced legacy best does not enter leaderboard'
+);
+const verifiedLeaderboardProfile = {
+  ...unverifiedLeaderboardProfile,
+  verifiedBestTime: 30,
+  verifiedBestTimes: { ...restorationProfile.verifiedBestTimes, glacier: 30 },
+};
+assert.equal(
+  buildDailyLeaderboard(verifiedLeaderboardProfile).some((entry) => entry.isPlayer),
+  true,
+  'verified solo best enters leaderboard'
+);
+
+const curveA = getTrackCurveParams('daily-seed', 'glacier');
+const curveA2 = getTrackCurveParams('daily-seed', 'glacier');
+const curveB = getTrackCurveParams('other-seed', 'glacier');
+assert.equal(trackCenterX(500, curveA), trackCenterX(500, curveA2), 'track curve deterministic');
+assert.notEqual(trackCenterX(500, curveA), trackCenterX(500, curveB), 'different seeds diverge');
+
+const samples = Array.from({ length: 40 }, (_, index) => ({
+  t: index * 0.25,
+  z: index * 96,
+  x: Math.sin(index) * 4,
+  roll: Math.cos(index) * 0.2,
+}));
+const ghost: GhostRun = {
+  id: 'unit_ghost',
+  racerName: 'Кира Вьюга',
+  handle: '@kira',
+  creatorId: 'tg_42',
+  skinId: 'arctic_carbon',
+  finishTime: 58.2,
+  seed: 'unitseed',
+  trackId: 'glacier',
+  samples,
+};
+const decoded = decodeChallengeToken(encodeChallengeToken(ghost));
+assert.ok(decoded, 'challenge token decodes');
+assert.equal(decoded.racerName, ghost.racerName);
+assert.equal(decoded.finishTime, 58.2);
+assert.equal(decoded.trackId, 'glacier');
+assert.ok(decoded.samples.length >= 8, 'challenge token keeps enough samples');
+
+const glbSource = readFileSync(new URL('../src/engine/glbAssets.ts', import.meta.url), 'utf8');
+assert.equal(glbSource.includes("import { GLTFLoader }"), false, 'GLTFLoader is lazy-loaded');
+assert.equal(glbSource.includes("import { MeshoptDecoder }"), false, 'MeshoptDecoder is lazy-loaded');
+
+const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
+assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');
+for (const match of fontsCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)) {
+  readFileSync(new URL(`../public${match[1]}`, import.meta.url));
+}
+
+const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
+assert.equal(png.subarray(1, 4).toString(), 'PNG');
+assert.equal(png.readUInt32BE(16), 1080, 'story PNG width');
+assert.equal(png.readUInt32BE(20), 1920, 'story PNG height');
+
+const storyCalls: unknown[] = [];
+(globalThis as any).window = {
+  location: { origin: 'https://ice.example' },
+  Telegram: {
+    WebApp: {
+      version: '8.0',
+      isVersionAtLeast: () => true,
+      shareToStory: (...args: unknown[]) => storyCalls.push(args),
+      initDataUnsafe: { user: { id: 42, is_premium: false } },
+    },
+  },
+};
+const telegram = await import('../src/utils/telegram.ts');
+assert.equal(telegram.canShareToStory(), true, 'supported Telegram users can share result stories');
+assert.equal(
+  telegram.shareResultToStory({ trackName: 'Золотой ледник', finishTime: 58.2, challengeUrl: 'https://t.me/app?startapp=c_abc' }),
+  true
+);
+const [freeMediaUrl, freeParams] = storyCalls[0] as [string, { text?: string; widget_link?: { url?: string } }];
+assert.ok(freeMediaUrl.endsWith('/story-card.png'), 'free stories use unlinked PNG media');
+assert.ok(freeParams.text?.includes('58.20'), 'story caption carries result');
+assert.equal(freeParams.widget_link, undefined, 'free stories omit the premium-only link widget');
+window.Telegram!.WebApp!.initDataUnsafe!.user!.is_premium = true;
+assert.equal(
+  telegram.shareResultToStory({ trackName: 'Золотой ледник', finishTime: 58.2, challengeUrl: 'https://t.me/app?startapp=c_abc' }),
+  true
+);
+const [mediaUrl, params] = storyCalls[1] as [string, { text?: string; widget_link?: { url?: string } }];
+assert.ok(mediaUrl.endsWith('/story-card-linked.png'), 'premium stories use linked PNG media');
+assert.equal(params.widget_link?.url, 'https://t.me/app?startapp=c_abc');
+
+console.log('smoke tests passed');

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071426"/>
+      <stop offset="0.58" stop-color="#0c2d4d"/>
+      <stop offset="1" stop-color="#e8f7ff"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fdff"/>
+      <stop offset="1" stop-color="#6ee7f9"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <circle cx="1035" cy="90" r="120" fill="#a5f3fc" opacity="0.18"/>
+  <path d="M0 365 C220 230 380 260 565 365 C760 475 940 430 1200 275 L1200 630 L0 630 Z" fill="#f8fdff"/>
+  <path d="M0 430 C250 315 440 340 630 448 C820 555 1015 505 1200 390 L1200 630 L0 630 Z" fill="#c8efff"/>
+  <path d="M170 520 C395 420 610 435 820 520 C930 564 1050 560 1200 492 L1200 630 L170 630 Z" fill="url(#ice)" opacity="0.96"/>
+  <path d="M235 518 C430 450 630 468 825 535" fill="none" stroke="#0891b2" stroke-width="14" stroke-linecap="round" opacity="0.4"/>
+  <g transform="translate(640 350) rotate(13)" filter="url(#glow)">
+    <path d="M-130 42 C-64 66 78 65 145 28" fill="none" stroke="#164e63" stroke-width="18" stroke-linecap="round"/>
+    <path d="M-102 12 L82 -5 L124 24 L-70 39 Z" fill="#0ea5e9"/>
+    <path d="M-52 -10 L38 -20 L72 -4 L-28 8 Z" fill="#f59e0b"/>
+  </g>
+  <text x="70" y="135" fill="#f8fdff" font-family="Verdana,Arial,sans-serif" font-size="64" font-weight="800">Ледяной Желоб</text>
+  <text x="72" y="194" fill="#a5f3fc" font-family="Verdana,Arial,sans-serif" font-size="31" font-weight="600">3D-спуск на санях в Telegram</text>
+  <text x="72" y="252" fill="#e0f2fe" font-family="Verdana,Arial,sans-serif" font-size="24">Призраки друзей · ледяная колея · живые дуэли</text>
+</svg>

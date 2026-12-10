@@ -1,5 +1,8 @@
+import 'dotenv/config';
+import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
@@ -39,6 +42,10 @@ interface RoomPlayer {
   flipProgress: number;
   nitroActive: boolean;
   speedKmh: number;
+  telemetrySamples?: number;
+  lastTelemetryAt?: number;
+  lastTelemetryZ?: number;
+  invalidTelemetry?: boolean;
   emote: string | null;
   emoteAt: number;
 }
@@ -48,6 +55,7 @@ interface Room {
   trackId: TrackModeId;
   status: 'lobby' | 'racing' | 'results';
   raceSeed: string | null;
+  raceStartedAt: number | null;
   hostId: string;
   players: Map<string, RoomPlayer>;
   createdAt: number;
@@ -60,12 +68,261 @@ interface StoredChallenge {
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RACE_COUNTDOWN_SECONDS = 2.6;
+const FINISH_NETWORK_GRACE_SECONDS = 0.75;
+const MIN_FINISH_SECONDS = 20;
+const MAX_TELEMETRY_SPEED_MPS = 240;
+const MIN_FINISH_TELEMETRY_SAMPLES = 10;
+const TRACK_LENGTHS: Record<TrackModeId, number> = {
+  glacier: 3900,
+  aurora: 4050,
+  peak: 4200,
+  canyon: 4100,
+  village: 3950,
+};
+const FINISH_TELEMETRY_RATIO = 0.95;
+
+function ingestRaceTelemetry(
+  player: RoomPlayer,
+  msg: Record<string, unknown>,
+  trackId: TrackModeId,
+  raceStartedAt: number | null
+): boolean {
+  const z = Number(msg.z);
+  const trackLength = TRACK_LENGTHS[trackId];
+  const now = Date.now();
+  const lastZ = player.lastTelemetryZ ?? player.z;
+
+  if (!Number.isFinite(z) || z < -2 || z > trackLength * 1.08 || z < lastZ - 5) {
+    player.invalidTelemetry = true;
+    return false;
+  }
+  if (raceStartedAt) {
+    const activeSeconds = Math.max(0, (now - raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS);
+    if (z > activeSeconds * MAX_TELEMETRY_SPEED_MPS + 10) {
+      player.invalidTelemetry = true;
+      return false;
+    }
+  }
+
+  player.telemetrySamples = (player.telemetrySamples || 0) + 1;
+  player.lastTelemetryAt = now;
+  player.lastTelemetryZ = z;
+  player.z = z;
+  player.x = Number(msg.x) || 0;
+  player.y = Number(msg.y) || 0;
+  player.vx = Number(msg.vx) || 0;
+  player.roll = Number(msg.roll) || 0;
+  player.flipProgress = Number(msg.flipProgress) || 0;
+  player.nitroActive = Boolean(msg.nitroActive);
+  player.speedKmh = Number(msg.speedKmh) || 0;
+  return true;
+}
+
+function hasFinishTelemetryEvidence(player: RoomPlayer, trackId: TrackModeId): boolean {
+  return (
+    !player.invalidTelemetry &&
+    (player.telemetrySamples || 0) >= MIN_FINISH_TELEMETRY_SAMPLES &&
+    player.z >= TRACK_LENGTHS[trackId] * FINISH_TELEMETRY_RATIO
+  );
+}
+
+function validatedFinishTime(reported: unknown, raceStartedAt: number | null): number {
+  const raw = Number(reported);
+  const clientTime = Number.isFinite(raw) ? raw : 0;
+  if (!raceStartedAt) {
+    return Math.max(MIN_FINISH_SECONDS, clientTime);
+  }
+  const serverObserved = (Date.now() - raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS - FINISH_NETWORK_GRACE_SECONDS;
+  const floor = Math.max(MIN_FINISH_SECONDS, serverObserved);
+  return Number(Math.max(clientTime, floor).toFixed(2));
+}
 
 const rooms = new Map<string, Room>();
 const clientToRoom = new Map<string, string>();
 const clientSockets = new Map<string, WebSocket>();
 const matchmakingQueue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
 const storedChallenges = new Map<string, StoredChallenge>();
+const referralOpens = new Map<string, Map<string, number>>();
+const challengeWrites = new Map<string, number[]>();
+const CHALLENGE_MAX_BYTES = 16 * 1024;
+const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const CHALLENGE_RATE_WINDOW_MS = 60_000;
+const CHALLENGE_RATE_LIMIT = 12;
+
+const challengeWritesCleanup = setInterval(() => {
+  const now = Date.now();
+  challengeWrites.forEach((timestamps, key) => {
+    const recent = timestamps.filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+    if (recent.length === 0) {
+      challengeWrites.delete(key);
+    } else {
+      challengeWrites.set(key, recent);
+    }
+  });
+}, CHALLENGE_RATE_WINDOW_MS);
+challengeWritesCleanup.unref?.();
+
+interface StoredProfileRecord {
+  profile: Record<string, unknown>;
+  updatedAt: number;
+}
+
+const PROFILE_STORE_PATH = process.env.PROFILE_STORE_PATH
+  ? path.resolve(process.env.PROFILE_STORE_PATH)
+  : path.resolve(os.homedir(), '.ice-chute', 'profiles.json');
+const storedProfiles = new Map<string, StoredProfileRecord>();
+
+function loadStoredProfiles() {
+  try {
+    const raw = fs.readFileSync(PROFILE_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, StoredProfileRecord>;
+    Object.entries(parsed).forEach(([playerId, record]) => {
+      if (record && typeof record === 'object' && record.profile && typeof record.profile === 'object') {
+        storedProfiles.set(playerId, {
+          profile: record.profile,
+          updatedAt: Number(record.updatedAt) || 0,
+        });
+      }
+    });
+  } catch {
+    // Missing or corrupt local dev store starts empty
+  }
+}
+
+function persistStoredProfiles() {
+  fs.mkdirSync(path.dirname(PROFILE_STORE_PATH), { recursive: true });
+  const payload = JSON.stringify(Object.fromEntries(storedProfiles));
+  const tmpPath = `${PROFILE_STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, payload);
+  fs.renameSync(tmpPath, PROFILE_STORE_PATH);
+}
+
+const REFERRAL_STORE_PATH = process.env.REFERRAL_STORE_PATH
+  ? path.resolve(process.env.REFERRAL_STORE_PATH)
+  : path.resolve(os.homedir(), '.ice-chute', 'referrals.json');
+
+function loadStoredReferrals() {
+  try {
+    const raw = fs.readFileSync(REFERRAL_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, Record<string, number>>;
+    Object.entries(parsed).forEach(([referrerId, referees]) => {
+      if (!referees || typeof referees !== 'object' || Array.isArray(referees)) return;
+      const entries = new Map<string, number>();
+      Object.entries(referees).forEach(([playerId, openedAt]) => {
+        if (typeof openedAt === 'number' && Number.isFinite(openedAt)) entries.set(playerId, openedAt);
+      });
+      if (entries.size > 0) referralOpens.set(referrerId, entries);
+    });
+  } catch {
+    // Missing or corrupt local dev store starts empty
+  }
+}
+
+function persistStoredReferrals() {
+  fs.mkdirSync(path.dirname(REFERRAL_STORE_PATH), { recursive: true });
+  const payload = JSON.stringify(
+    Object.fromEntries(
+      Array.from(referralOpens.entries()).map(([referrerId, referees]) => [
+        referrerId,
+        Object.fromEntries(referees),
+      ])
+    )
+  );
+  const tmpPath = `${REFERRAL_STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, payload);
+  fs.renameSync(tmpPath, REFERRAL_STORE_PATH);
+}
+
+function apiPlayerIdFromRequest(req: express.Request): string | null {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const playerId = typeof body.playerId === 'string' ? body.playerId.trim().slice(0, 40) : '';
+  if (!playerId) return null;
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') return playerId;
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return null;
+  const initData = req.header('x-telegram-init-data') || '';
+  const verifiedId = verifyTelegramInitData(initData, botToken);
+  return verifiedId === playerId ? verifiedId : null;
+}
+
+function storedChallengeCreatorId(shortId: string): string | null {
+  const rawId = shortId.replace(/^c_/, '').toLowerCase();
+  const ghost = storedChallenges.get(rawId)?.ghost;
+  if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return null;
+  const creatorId = (ghost as Record<string, unknown>).creatorId;
+  return typeof creatorId === 'string' && creatorId.trim() ? creatorId.trim().slice(0, 40) : null;
+}
+
+function verifiedReferrerIdFromRequest(req: express.Request, playerId: string): string | null {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') {
+    const devReferrerId = typeof body.referrerId === 'string' ? body.referrerId.trim().slice(0, 40) : '';
+    return devReferrerId || null;
+  }
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return null;
+  const verified = parseVerifiedTelegramInitData(req.header('x-telegram-init-data') || '', botToken);
+  if (!verified || verified.playerId !== playerId || !verified.startParam) return null;
+
+  if (verified.startParam.startsWith('ref_')) {
+    return verified.startParam.slice(4).trim().slice(0, 40) || null;
+  }
+  if (verified.startParam.startsWith('c_')) {
+    return storedChallengeCreatorId(verified.startParam.trim().slice(0, 40));
+  }
+  return null;
+}
+
+function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const profile = raw as Record<string, unknown>;
+  if (profile.id !== playerId) return null;
+  if (JSON.stringify(profile).length > 64 * 1024) return null;
+  return profile;
+}
+
+function isValidChallengeGhost(ghost: unknown): ghost is Record<string, unknown> {
+  if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return false;
+  if (JSON.stringify(ghost).length > CHALLENGE_MAX_BYTES) return false;
+  const g = ghost as Record<string, unknown>;
+  const finishTime = Number(g.finishTime);
+  const samples = Array.isArray(g.samples) ? g.samples : null;
+  if (
+    typeof g.seed !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(g.seed) ||
+    !Number.isFinite(finishTime) ||
+    finishTime < 15 ||
+    finishTime > 180 ||
+    !samples ||
+    samples.length < 8 ||
+    samples.length > 180
+  ) {
+    return false;
+  }
+  return samples.every((sampleRaw) => {
+    if (!sampleRaw || typeof sampleRaw !== 'object' || Array.isArray(sampleRaw)) return false;
+    const sample = sampleRaw as Record<string, unknown>;
+    const t = Number(sample.t);
+    const z = Number(sample.z);
+    const x = Number(sample.x);
+    const roll = Number(sample.roll);
+    return (
+      Number.isFinite(t) &&
+      Number.isFinite(z) &&
+      Number.isFinite(x) &&
+      Number.isFinite(roll) &&
+      t >= 0 &&
+      t <= 180 &&
+      z >= -5 &&
+      z <= 4600 &&
+      Math.abs(x) <= 25 &&
+      Math.abs(roll) <= 12
+    );
+  });
+}
 
 function makeCode(len = 5): string {
   let out = '';
@@ -83,6 +340,64 @@ function sanitizeTrack(raw: unknown): TrackModeId {
 function sanitizeSkin(raw: unknown): SledSkinId {
   if (raw === 'arctic_carbon' || raw === 'olympic_gold' || raw === 'cyber_skiff') return raw;
   return 'classic_wood';
+}
+
+function telegramInitDataFromMessage(msg: Record<string, unknown>): string {
+  const auth = msg.auth && typeof msg.auth === 'object' ? (msg.auth as Record<string, unknown>) : null;
+  return typeof auth?.initData === 'string' ? auth.initData : '';
+}
+
+interface VerifiedTelegramPayload {
+  playerId: string;
+  startParam: string | null;
+}
+
+function parseVerifiedTelegramInitData(initData: string, botToken: string): VerifiedTelegramPayload | null {
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash');
+    if (!hash) return null;
+    params.delete('hash');
+
+    const authDate = Number(params.get('auth_date') || 0);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!authDate || authDate > nowSec + 300 || nowSec - authDate > 86400) return null;
+
+    const dataCheckString = Array.from(params.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n');
+    const secret = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+    const actual = crypto.createHmac('sha256', secret).update(dataCheckString).digest('hex');
+    const actualBytes = Buffer.from(actual, 'utf8');
+    const hashBytes = Buffer.from(hash, 'utf8');
+    if (actualBytes.length !== hashBytes.length || !crypto.timingSafeEqual(actualBytes, hashBytes)) {
+      return null;
+    }
+
+    const userRaw = params.get('user');
+    if (!userRaw) return null;
+    const user = JSON.parse(userRaw) as { id?: number | string };
+    if (!user.id) return null;
+    return {
+      playerId: `tg_${user.id}`,
+      startParam: params.get('start_param'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function verifyTelegramInitData(initData: string, botToken: string): string | null {
+  return parseVerifiedTelegramInitData(initData, botToken)?.playerId || null;
+}
+
+function isVerifiedPlayerMessage(msg: Record<string, unknown>, player: PlayerInput): boolean {
+  if (process.env.ALLOW_UNVERIFIED_CLIENTS === 'true') return true;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!botToken) return false;
+  const verifiedId = verifyTelegramInitData(telegramInitDataFromMessage(msg), botToken);
+  return verifiedId === player.id;
 }
 
 function sanitizePlayer(raw: unknown, fallbackId: string): PlayerInput {
@@ -183,8 +498,10 @@ function tryStartRoomRace(room: Room) {
   if (list.length < 2) return;
   if (!list.every((p) => p.ready)) return;
 
+  const startedAt = Date.now();
   room.status = 'racing';
-  room.raceSeed = `live_${room.code}_${Date.now()}`;
+  room.raceSeed = `live_${room.code}_${startedAt}`;
+  room.raceStartedAt = startedAt;
   list.forEach((p) => {
     p.finishTime = null;
     p.maxSpeedKmh = 0;
@@ -197,6 +514,10 @@ function tryStartRoomRace(room: Room) {
     p.flipProgress = 0;
     p.nitroActive = false;
     p.speedKmh = 0;
+    p.telemetrySamples = 0;
+    p.lastTelemetryAt = startedAt + RACE_COUNTDOWN_SECONDS * 1000;
+    p.lastTelemetryZ = 0;
+    p.invalidTelemetry = false;
     p.emote = null;
   });
 
@@ -273,6 +594,8 @@ function computeAndBroadcastResults(room: Room) {
 }
 
 async function startServer() {
+  loadStoredProfiles();
+  loadStoredReferrals();
   const app = express();
   app.use(express.json({ limit: '128kb' }));
 
@@ -282,12 +605,98 @@ async function startServer() {
       rooms: rooms.size,
       queue: matchmakingQueue.length,
       challenges: storedChallenges.size,
+      profiles: storedProfiles.size,
     });
   });
 
+  app.post('/api/profile/get', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const record = storedProfiles.get(playerId);
+    if (!record) {
+      res.json({ profile: null, updatedAt: 0 });
+      return;
+    }
+    res.json(record);
+  });
+
+  app.post('/api/profile/save', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const profile = sanitizeProfilePayload(body.profile, playerId);
+    if (!profile) {
+      res.status(400).json({ error: 'Invalid profile payload' });
+      return;
+    }
+    const record = { profile, updatedAt: Date.now() };
+    storedProfiles.set(playerId, record);
+    try {
+      persistStoredProfiles();
+    } catch {
+      res.status(500).json({ error: 'Profile persistence failed' });
+      return;
+    }
+    res.json(record);
+  });
+
+  app.post('/api/referral/open', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    const referrerId = verifiedReferrerIdFromRequest(req, playerId);
+    if (!referrerId || referrerId === playerId) {
+      res.status(400).json({ error: 'Invalid referrerId' });
+      return;
+    }
+    const opens = referralOpens.get(referrerId) || new Map<string, number>();
+    const recorded = !opens.has(playerId);
+    if (recorded) {
+      opens.set(playerId, Date.now());
+      referralOpens.set(referrerId, opens);
+      try {
+        persistStoredReferrals();
+      } catch {
+        opens.delete(playerId);
+        if (opens.size === 0) referralOpens.delete(referrerId);
+        res.status(500).json({ error: 'Referral persistence failed' });
+        return;
+      }
+    }
+    res.json({ count: opens.size, recorded });
+  });
+
+  app.post('/api/referral/status', (req, res) => {
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram profile auth failed' });
+      return;
+    }
+    res.json({ count: referralOpens.get(playerId)?.size || 0 });
+  });
+
   app.post('/api/challenge', (req, res) => {
+    const now = Date.now();
+    const rateKey = req.ip || 'unknown';
+    const recent = (challengeWrites.get(rateKey) || []).filter((at) => now - at < CHALLENGE_RATE_WINDOW_MS);
+    if (recent.length >= CHALLENGE_RATE_LIMIT) {
+      challengeWrites.set(rateKey, recent);
+      res.status(429).json({ error: 'Too many challenges' });
+      return;
+    }
+    recent.push(now);
+    challengeWrites.set(rateKey, recent);
+
     const ghost = req.body?.ghost;
-    if (!ghost || typeof ghost !== 'object') {
+    if (!isValidChallengeGhost(ghost)) {
       res.status(400).json({ error: 'Invalid challenge payload' });
       return;
     }
@@ -306,7 +715,8 @@ async function startServer() {
   app.get('/api/challenge/:id', (req, res) => {
     const rawId = String(req.params.id || '').replace(/^c_/, '').toLowerCase();
     const record = storedChallenges.get(rawId);
-    if (!record) {
+    if (!record || Date.now() - record.createdAt > CHALLENGE_TTL_MS) {
+      if (record) storedChallenges.delete(rawId);
       res.status(404).json({ error: 'Challenge not found' });
       return;
     }
@@ -344,6 +754,10 @@ async function startServer() {
         while (rooms.has(code)) code = makeCode(5);
 
         const player = sanitizePlayer(msg.player, clientId);
+        if (!isVerifiedPlayerMessage(msg, player)) {
+          sendJson(ws, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+          return;
+        }
         const trackId = sanitizeTrack(msg.trackId);
 
         const room: Room = {
@@ -352,6 +766,7 @@ async function startServer() {
           status: 'lobby',
           raceSeed: null,
           hostId: player.id,
+          raceStartedAt: null,
           players: new Map(),
           createdAt: Date.now(),
         };
@@ -404,6 +819,10 @@ async function startServer() {
         }
 
         const player = sanitizePlayer(msg.player, clientId);
+        if (!isVerifiedPlayerMessage(msg, player)) {
+          sendJson(ws, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+          return;
+        }
         if (room.players.has(clientId)) return;
 
         room.players.set(clientId, {
@@ -438,6 +857,10 @@ async function startServer() {
         removeFromQueue(clientId);
 
         const player = sanitizePlayer(msg.player, clientId);
+        if (!isVerifiedPlayerMessage(msg, player)) {
+          sendJson(ws, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+          return;
+        }
         const trackId = sanitizeTrack(msg.trackId);
 
         const matchIdx = matchmakingQueue.findIndex(
@@ -455,6 +878,7 @@ async function startServer() {
             status: 'lobby',
             raceSeed: null,
             hostId: opponent.player.id,
+            raceStartedAt: null,
             players: new Map(),
             createdAt: Date.now(),
           };
@@ -546,14 +970,7 @@ async function startServer() {
 
       if (type === 'race:telemetry') {
         if (room.status !== 'racing') return;
-        sender.z = Number(msg.z) || 0;
-        sender.x = Number(msg.x) || 0;
-        sender.y = Number(msg.y) || 0;
-        sender.vx = Number(msg.vx) || 0;
-        sender.roll = Number(msg.roll) || 0;
-        sender.flipProgress = Number(msg.flipProgress) || 0;
-        sender.nitroActive = Boolean(msg.nitroActive);
-        sender.speedKmh = Number(msg.speedKmh) || 0;
+        if (!ingestRaceTelemetry(sender, msg, room.trackId, room.raceStartedAt)) return;
         broadcastRivalsTelemetry(room, clientId);
         return;
       }
@@ -582,8 +999,12 @@ async function startServer() {
 
       if (type === 'race:finish') {
         if (room.status !== 'racing') return;
+        if (!hasFinishTelemetryEvidence(sender, room.trackId)) {
+          sendJson(ws, { type: 'error', message: 'Финиш не подтверждён телеметрией трассы' });
+          return;
+        }
         if (sender.finishTime === null) {
-          sender.finishTime = Math.max(10, Number(msg.finishTime) || 0);
+          sender.finishTime = validatedFinishTime(msg.finishTime, room.raceStartedAt);
           sender.maxSpeedKmh = Math.max(0, Number(msg.maxSpeedKmh) || 0);
           sender.tricksDone = Math.max(0, Number(msg.tricksDone) || 0);
         }
