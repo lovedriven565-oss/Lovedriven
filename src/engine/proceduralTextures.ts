@@ -477,6 +477,72 @@ export function createHullNormalTexture(
   return buildNormalDataTexture(heightMap, size, 1.8, 2, 2, maxAnisotropy);
 }
 
+export function createRacingClubBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg = ctx.createLinearGradient(0, 0, w, 0);
+  bg.addColorStop(0, '#07111f');
+  bg.addColorStop(0.5, '#0f2740');
+  bg.addColorStop(1, '#07111f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const cell = 24;
+  for (let x = 0; x < w; x += cell) {
+    ctx.fillStyle = (x / cell) % 2 === 0 ? '#facc15' : '#0f172a';
+    ctx.fillRect(x, 0, cell, cell);
+    ctx.fillRect(x, h - cell, cell, cell);
+  }
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(18, 30, w - 36, h - 60);
+
+  const foxX = 106;
+  const foxY = h / 2;
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath();
+  ctx.moveTo(foxX - 42, foxY - 8);
+  ctx.lineTo(foxX - 24, foxY - 52);
+  ctx.lineTo(foxX - 8, foxY - 18);
+  ctx.lineTo(foxX + 8, foxY - 18);
+  ctx.lineTo(foxX + 24, foxY - 52);
+  ctx.lineTo(foxX + 42, foxY - 8);
+  ctx.quadraticCurveTo(foxX + 34, foxY + 36, foxX, foxY + 46);
+  ctx.quadraticCurveTo(foxX - 34, foxY + 36, foxX - 42, foxY - 8);
+  ctx.fill();
+  ctx.fillStyle = '#fff7ed';
+  ctx.beginPath();
+  ctx.moveTo(foxX - 20, foxY + 12);
+  ctx.quadraticCurveTo(foxX, foxY + 42, foxX + 20, foxY + 12);
+  ctx.quadraticCurveTo(foxX, foxY + 28, foxX - 20, foxY + 12);
+  ctx.fill();
+  ctx.fillStyle = '#111827';
+  ctx.beginPath();
+  ctx.arc(foxX - 15, foxY - 4, 4, 0, Math.PI * 2);
+  ctx.arc(foxX + 15, foxY - 4, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 58px "Outfit", "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ICE CHUTE RACING CLUB', w / 2 + 55, h / 2 - 8);
+  ctx.fillStyle = '#67e8f9';
+  ctx.font = '700 28px "Outfit", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('FOX ALPINE SERIES', w / 2 + 55, h / 2 + 42);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
 export function createFinishBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const w = 1024;
   const h = 192;

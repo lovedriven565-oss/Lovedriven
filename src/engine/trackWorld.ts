@@ -14,6 +14,7 @@ import {
 import { TrackModeId } from '../types/game';
 import {
   createFinishBannerTexture,
+  createRacingClubBannerTexture,
   createGlacialIceAlbedoTexture,
   createGlacialIceNormalTexture,
   createGlacialIceRoughnessTexture,
@@ -983,7 +984,7 @@ export function buildTrackWorld(
   const vHangLanternGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.68, 8);
   const vHangHaloGeo = new THREE.SphereGeometry(1.15, 10, 8);
   const pennantGeo = new THREE.ConeGeometry(0.45, 0.95, 3);
-  const pennantRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
+  const pennantTealMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 });
   const pennantGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
   disposables.push(
     vPostGeo,
@@ -992,7 +993,7 @@ export function buildTrackWorld(
     vHangLanternGeo,
     vHangHaloGeo,
     pennantGeo,
-    pennantRedMat,
+    pennantTealMat,
     pennantGoldMat
   );
 
@@ -1001,7 +1002,7 @@ export function buildTrackWorld(
   const archSnowInst = new THREE.InstancedMesh(vRoofCapGeo, roofSnowMat, villageArchCount);
   const archLanternInst = new THREE.InstancedMesh(vHangLanternGeo, warmGlassMat, villageArchCount * 2);
   const archHaloInst = new THREE.InstancedMesh(vHangHaloGeo, lanternHaloMat, villageArchCount * 2);
-  const archRedPennantInst = new THREE.InstancedMesh(pennantGeo, pennantRedMat, villageArchCount * 5);
+  const archTealPennantInst = new THREE.InstancedMesh(pennantGeo, pennantTealMat, villageArchCount * 5);
   const archGoldPennantInst = new THREE.InstancedMesh(pennantGeo, pennantGoldMat, villageArchCount * 6);
   archPostInst.castShadow = true;
   archBeamInst.castShadow = true;
@@ -1011,7 +1012,7 @@ export function buildTrackWorld(
   let archSnowIdx = 0;
   let archLanternIdx = 0;
   let archHaloIdx = 0;
-  let archRedPennantIdx = 0;
+  let archTealPennantIdx = 0;
   let archGoldPennantIdx = 0;
   const writeArchInstance = (
     instanced: THREE.InstancedMesh,
@@ -1047,8 +1048,8 @@ export function buildTrackWorld(
     });
 
     for (let p = -5; p <= 5; p++) {
-      const instanced = p % 2 === 0 ? archRedPennantInst : archGoldPennantInst;
-      const index = p % 2 === 0 ? archRedPennantIdx++ : archGoldPennantIdx++;
+      const instanced = p % 2 === 0 ? archTealPennantInst : archGoldPennantInst;
+      const index = p % 2 === 0 ? archTealPennantIdx++ : archGoldPennantIdx++;
       writeArchInstance(instanced, index, cx, cy, az, p * 2.1, 8.25, 0.4, Math.PI);
     }
 
@@ -1061,7 +1062,7 @@ export function buildTrackWorld(
     archSnowInst,
     archLanternInst,
     archHaloInst,
-    archRedPennantInst,
+    archTealPennantInst,
     archGoldPennantInst,
   ].forEach((instanced) => {
     instanced.computeBoundingSphere();
@@ -1102,12 +1103,94 @@ export function buildTrackWorld(
     poleInst.setMatrixAt(i, dummy.matrix);
     flagInst.setMatrixAt(i, dummy.matrix);
 
-    tintColor.setHex(i % 2 === 0 ? 0xef4444 : 0x0ea5e9);
+    tintColor.setHex(i % 2 === 0 ? 0xfacc15 : 0x0ea5e9);
     flagInst.setColorAt(i, tintColor);
   }
   poleInst.computeBoundingSphere();
   flagInst.computeBoundingSphere();
   group.add(poleInst, flagInst);
+
+  // 5D. Fox Alpine Racing Club start gate — lightweight procedural identity piece
+  const startGateZ = 42;
+  const startGateCx = trackCenterX(startGateZ, curve);
+  const startGateY = trackElevationY(startGateZ, curve);
+  const startGate = new THREE.Group();
+  startGate.position.set(startGateCx, startGateY, startGateZ);
+  startGate.rotation.y = trackTangentYaw(startGateZ);
+
+  const clubPostGeo = new THREE.CylinderGeometry(0.34, 0.44, 6.6, 10);
+  const clubPostMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.34,
+    metalness: 0.28,
+    clearcoat: 0.45,
+  });
+  const clubCapGeo = new THREE.SphereGeometry(0.48, 10, 8);
+  const clubBeamGeo = new THREE.BoxGeometry(27.5, 0.72, 0.9);
+  const clubBeamMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.18,
+    roughness: 0.32,
+    metalness: 0.18,
+  });
+  const clubBannerTex = createRacingClubBannerTexture(maxAnisotropy);
+  const clubBannerGeo = new THREE.PlaneGeometry(20.5, 2.35);
+  const clubBannerMat = new THREE.MeshStandardMaterial({
+    map: clubBannerTex,
+    emissive: 0xffffff,
+    emissiveMap: clubBannerTex,
+    emissiveIntensity: 0.28,
+    roughness: 0.34,
+    side: THREE.DoubleSide,
+  });
+  const startLineGeo = new THREE.PlaneGeometry(24.5, 0.72);
+  startLineGeo.rotateX(-Math.PI / 2);
+  const startLineMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.82,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+  });
+  disposables.push(
+    clubPostGeo,
+    clubPostMat,
+    clubCapGeo,
+    clubBeamGeo,
+    clubBeamMat,
+    clubBannerTex,
+    clubBannerGeo,
+    clubBannerMat,
+    startLineGeo,
+    startLineMat
+  );
+
+  [-13.1, 13.1].forEach((px) => {
+    const post = new THREE.Mesh(clubPostGeo, clubPostMat);
+    post.position.set(px, 3.3, 0);
+    post.castShadow = !isSoftwareGl;
+    startGate.add(post);
+
+    const cap = new THREE.Mesh(clubCapGeo, clubBeamMat);
+    cap.position.set(px, 6.85, 0);
+    startGate.add(cap);
+  });
+
+  const clubBeam = new THREE.Mesh(clubBeamGeo, clubBeamMat);
+  clubBeam.position.set(0, 6.55, 0);
+  clubBeam.castShadow = !isSoftwareGl;
+  startGate.add(clubBeam);
+
+  const clubBanner = new THREE.Mesh(clubBannerGeo, clubBannerMat);
+  clubBanner.position.set(0, 5.35, -0.54);
+  clubBanner.rotation.y = Math.PI;
+  startGate.add(clubBanner);
+
+  const startLine = new THREE.Mesh(startLineGeo, startLineMat);
+  startLine.position.set(0, 0.13, 0);
+  startGate.add(startLine);
+  group.add(startGate);
 
   // 6. Ski Jump Ramps
   const ramps: JumpRamp[] = [];
@@ -1362,10 +1445,10 @@ export function buildTrackWorld(
 
   const postGeo = new THREE.CylinderGeometry(0.45, 0.54, 9.2, 12);
   const postMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe11d48,
-    roughness: 0.28,
-    metalness: 0.35,
-    clearcoat: 0.6,
+    color: 0x0f172a,
+    roughness: 0.3,
+    metalness: 0.32,
+    clearcoat: 0.55,
   });
   const bannerTex = createFinishBannerTexture(maxAnisotropy);
   const bannerGeo = new THREE.BoxGeometry(27, 2.7, 0.8);
