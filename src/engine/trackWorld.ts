@@ -1317,6 +1317,7 @@ export function buildTrackWorld(
   });
   const hazardChevronInst = new THREE.InstancedMesh(hazardChevronGeo, hazardChevronMat, rockCount * 2);
   hazardChevronInst.renderOrder = 2;
+  const hazardChevronCandidates: { z: number; localX: number; direction: number }[] = [];
   let placedHazardChevrons = 0;
 
   disposables.push(rockGeo, rockCapGeo, rockMat, rockCapMat, hazardChevronGeo, hazardChevronMat);
@@ -1359,18 +1360,11 @@ export function buildTrackWorld(
       TRACK_HALF_WIDTH - 2.2
     );
     [32, 22].forEach((warningOffset) => {
-      const markerZ = z - warningOffset;
-      const markerCx = trackCenterX(markerZ, curve);
-      const markerY =
-        trackElevationY(markerZ, curve) +
-        Math.pow(Math.abs(safeLocalX) / TRACK_HALF_WIDTH, 2.4) * 1.95 +
-        0.09;
-      dummy.position.set(markerCx + safeLocalX, markerY, markerZ);
-      dummy.rotation.set(-Math.PI / 2, trackTangentYaw(markerZ), 0);
-      dummy.scale.set(safeDirection * 1.55, 1, 1);
-      dummy.updateMatrix();
-      hazardChevronInst.setMatrixAt(placedHazardChevrons, dummy.matrix);
-      placedHazardChevrons += 1;
+      hazardChevronCandidates.push({
+        z: z - warningOffset,
+        localX: safeLocalX,
+        direction: safeDirection,
+      });
     });
 
     rocks.push({
@@ -1382,6 +1376,28 @@ export function buildTrackWorld(
     });
     placedRocks++;
   }
+  hazardChevronCandidates.forEach((candidate) => {
+    const markerCx = trackCenterX(candidate.z, curve);
+    const markerWorldX = markerCx + candidate.localX;
+    const blockedByRock = rocks.some(
+      (rock) =>
+        Math.abs(rock.z - candidate.z) < 2.4 &&
+        Math.abs(rock.x - markerWorldX) < rock.radius + 2.0
+    );
+    if (blockedByRock) return;
+
+    const markerY =
+      trackElevationY(candidate.z, curve) +
+      Math.pow(Math.abs(candidate.localX) / TRACK_HALF_WIDTH, 2.4) * 1.95 +
+      0.09;
+    dummy.position.set(markerWorldX, markerY, candidate.z);
+    dummy.rotation.set(-Math.PI / 2, trackTangentYaw(candidate.z), 0);
+    dummy.scale.set(candidate.direction * 1.55, 1, 1);
+    dummy.updateMatrix();
+    hazardChevronInst.setMatrixAt(placedHazardChevrons, dummy.matrix);
+    placedHazardChevrons += 1;
+  });
+
   rockInst.count = placedRocks;
   rockCapInst.count = placedRocks;
   hazardChevronInst.count = placedHazardChevrons;

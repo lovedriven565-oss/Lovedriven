@@ -280,7 +280,8 @@ const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', imp
 assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
     trackWorldSource.includes('[32, 22].forEach') &&
-    trackWorldSource.includes('safeDirection * 1.55'),
+    trackWorldSource.includes('blockedByRock') &&
+    trackWorldSource.includes('candidate.direction * 1.55'),
   true,
   'rocks get early directional warning chevrons before impact'
 );
