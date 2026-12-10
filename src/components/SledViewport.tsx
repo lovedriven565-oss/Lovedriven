@@ -1411,6 +1411,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let perfWindowFrames = 0;
     let highQualityWindowSec = 0;
     let lastUpgradeLevel = -1;
+    let pendingQualityUpgradeLevel: number | null = null;
     const upgradeFailedLevels = [false, false, false];
 
     const applyRenderQuality = (level: number) => {
@@ -1426,6 +1427,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       pGeo.setDrawRange(0, activeSnowfallCount);
       streakGeo.setDrawRange(0, activeStreakCount * 2);
       qualityShiftCooldownSec = 2.5;
+    };
+
+    const applyPendingQualityUpgrade = () => {
+      if (pendingQualityUpgradeLevel === null) return;
+      const targetLevel = pendingQualityUpgradeLevel;
+      pendingQualityUpgradeLevel = null;
+      applyRenderQuality(targetLevel);
+      lastUpgradeLevel = targetLevel;
+      highQualityWindowSec = 0;
     };
 
     const updateAdaptiveQuality = (rawDelta: number, racing: boolean) => {
@@ -1445,6 +1455,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         if (lastUpgradeLevel === renderQualityLevel) {
           upgradeFailedLevels[renderQualityLevel] = true;
         }
+        pendingQualityUpgradeLevel = null;
         lastUpgradeLevel = -1;
         applyRenderQuality(renderQualityLevel + 1);
         highQualityWindowSec = 0;
@@ -1456,8 +1467,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           qualityShiftCooldownSec <= 0 &&
           !upgradeFailedLevels[targetLevel]
         ) {
-          applyRenderQuality(targetLevel);
-          lastUpgradeLevel = targetLevel;
+          pendingQualityUpgradeLevel = targetLevel;
           highQualityWindowSec = 0;
         }
       } else {
@@ -2007,7 +2017,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       scenicLoaderZ = sim.z;
       pumpScenicDecorLoads();
-      updateAdaptiveQuality(rawDelta, curPhase === 'racing');
+      if (curPhase !== 'racing' || sim.countdownTimer > 0 || sim.finished) {
+        applyPendingQualityUpgrade();
+      }
+      updateAdaptiveQuality(
+        rawDelta,
+        curPhase === 'racing' && sim.countdownTimer <= 0 && !sim.finished
+      );
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
       const racersVisible = curPhase !== 'menu';

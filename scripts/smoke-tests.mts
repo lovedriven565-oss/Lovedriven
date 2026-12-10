@@ -277,6 +277,13 @@ assert.equal(
   true,
   'plateau speed cues scale with speed before nitro'
 );
+assert.equal(
+  sledViewportSource.includes('pendingQualityUpgradeLevel = targetLevel') &&
+    sledViewportSource.includes('applyPendingQualityUpgrade') &&
+    sledViewportSource.includes("curPhase === 'racing' && sim.countdownTimer <= 0 && !sim.finished"),
+  true,
+  'adaptive quality upgrades are deferred outside active racing and countdown load does not trigger downgrades'
+);
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
