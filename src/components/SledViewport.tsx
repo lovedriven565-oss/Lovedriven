@@ -1753,7 +1753,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       if (hitStopActive) {
         sim.hitStopTimer = Math.max(0, sim.hitStopTimer - rawDelta);
       }
-      const gameplayPaused = propsRef.current.paused && propsRef.current.phase === 'racing';
+      const gameplayPaused =
+        propsRef.current.paused && propsRef.current.phase === 'racing' && !propsRef.current.isOnlineDuel;
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach(({ mixer, placementZ }) => {

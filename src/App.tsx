@@ -402,7 +402,7 @@ export default function App() {
     }
 
     const pauseForBackground = () => {
-      setRacePaused(true);
+      if (!isOnlineRaceActive) setRacePaused(true);
       soundEngine.suspend();
     };
     const onVisibilityChange = () => {
@@ -422,7 +422,7 @@ export default function App() {
       tg?.offEvent?.('deactivated', pauseForBackground);
       tg?.offEvent?.('activated', onVisibilityChange);
     };
-  }, [phase, racePaused]);
+  }, [phase, racePaused, isOnlineRaceActive]);
 
   useEffect(() => {
     const tg = getTelegramWebApp();
@@ -443,8 +443,10 @@ export default function App() {
 
     const handleBack = () => {
       if (phase === 'racing') {
-        setRacePaused(true);
-        soundEngine.suspend();
+        if (!isOnlineRaceActive) {
+          setRacePaused(true);
+          soundEngine.suspend();
+        }
         return;
       }
       if (phase === 'finished') {
@@ -471,7 +473,7 @@ export default function App() {
       backButton.offClick?.(handleBack);
       if (shouldShow) backButton.hide?.();
     };
-  }, [phase, activeTab]);
+  }, [phase, activeTab, isOnlineRaceActive]);
 
   useEffect(() => {
     const initialProfile = profile;
