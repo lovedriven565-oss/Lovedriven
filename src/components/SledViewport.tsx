@@ -1352,6 +1352,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
     let gameplayElapsed = 0;
     let pendingPerfectLanding = false;
+    const FIXED_RACE_STEP = 1 / 60;
+    const MAX_RACE_FRAME_TIME = FIXED_RACE_STEP * 4;
+    let raceStepAccumulator = 0;
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -1483,6 +1486,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.currentZonePhase = 'plateau';
       gameplayElapsed = 0;
       pendingPerfectLanding = false;
+      raceStepAccumulator = 0;
       snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
@@ -1744,7 +1748,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       const gameplayPaused = propsRef.current.paused && propsRef.current.phase === 'racing';
       const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
-      gameplayElapsed += dt;
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach(({ mixer, placementZ }) => {
         if (placementZ - sim.z < 240) mixer.update(dt);
@@ -1757,7 +1760,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       updateAdaptiveQuality(rawDelta, curPhase === 'racing');
       updateSnowFoxMascot(dt, elapsedGlobal, curPhase);
       snowFoxMixer?.update(dt);
-      const raceClockDt = propsRef.current.isOnlineDuel ? rawDelta : gameplayPaused ? 0 : dt;
       const racersVisible = curPhase !== 'menu';
       ghostRigs.forEach((g) => {
         g.rig.root.visible = racersVisible;
@@ -1943,8 +1945,16 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         headLight.target.position.set(cx, cy - 3.5, sceneZ + 22);
         headLight.target.updateMatrixWorld();
       } else if (curPhase === 'racing') {
+        raceStepAccumulator = Math.min(
+          raceStepAccumulator + dt,
+          MAX_RACE_FRAME_TIME
+        );
+        while (raceStepAccumulator >= FIXED_RACE_STEP && !sim.finished) {
+          raceStepAccumulator -= FIXED_RACE_STEP;
+          const dt = FIXED_RACE_STEP;
+          gameplayElapsed += dt;
         if (sim.countdownTimer > 0) {
-          sim.countdownTimer -= raceClockDt;
+          sim.countdownTimer -= dt;
           const sec = Math.ceil(sim.countdownTimer);
           if (sec < sim.lastBeepSec && sec >= 1) {
             sim.lastBeepSec = sec;
@@ -1960,7 +1970,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
         const isActive = sim.countdownTimer <= 0 && !sim.finished;
         if (isActive) {
-          sim.elapsedTime += raceClockDt;
+          sim.elapsedTime += dt;
 
           let targetSteer = 0;
           if (input.leftKey) targetSteer += 1;
@@ -2839,7 +2849,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               recordedGhost,
             });
           }
-        } else {
+        } else if (!sim.finished) {
           const cx = trackCenterX(0, trackWorld.curve);
           const cy = trackElevationY(0, trackWorld.curve);
           sledRig.root.position.set(cx, cy + 0.02, 0);
@@ -2888,6 +2898,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             zoneLabel: ZONE_LABELS.plateau,
           });
         }
+        if (sim.finished) raceStepAccumulator = 0;
+      }
       }
 
       syncMasterLine();
