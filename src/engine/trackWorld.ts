@@ -1277,7 +1277,7 @@ export function buildTrackWorld(
   const rockGeo = new THREE.DodecahedronGeometry(1.1, 1);
   const rockCapGeo = new THREE.SphereGeometry(0.88, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52);
   const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x3f536b,
+    color: 0xffffff,
     map: rockAlbedoTex,
     normalMap: rockNormalTex,
     normalScale: new THREE.Vector2(0.9, 0.9),
@@ -1350,7 +1350,7 @@ export function buildTrackWorld(
     dummy.updateMatrix();
     rockCapInst.setMatrixAt(placedRocks, dummy.matrix);
 
-    tintColor.setHex(rng() > 0.4 ? 0x7c8ea3 : 0x526378);
+    tintColor.setHex(rng() > 0.4 ? 0xbcc9d8 : 0x9fb1c4);
     rockInst.setColorAt(placedRocks, tintColor);
 
     const safeDirection = localX > 0 ? -1 : 1;

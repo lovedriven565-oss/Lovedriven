@@ -50,6 +50,7 @@ import {
 import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
 import { advanceTutorialStep, shouldHideCompletedTutorial, type TutorialStep } from './utils/tutorial';
+import { formatRuCount } from './utils/format';
 import {
   decodeChallengeToken,
   fetchShortChallenge,
@@ -1052,14 +1053,14 @@ export default function App() {
       const successMessages: string[] = [];
       if (dailyGoalAdvance.newlyCompleted) {
         successMessages.push(
-          `Цель дня выполнена: +${dailyGoalAdvance.goal.rewardFrost} FROST и +${dailyGoalAdvance.goal.rewardCrystals} кристалл`
+          `Цель дня выполнена: +${dailyGoalAdvance.goal.rewardFrost} FROST и +${formatRuCount(dailyGoalAdvance.goal.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}`
         );
       }
       if (newlyRestoredNodes.length > 0) {
         successMessages.push(
           newlyRestoredNodes.length === 1
             ? `Деревня восстановлена: ${newlyRestoredNodes[0].title}`
-            : `Деревня оживает: +${newlyRestoredNodes.length} улучшения`
+            : `Деревня оживает: +${formatRuCount(newlyRestoredNodes.length, 'улучшение', 'улучшения', 'улучшений')}`
         );
       }
       if (successMessages.length > 0) {
@@ -1445,32 +1446,34 @@ export default function App() {
                           hapticSelection();
                           setActiveTab(t.id);
                         }}
-                        className={`min-h-[44px] px-1.5 sm:px-2 py-2 rounded-xl flex items-center justify-center gap-1.5 text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                        className={`min-h-[44px] px-1.5 sm:px-2 py-1.5 rounded-xl flex flex-col min-[420px]:flex-row items-center justify-center gap-0.5 min-[420px]:gap-1.5 text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                           active
                             ? 'bg-sky-400 text-slate-950'
                             : 'bg-slate-900/70 text-slate-300 hover:text-white hover:bg-slate-800'
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span className="hidden min-[420px]:inline">{t.label}</span>
-                        {unclaimedQuests > 0 && (
-                          <span
-                            className={`font-mono-num text-[11px] font-bold ${
-                              active ? 'text-slate-900' : 'text-amber-400'
-                            }`}
-                          >
-                            +{unclaimedQuests}
-                          </span>
-                        )}
-                        {roomPlayersCount > 0 && (
-                          <span
-                            className={`font-mono-num text-[11px] font-bold ${
-                              active ? 'text-slate-900' : 'text-emerald-400'
-                            }`}
-                          >
-                            {roomPlayersCount}
-                          </span>
-                        )}
+                        <span className="flex items-center gap-1 text-[9px] leading-none min-[420px]:text-xs sm:text-sm">
+                          {t.label}
+                          {unclaimedQuests > 0 && (
+                            <span
+                              className={`font-mono-num text-[10px] font-bold ${
+                                active ? 'text-slate-900' : 'text-amber-400'
+                              }`}
+                            >
+                              +{unclaimedQuests}
+                            </span>
+                          )}
+                          {roomPlayersCount > 0 && (
+                            <span
+                              className={`font-mono-num text-[10px] font-bold ${
+                                active ? 'text-slate-900' : 'text-emerald-400'
+                              }`}
+                            >
+                              {roomPlayersCount}
+                            </span>
+                          )}
+                        </span>
                       </button>
                     );
                   })}

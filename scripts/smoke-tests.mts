@@ -17,14 +17,20 @@ import {
 } from '../src/data/gameData';
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
 import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
+import { formatRuCount, pluralizeRu } from '../src/utils/format';
 import type { GhostRun, RunSummary } from '../src/types/game';
 
 assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
+assert.equal(pluralizeRu(1, 'кристалл', 'кристалла', 'кристаллов'), 'кристалл');
+assert.equal(pluralizeRu(3, 'кристалл', 'кристалла', 'кристаллов'), 'кристалла');
+assert.equal(pluralizeRu(5, 'улучшение', 'улучшения', 'улучшений'), 'улучшений');
+assert.equal(formatRuCount(2, 'трюк', 'трюка', 'трюков'), '2 трюка');
 
 for (const [id, track] of Object.entries(TRACK_CONFIGS)) {
   assert.ok(track.length > 3000, `${id} has a race-length track`);
   assert.ok(track.zoneCutoffs[0] > 0.2 && track.zoneCutoffs[0] < track.zoneCutoffs[1], `${id} zone order`);
   assert.ok(track.zoneCutoffs[1] < 0.9, `${id} leaves a village finale`);
+  assert.equal(track.difficultyLabel.includes('FROST'), false, `${id} keeps compact difficulty labels`);
 }
 
 for (const skin of Object.values(SLED_SKINS)) {
@@ -251,6 +257,17 @@ assert.equal(
   'floating toast never overlaps the results modal'
 );
 assert.equal(postRunSource.includes('rewardNotice'), true, 'finish rewards render inside the results flow');
+assert.equal(
+  appSource.includes('flex flex-col min-[420px]:flex-row') && appSource.includes('text-[9px] leading-none'),
+  true,
+  'bottom navigation keeps readable labels at 360px'
+);
+assert.equal(
+  postRunSource.includes('№{summary.rankPosition} из {summary.totalRacers}') &&
+    postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
+  true,
+  'post-run compact stats avoid awkward abbreviations and use Russian plural forms'
+);
 
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
 assert.equal(
@@ -291,6 +308,11 @@ assert.equal(
   true,
   'adaptive quality upgrades are deferred outside active racing and countdown load does not trigger downgrades'
 );
+assert.equal(
+  sledViewportSource.includes('menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.78'),
+  true,
+  'menu orbit stays on the scenic downhill side instead of rotating into empty plateau views'
+);
 const sledBuilderSource = readFileSync(new URL('../src/engine/sledBuilder.ts', import.meta.url), 'utf8');
 assert.equal(
   sledBuilderSource.includes('sprite.scale.set(1.62, 0.41, 1)') &&
@@ -308,6 +330,28 @@ assert.equal(
     trackWorldSource.includes('candidate.direction * 2.2'),
   true,
   'rocks get early directional warning chevrons before impact'
+);
+assert.equal(
+  trackWorldSource.includes('color: 0xffffff,\n    map: rockAlbedoTex') &&
+    trackWorldSource.includes('0xbcc9d8') &&
+    trackWorldSource.includes('0x9fb1c4'),
+  true,
+  'granite rocks keep readable blue-gray albedo instead of multiplying into near-black silhouettes'
+);
+
+const bottomPanelsSource = readFileSync(new URL('../src/components/BottomPanels.tsx', import.meta.url), 'utf8');
+assert.equal(
+  bottomPanelsSource.includes('placeholder="Код друга (ICE42)"') &&
+    bottomPanelsSource.includes('`${cost} FROST`') &&
+    bottomPanelsSource.includes('hidden min-[420px]:inline"> · {SLED_SKINS[entry.skinId].name}</span>'),
+  true,
+  'menu panels keep duel entry, upgrade currency, and league rows legible on compact screens'
+);
+const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+assert.equal(
+  indexHtml.includes('Запускаем снежный спуск…') && indexHtml.includes('icechute-load'),
+  true,
+  'the app shell shows branded loading feedback before React mounts'
 );
 
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');

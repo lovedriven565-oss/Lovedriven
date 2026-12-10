@@ -1318,7 +1318,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     for (let i = 0; i < particleCount; i++) {
       pOffsets[i * 3] = (Math.random() - 0.5) * 38;
       pOffsets[i * 3 + 1] = Math.random() * 17;
-      pOffsets[i * 3 + 2] = (Math.random() - 0.2) * 56;
+      pOffsets[i * 3 + 2] = 4 + Math.random() * 42;
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
@@ -1326,9 +1326,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const pMat = new THREE.PointsMaterial({
       color: 0xffffff,
       map: snowSpriteTex,
-      size: 0.36,
+      size: 0.3,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.68,
       depthWrite: false,
     });
     const snowParticles = new THREE.Points(pGeo, pMat);
@@ -2222,12 +2222,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           camera.lookAt(cx, cy + 0.82, sceneZ - 5.6);
         } else {
           const camDist = 5.3;
+          const menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.78;
           camera.position.set(
-            cx + Math.sin(sim.orbitAngle) * camDist,
+            cx + Math.sin(menuOrbitAngle) * camDist,
             cy + 2.2,
-            sceneZ + Math.cos(sim.orbitAngle) * camDist
+            sceneZ + Math.cos(menuOrbitAngle) * camDist
           );
-          camera.lookAt(cx, cy + 0.78, sceneZ);
+          camera.lookAt(cx, cy + 0.82, sceneZ + 1.6);
         }
         const targetSceneFov = replaySample
           ? 58 + THREE.MathUtils.clamp(replaySample.speed / 68, 0, 1) * 8 + (replaySample.nitro ? 5 : 0)

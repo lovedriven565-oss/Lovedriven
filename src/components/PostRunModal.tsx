@@ -17,6 +17,7 @@ import {
   shareResultToStory,
   shareViaTelegram,
 } from '../utils/telegram';
+import { formatRuCount } from '../utils/format';
 
 function getCoachTips(summary: RunSummary): string[] {
   const tips: string[] = [];
@@ -156,7 +157,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <div className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-400 whitespace-nowrap">
               <Trophy className="w-4 h-4" />
               <span className="min-[420px]:hidden">
-                {summary.rankPosition}/{summary.totalRacers} место
+                №{summary.rankPosition} из {summary.totalRacers}
               </span>
               <span className="hidden min-[420px]:inline">
                 {summary.rankPosition} место из {summary.totalRacers}
@@ -164,7 +165,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             </div>
             {summary.beatFriendName && (
               <div className="text-xs font-semibold text-emerald-400 mt-1">
-                Вы обогнали {summary.beatFriendName}!
+                Ты обогнал {summary.beatFriendName}!
               </div>
             )}
           </div>
@@ -178,8 +179,8 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
 
         {isFirstFinish && !summary.isOnlineDuel && (
           <div className="mt-4 overflow-hidden rounded-xl border border-orange-300/25 bg-gradient-to-br from-orange-400/18 via-slate-900/90 to-sky-500/12">
-            <div className="flex items-center gap-3 p-3.5">
-              <svg viewBox="0 0 96 72" className="h-16 w-20 shrink-0" aria-hidden="true">
+            <div className="flex items-center gap-2.5 p-2.5">
+              <svg viewBox="0 0 96 72" className="h-10 w-[52px] shrink-0 self-center" aria-hidden="true">
                 <path d="M18 28 L28 6 L39 25 Z" fill="#c2410c" />
                 <path d="M78 28 L68 6 L57 25 Z" fill="#c2410c" />
                 <path d="M22 28 C24 12 72 12 74 28 C76 45 64 58 48 58 C32 58 20 45 22 28 Z" fill="#ea580c" />
@@ -194,15 +195,12 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-orange-300">
                   Первый финиш · лиса у деревни
                 </div>
-                <div className="mt-1 text-sm font-bold leading-snug text-white">
-                  «Ты довёз сани до огней деревни. Жители уже вышли посмотреть.»
-                </div>
-                <div className="mt-1 text-[11px] leading-relaxed text-orange-100/75">
-                  Чистые заезды будут зажигать фонари, ремонтировать мост и возвращать жителей у финиша.
+                <div className="mt-0.5 text-[13px] font-bold leading-snug text-white">
+                  «Деревня уже вышла встречать твой первый финиш.»
                 </div>
               </div>
             </div>
-            <div className="flex h-2.5">
+            <div className="flex h-1.5">
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className={`flex-1 ${i % 2 === 0 ? 'bg-amber-300/70' : 'bg-sky-300/45'}`} />
               ))}
@@ -321,10 +319,10 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
             <div className="text-slate-400">Обгоны и трюки</div>
             <div className="font-mono-num text-base font-bold text-white mt-0.5">
-              {summary.overtakes} обг. · {summary.tricksDone} трюк.
+              {formatRuCount(summary.overtakes, 'обгон', 'обгона', 'обгонов')} · {formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')}
             </div>
             <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
-              {summary.crashCount} удар. · {summary.nearMissCount} впритирку
+              {formatRuCount(summary.crashCount, 'удар', 'удара', 'ударов')} · {summary.nearMissCount} впритирку
             </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
@@ -453,7 +451,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             className="min-h-[48px] w-full rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-sm flex items-center justify-center gap-2 transition-transform"
           >
             <Share2 className="w-4 h-4" />
-            Вызвать друзей на моего призрака в Telegram
+            Вызвать друзей в Telegram
           </button>
 
           {canShareToStory() && (

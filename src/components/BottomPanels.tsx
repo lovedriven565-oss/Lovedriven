@@ -45,6 +45,7 @@ import {
   saveShortChallenge,
   shareViaTelegram,
 } from '../utils/telegram';
+import { formatRuCount } from '../utils/format';
 
 interface BottomPanelsProps {
   activeTab: ActiveTab;
@@ -146,7 +147,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             <div className="font-display text-lg font-extrabold text-white truncate">{activeTrack.name}</div>
             <div className="text-[11px] text-slate-300 truncate">
               {activeTrack.length} м · {activeTrack.difficultyLabel}
-              {trackBest !== null ? ` · рекорд ${trackBest.toFixed(2)}с` : ''}
+              {trackBest !== null ? <span className="hidden min-[420px]:inline"> · рекорд {trackBest.toFixed(2)}с</span> : null}
             </div>
           </div>
           <button
@@ -204,7 +205,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               Снежный подарок · день {dailyGift.streak}
             </div>
             <div className="text-[11px] text-slate-300 mt-0.5">
-              {dailyGift.reward.frost} FROST + {dailyGift.reward.crystals} кристалл · серия растёт каждый день
+              +{dailyGift.reward.frost} FROST · +{formatRuCount(dailyGift.reward.crystals, 'кристалл', 'кристалла', 'кристаллов')}
             </div>
           </div>
           <button
@@ -233,7 +234,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </div>
             <div className="text-sm font-semibold text-white mt-0.5 truncate">{dailyGoal.title}</div>
             <div className="text-[11px] text-slate-400 mt-0.5">
-              Награда: {dailyGoal.rewardFrost} FROST + {dailyGoal.rewardCrystals} кристалл
+              Награда: {dailyGoal.rewardFrost} FROST + {formatRuCount(dailyGoal.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}
             </div>
           </div>
           <div className="text-right shrink-0">
@@ -481,16 +482,16 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div>
             <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Swords className="w-4 h-4 text-sky-400" />
-              Живая онлайн-дуэль с другом
+              Дуэль с другом
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Реальный совместный заезд по WebSocket: обгоны и ледяные волны, без рейтинга и валюты.
+              Один спуск, два соперника: обгоны и ледяные волны в реальном времени.
             </p>
           </div>
 
           <span className="text-[11px] font-mono-num text-slate-400">
             {wsStatus === 'connected'
-              ? 'Сервер подключён'
+              ? 'Онлайн'
               : wsStatus === 'connecting'
                 ? 'Подключение...'
                 : 'Офлайн'}
@@ -535,18 +536,15 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </div>
 
           {/* Join by Code */}
-          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3.5 space-y-2.5">
-            <div className="text-sm font-bold text-white">Войти по коду друга</div>
-            <p className="text-xs text-slate-400">
-              Введи 5-значный код комнаты или открой приглашение прямо в Telegram.
-            </p>
+          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 maxLength={6}
                 value={joinCodeInput}
                 onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                placeholder="Код (напр. ICE42)"
+                placeholder="Код друга (ICE42)"
+                aria-label="Код комнаты друга"
                 className="min-h-[44px] flex-1 min-w-0 rounded-xl bg-slate-950 border border-white/15 px-3 text-sm font-mono-num text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
               />
               <button
@@ -589,7 +587,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-400 mb-2.5">
-            В онлайн-дуэлях тюнинг нормализуется: решают линия, трюки и слипстрим, а не кошелёк.
+            В дуэлях сила сравнивается: решают линия, трюки и слипстрим, а не кошелёк.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -634,7 +632,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                           : 'bg-slate-800 text-slate-400'
                     }`}
                   >
-                    {isMax ? 'МАКС' : `${cost} F`}
+                    {isMax ? 'МАКС' : `${cost} FROST`}
                   </button>
                 </div>
               );
@@ -805,7 +803,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       {entry.name} {entry.isPlayer ? '(Вы)' : ''}
                     </div>
                     <div className="text-xs text-slate-400 truncate">
-                      {entry.handle} · {SLED_SKINS[entry.skinId].name}
+                      {entry.handle}
+                      <span className="hidden min-[420px]:inline"> · {SLED_SKINS[entry.skinId].name}</span>
                     </div>
                   </div>
                 </div>
@@ -1073,15 +1072,15 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
         <div>
           <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-sky-400" />
-            Упряжка и реферальный буст
+            Упряжка друзей
           </h3>
           <p className="text-xs text-slate-300 mt-0.5">
-            Ссылка приглашения уже реальная. FROST-бонус будет начисляться только после серверного подтверждения друга.
+            Позови друзей: бонус засчитается, когда друг впервые откроет игру по твоей ссылке.
           </p>
         </div>
 
         <div className="text-left sm:text-right shrink-0">
-          <div className="text-xs text-slate-400">Проверенных друзей</div>
+          <div className="text-xs text-slate-400">Друзей в упряжке</div>
           <div className="font-mono-num text-xl font-bold text-amber-400">
             {profile.squad.length}
           </div>
@@ -1096,7 +1095,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           className="min-h-[44px] flex-1 px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap"
         >
           <Share2 className="w-4 h-4" />
-          Пригласить или вызвать в Telegram
+          Пригласить в Telegram
         </button>
 
         <button
@@ -1113,7 +1112,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
       <div className="divide-y divide-white/10 rounded-xl bg-slate-900/90 border border-white/10 overflow-hidden">
         {profile.squad.length === 0 && (
           <div className="px-4 py-4 text-sm text-slate-400">
-            Пока нет подтверждённых друзей. Отправьте ссылку — без фейковых бонусов и ботов.
+            Пока в упряжке никого нет. Отправь ссылку другу — первый общий заезд уже близко.
           </div>
         )}
         {profile.squad.map((m) => (
@@ -1131,7 +1130,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               <div className="font-mono-num text-xs font-bold text-amber-400">
                 +{m.earnedForYou} FROST
               </div>
-              <div className="text-[11px] text-slate-400">ваш кэшбэк</div>
+              <div className="text-[11px] text-slate-400">твой бонус</div>
             </div>
           </div>
         ))}
