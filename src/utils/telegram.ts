@@ -414,7 +414,7 @@ export function shareResultToStory(input: {
   const tg = getTelegramWebApp();
   if (!tg?.shareToStory || !isTelegramVersionAtLeast(tg, '7.8')) return false;
   try {
-    const mediaUrl = new URL('/story-card.svg', window.location.origin).toString();
+    const mediaUrl = new URL('/story-card.png', window.location.origin).toString();
     tg.shareToStory(mediaUrl, {
       text: `Ледяной Желоб · ${input.trackName} · ${input.finishTime.toFixed(2)}с`,
       widget_link: {
