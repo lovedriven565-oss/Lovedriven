@@ -5,6 +5,7 @@ interface TelegramUserRaw {
   first_name?: string;
   last_name?: string;
   username?: string;
+  is_premium?: boolean;
 }
 
 interface TelegramBackButton {
@@ -403,7 +404,11 @@ export async function fetchShortChallenge(shortId: string): Promise<GhostRun | n
 
 export function canShareToStory(): boolean {
   const tg = getTelegramWebApp();
-  return Boolean(tg?.shareToStory && isTelegramVersionAtLeast(tg, '7.8'));
+  return Boolean(
+    tg?.shareToStory &&
+      tg.initDataUnsafe?.user?.is_premium &&
+      isTelegramVersionAtLeast(tg, '7.8')
+  );
 }
 
 export function shareResultToStory(input: {
@@ -412,7 +417,7 @@ export function shareResultToStory(input: {
   challengeUrl: string;
 }): boolean {
   const tg = getTelegramWebApp();
-  if (!tg?.shareToStory || !isTelegramVersionAtLeast(tg, '7.8')) return false;
+  if (!canShareToStory() || !tg?.shareToStory) return false;
   try {
     const mediaUrl = new URL('/story-card.png', window.location.origin).toString();
     tg.shareToStory(mediaUrl, {
