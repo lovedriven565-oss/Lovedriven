@@ -248,6 +248,12 @@ assert.equal(
   'trick rewards are earned by completed landings and incomplete flips carry a speed penalty'
 );
 assert.equal(
+  sledViewportSource.includes('sim.tricksDone += completedFlips') &&
+    sledViewportSource.includes('for (let flipIndex = 1; flipIndex <= completedFlips; flipIndex++)'),
+  true,
+  'clean double flips credit and charge both completed rotations'
+);
+assert.equal(
   sledViewportSource.includes('countdownMix * 1.15') && sledViewportSource.includes('countdownMix * 0.45'),
   true,
   'camera dollies in during countdown for start anticipation'

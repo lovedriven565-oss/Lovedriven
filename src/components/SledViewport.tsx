@@ -2648,11 +2648,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (completedFlipLanding) {
                 const completedFlips = attemptedFlips;
                 const isDouble = completedFlips === 2;
-                sim.tricksDone += 1;
-                bumpCombo();
-                const bonusFrost = (isDouble ? 45 : 25) * sim.comboCount;
-                sim.nitroCharge = Math.min(100, sim.nitroCharge + (isDouble ? 35 : 30));
-                sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
+                sim.tricksDone += completedFlips;
+                let bonusFrost = 0;
+                for (let flipIndex = 1; flipIndex <= completedFlips; flipIndex++) {
+                  bumpCombo();
+                  const isSecondFlip = flipIndex === 2;
+                  bonusFrost += (isSecondFlip ? 45 : 25) * sim.comboCount;
+                  sim.nitroCharge = Math.min(100, sim.nitroCharge + (isSecondFlip ? 35 : 30));
+                  sim.waveCharge = Math.min(100, sim.waveCharge + (isSecondFlip ? 35 : 20));
+                }
                 sim.frostEarned += bonusFrost;
                 if (!replayHighlightCandidate || completedFlips >= replayHighlightCandidate.priority) {
                   replayHighlightCandidate = {
