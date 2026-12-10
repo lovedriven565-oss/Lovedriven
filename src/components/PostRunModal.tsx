@@ -180,7 +180,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         )}
 
-        {newlyRestoredNodes.length > 0 && !summary.isOnlineDuel && (
+        {newlyRestoredNodes.length > 0 && (
           <div className="mt-4 overflow-hidden rounded-xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/14 via-slate-900/95 to-amber-400/10">
             <div className="relative px-3.5 pt-3.5">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
