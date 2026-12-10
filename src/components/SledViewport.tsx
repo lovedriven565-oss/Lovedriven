@@ -1724,10 +1724,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
       const startCx = trackCenterX(0, trackWorld.curve);
       const startY = trackElevationY(0, trackWorld.curve);
-      camera.position.set(startCx, startY + 3.45, -7.4);
+      camera.position.set(startCx + 0.55, startY + 3.9, -8.25);
       const startAheadY = trackElevationY(20, trackWorld.curve);
       camera.lookAt(trackCenterX(20, trackWorld.curve) * 0.28 + startCx * 0.72, startAheadY + 1.45, 20);
-      camera.fov = 62;
+      camera.fov = 60;
       camera.updateProjectionMatrix();
 
       replayFrames.length = 0;
@@ -3300,18 +3300,18 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           (boostHot ? 12 : 0) +
           (sim.wasInSlipstream ? 3 : 0) +
           (sim.comboCount >= 5 ? 3 : 0) -
-          countdownMix * 4;
+          countdownMix * 6;
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, renderDt);
         camera.updateProjectionMatrix();
 
-        const camBack = 6.25 - renderSpeedNorm * 1.1 - (boostHot ? 0.32 : 0) + countdownMix * 1.15;
-        const camUp = 3.0 - renderSpeedNorm * 0.75 - (boostHot ? 0.16 : 0) + sim.camBounceY + countdownMix * 0.45;
+        const camBack = 6.25 - renderSpeedNorm * 1.1 - (boostHot ? 0.32 : 0) + countdownMix * 2.0;
+        const camUp = 3.0 - renderSpeedNorm * 0.75 - (boostHot ? 0.16 : 0) + sim.camBounceY + countdownMix * 0.9;
         const speedVibration = sim.airborne ? 0 : renderSpeedNorm * renderSpeedNorm * (boostHot ? 0.075 : 0.055);
         const shakeAmp = sim.camShake + speedVibration;
         const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const desiredCamPos = _vecA.set(
-          renderWorldX - renderVx * 0.08 + shakeX,
+          renderWorldX - renderVx * 0.08 + countdownMix * 0.55 + shakeX,
           renderY + camUp + shakeY,
           renderZ - camBack
         );

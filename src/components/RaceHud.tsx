@@ -100,13 +100,16 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <div className="font-mono-num text-lg min-[420px]:text-xl font-bold text-white leading-none whitespace-nowrap">
               {telemetry.speedKmh} <span className="text-xs font-medium text-slate-400">км/ч</span>
             </div>
-            <div className="mt-1 flex items-center justify-end gap-2 text-xs font-mono-num">
+            <div className="mt-1 flex items-center justify-end gap-2 text-[10px] min-[420px]:text-xs font-mono-num">
               {telemetry.comboCount > 1 && (
                 <span className={`font-bold ${telemetry.feverMode ? 'text-amber-300' : 'text-sky-300'}`}>
                   ×{telemetry.comboCount}
                 </span>
               )}
-              <span className="text-amber-400 truncate">+{telemetry.frostEarned} FROST</span>
+              <span className="text-amber-400 whitespace-nowrap">
+                +{telemetry.frostEarned}
+                <span className="hidden min-[420px]:inline"> FROST</span>
+              </span>
             </div>
           </div>
 

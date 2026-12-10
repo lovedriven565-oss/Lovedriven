@@ -1358,7 +1358,7 @@ export function buildTrackWorld(
       -TRACK_HALF_WIDTH + 2.2,
       TRACK_HALF_WIDTH - 2.2
     );
-    [18, 13].forEach((warningOffset) => {
+    [32, 22].forEach((warningOffset) => {
       const markerZ = z - warningOffset;
       const markerCx = trackCenterX(markerZ, curve);
       const markerY =
@@ -1367,7 +1367,7 @@ export function buildTrackWorld(
         0.09;
       dummy.position.set(markerCx + safeLocalX, markerY, markerZ);
       dummy.rotation.set(-Math.PI / 2, trackTangentYaw(markerZ), 0);
-      dummy.scale.set(safeDirection * 1.35, 1, 1);
+      dummy.scale.set(safeDirection * 1.55, 1, 1);
       dummy.updateMatrix();
       hazardChevronInst.setMatrixAt(placedHazardChevrons, dummy.matrix);
       placedHazardChevrons += 1;

@@ -223,6 +223,11 @@ assert.equal(
   true,
   'countdown is compact enough to keep the start gate visible'
 );
+assert.equal(
+  raceHudSource.includes('hidden min-[420px]:inline"> FROST') && raceHudSource.includes('text-[10px] min-[420px]:text-xs'),
+  true,
+  'compact speed card does not truncate large FROST gains at 360px'
+);
 const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 assert.equal(
   indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
@@ -259,10 +264,10 @@ assert.equal(
   'held keyboard keys cannot queue accidental repeated tricks'
 );
 assert.equal(
-  sledViewportSource.includes('countdownMix * 1.15') &&
-    sledViewportSource.includes('countdownMix * 0.45') &&
+  sledViewportSource.includes('countdownMix * 2.0') &&
+    sledViewportSource.includes('countdownMix * 0.9') &&
     sledViewportSource.includes("if (curPhase === 'racing' && !gameplayPaused && !sim.finished)") &&
-    sledViewportSource.includes('camera.position.set(startCx, startY + 3.45, -7.4)'),
+    sledViewportSource.includes('camera.position.set(startCx + 0.55, startY + 3.9, -8.25)'),
   true,
   'camera snaps to the start grid, then dollies in while countdown is visible'
 );
@@ -273,9 +278,11 @@ assert.equal(
 );
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
-  trackWorldSource.includes('hazardChevronInst') && trackWorldSource.includes('safeDirection * 1.35'),
+  trackWorldSource.includes('hazardChevronInst') &&
+    trackWorldSource.includes('[32, 22].forEach') &&
+    trackWorldSource.includes('safeDirection * 1.55'),
   true,
-  'rocks get directional warning chevrons before impact'
+  'rocks get early directional warning chevrons before impact'
 );
 
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
