@@ -2199,10 +2199,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             };
             trackWorld.ramps.forEach((ramp) => considerCue(ramp.z, 'Трамплин впереди — готовь трюк'));
             trackWorld.speedGates.forEach((gate) => {
-              if (!gate.passed) considerCue(gate.z, `Ворота впереди ${gate.x < currentWorldX ? 'слева' : 'справа'}`);
+              if (!gate.passed) considerCue(gate.z, `Ворота впереди ${gate.x < currentWorldX ? 'справа' : 'слева'}`);
             });
             trackWorld.boostPads.forEach((pad) => {
-              if (pad.triggeredCooldown <= 0) considerCue(pad.z, `Турбо-плита ${pad.x < currentWorldX ? 'слева' : 'справа'}`);
+              if (pad.triggeredCooldown <= 0) considerCue(pad.z, `Турбо-плита ${pad.x < currentWorldX ? 'справа' : 'слева'}`);
             });
             trackWorld.rollingBoulders.forEach((boulder) => {
               if (!boulder.hit) considerCue(boulder.z, 'Глыба идёт по склону — держи линию');
