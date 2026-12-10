@@ -7,11 +7,19 @@ export interface TutorialTelemetry {
   nitroActivations: number;
 }
 
-export function advanceTutorialStep(step: TutorialStep, telemetry: TutorialTelemetry): TutorialStep {
+export type TutorialBaseline = Omit<TutorialTelemetry, 'playerX'>;
+
+const ZERO_BASELINE: TutorialBaseline = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
+
+export function advanceTutorialStep(
+  step: TutorialStep,
+  telemetry: TutorialTelemetry,
+  baseline: TutorialBaseline = ZERO_BASELINE
+): TutorialStep {
   if (step === 'steer' && Math.abs(telemetry.playerX) >= 2.2) return 'rut';
-  if (step === 'rut' && telemetry.iceRutMeters >= 4) return 'trick';
-  if (step === 'trick' && telemetry.tricksDone > 0) return 'nitro';
-  if (step === 'nitro' && telemetry.nitroActivations > 0) return 'done';
+  if (step === 'rut' && telemetry.iceRutMeters - baseline.iceRutMeters >= 4) return 'trick';
+  if (step === 'trick' && telemetry.tricksDone > baseline.tricksDone) return 'nitro';
+  if (step === 'nitro' && telemetry.nitroActivations > baseline.nitroActivations) return 'done';
   return step;
 }
 

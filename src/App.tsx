@@ -321,6 +321,7 @@ export default function App() {
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
   const recordedDuelDiaryRunRef = useRef<string | null>(null);
   const tutorialDoneAtRef = useRef<number | null>(null);
+  const tutorialBaselineRef = useRef({ iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 });
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
   const latestProfileRef = useRef(profile);
@@ -633,6 +634,7 @@ export default function App() {
         setProfile((prev) => ({ ...prev, selectedTrack: msg.trackId }));
         setTutorialStep(null);
         tutorialDoneAtRef.current = null;
+        tutorialBaselineRef.current = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
         setTelemetry(buildInitialTelemetry(msg.trackId, true));
         setRunKey((k) => k + 1);
         setPhase('racing');
@@ -807,6 +809,7 @@ export default function App() {
     setRacePaused(false);
     setTutorialStep(profile.totalRuns === 0 ? 'steer' : null);
     tutorialDoneAtRef.current = null;
+    tutorialBaselineRef.current = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
     setDailySeed(getTodaySeed());
     setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
@@ -848,8 +851,13 @@ export default function App() {
       return;
     }
 
-    const nextStep = advanceTutorialStep(tutorialStep, telemetry);
+    const nextStep = advanceTutorialStep(tutorialStep, telemetry, tutorialBaselineRef.current);
     if (nextStep === tutorialStep) return;
+    tutorialBaselineRef.current = {
+      iceRutMeters: telemetry.iceRutMeters,
+      tricksDone: telemetry.tricksDone,
+      nitroActivations: telemetry.nitroActivations,
+    };
     if (nextStep === 'done') {
       tutorialDoneAtRef.current = telemetry.elapsedTime;
       soundEngine.playCrystal();

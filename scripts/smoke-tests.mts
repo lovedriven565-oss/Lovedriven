@@ -74,8 +74,24 @@ const idleTutorial = { playerX: 0, iceRutMeters: 0, tricksDone: 0, nitroActivati
 assert.equal(advanceTutorialStep('steer', idleTutorial), 'steer');
 assert.equal(advanceTutorialStep('steer', { ...idleTutorial, playerX: 2.3 }), 'rut');
 assert.equal(advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 4 }), 'trick');
+assert.equal(
+  advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 8 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
+  'rut'
+);
+assert.equal(
+  advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 10 }, { iceRutMeters: 6, tricksDone: 0, nitroActivations: 0 }),
+  'trick'
+);
 assert.equal(advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }), 'nitro');
+assert.equal(
+  advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }, { iceRutMeters: 0, tricksDone: 1, nitroActivations: 0 }),
+  'trick'
+);
 assert.equal(advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }), 'done');
+assert.equal(
+  advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }, { iceRutMeters: 0, tricksDone: 0, nitroActivations: 1 }),
+  'nitro'
+);
 assert.equal(shouldHideCompletedTutorial(10, 12.3), false);
 assert.equal(shouldHideCompletedTutorial(10, 12.5), true);
 
