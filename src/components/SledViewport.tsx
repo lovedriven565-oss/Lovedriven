@@ -1356,7 +1356,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let pendingPerfectLanding = false;
     const FIXED_RACE_STEP = 1 / 60;
     const MAX_RACE_FRAME_TIME = FIXED_RACE_STEP * 4;
+    const RACE_COUNTDOWN_SECONDS = 2.6;
     let raceStepAccumulator = 0;
+    let onlineRaceClock = 0;
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -1440,7 +1442,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.roll = 0;
       sim.camBankRoll = 0;
       sim.elapsedTime = 0;
-      sim.countdownTimer = 2.6;
+      sim.countdownTimer = RACE_COUNTDOWN_SECONDS;
       sim.lastBeepSec = 3;
       sim.nitroCharge = 45;
       sim.nitroTimer = 0;
@@ -1491,6 +1493,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       gameplayElapsed = 0;
       pendingPerfectLanding = false;
       raceStepAccumulator = 0;
+      onlineRaceClock = 0;
       snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
@@ -1949,6 +1952,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         headLight.target.position.set(cx, cy - 3.5, sceneZ + 22);
         headLight.target.updateMatrixWorld();
       } else if (curPhase === 'racing') {
+        if (propsRef.current.isOnlineDuel && !sim.finished) {
+          onlineRaceClock += rawDelta;
+        }
         raceStepAccumulator = Math.min(
           raceStepAccumulator + dt,
           MAX_RACE_FRAME_TIME
@@ -1974,7 +1980,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
         const isActive = sim.countdownTimer <= 0 && !sim.finished;
         if (isActive) {
-          sim.elapsedTime += dt;
+          sim.elapsedTime = propsRef.current.isOnlineDuel
+            ? Math.max(0, onlineRaceClock - RACE_COUNTDOWN_SECONDS)
+            : sim.elapsedTime + dt;
 
           let targetSteer = 0;
           if (input.leftKey) targetSteer += 1;
