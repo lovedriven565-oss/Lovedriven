@@ -204,19 +204,19 @@ function normalizeProfileSnapshot(
   const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
   const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost, ...storedMasterGhosts]);
   const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
-  const hasVerifiedSoloRecords = parsed.schemaVersion === PROFILE_SCHEMA_VERSION;
   return {
     ...defaults,
     ...parsedWithoutLegacyGhosts,
     schemaVersion: PROFILE_SCHEMA_VERSION,
     id: identity.id,
-    bestTime: hasVerifiedSoloRecords ? parsed.bestTime ?? defaults.bestTime : null,
-    bestTimes: hasVerifiedSoloRecords
-      ? {
-          ...defaults.bestTimes,
-          ...(parsed.bestTimes || {}),
-        }
-      : defaults.bestTimes,
+    bestTimes: {
+      ...defaults.bestTimes,
+      ...(parsed.bestTimes || {}),
+    },
+    verifiedBestTimes: {
+      ...defaults.verifiedBestTimes,
+      ...(parsed.verifiedBestTimes || {}),
+    },
     raceHistory: {
       ...defaults.raceHistory,
       ...(parsed.raceHistory || {}),
@@ -911,6 +911,16 @@ export default function App() {
           !runSummary.isOnlineDuel &&
           runSummary.trackId === 'glacier' &&
           (prev.bestTime === null || runSummary.finishTime < prev.bestTime);
+        const prevVerifiedTrackBest = prev.verifiedBestTimes?.[runSummary.trackId] ?? null;
+        const nextVerifiedTrackBest =
+          !runSummary.isOnlineDuel &&
+          (prevVerifiedTrackBest === null || runSummary.finishTime < prevVerifiedTrackBest)
+            ? runSummary.finishTime
+            : prevVerifiedTrackBest;
+        const isVerifiedGlacierBest =
+          !runSummary.isOnlineDuel &&
+          runSummary.trackId === 'glacier' &&
+          (prev.verifiedBestTime === null || runSummary.finishTime < prev.verifiedBestTime);
         const trackHistory = runSummary.isOnlineDuel
           ? (prev.raceHistory?.[runSummary.trackId] ?? [])
           : [
@@ -966,6 +976,11 @@ export default function App() {
           bestTimes: {
             ...prev.bestTimes,
             [runSummary.trackId]: nextTrackBest,
+          },
+          verifiedBestTime: isVerifiedGlacierBest ? runSummary.finishTime : prev.verifiedBestTime,
+          verifiedBestTimes: {
+            ...prev.verifiedBestTimes,
+            [runSummary.trackId]: nextVerifiedTrackBest,
           },
           raceHistory: {
             ...prev.raceHistory,

@@ -234,6 +234,8 @@ export interface PlayerProfile {
   schemaVersion: number;
   bestTime: number | null;
   bestTimes: Record<TrackModeId, number | null>;
+  verifiedBestTime: number | null;
+  verifiedBestTimes: Record<TrackModeId, number | null>;
   raceHistory: Record<TrackModeId, number[]>;
   masteryBadges: Record<TrackModeId, MasteryChallengeId[]>;
   selectedTrack: TrackModeId;

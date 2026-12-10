@@ -17,7 +17,7 @@ import {
   ZonePhase,
 } from '../types/game';
 
-export const PROFILE_SCHEMA_VERSION = 2;
+export const PROFILE_SCHEMA_VERSION = 3;
 export const TRACK_LENGTH = 2600;
 export const TRACK_HALF_WIDTH = 14.5;
 
@@ -960,15 +960,20 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
   const unlocked = new Set<VillageNodeId>(profile.restoredVillageNodes || []);
   const totalRunsAfter = profile.totalRuns + 1;
   const countsAsSoloRecord = !summary.isOnlineDuel;
-  const bestTimesAfter = {
-    ...profile.bestTimes,
+  const verifiedBestTimesAfter = {
+    ...profile.verifiedBestTimes,
     [summary.trackId]:
       countsAsSoloRecord &&
-      (profile.bestTimes?.[summary.trackId] === null || summary.finishTime < (profile.bestTimes?.[summary.trackId] ?? Infinity))
+      (profile.verifiedBestTimes?.[summary.trackId] === null ||
+        summary.finishTime < (profile.verifiedBestTimes?.[summary.trackId] ?? Infinity))
         ? summary.finishTime
-        : profile.bestTimes?.[summary.trackId] ?? null,
+        : profile.verifiedBestTimes?.[summary.trackId] ?? null,
   };
-  const tracksWithBest = Object.values(bestTimesAfter).filter((time) => time != null).length;
+  const tracksWithVerifiedBest = Object.values(verifiedBestTimesAfter).filter((time) => time != null).length;
+  const isVerifiedSoloRecord =
+    countsAsSoloRecord &&
+    (profile.verifiedBestTimes?.[summary.trackId] == null ||
+      summary.finishTime < (profile.verifiedBestTimes?.[summary.trackId] ?? Infinity));
 
   const isUnlocked = (id: VillageNodeId): boolean => {
     switch (id) {
@@ -981,7 +986,7 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
       case 'tree_decor':
         return summary.crystalsEarned >= 8;
       case 'resident_returns':
-        return countsAsSoloRecord && summary.isNewBest;
+        return isVerifiedSoloRecord;
       case 'tower_bell':
         return summary.trackId === 'village' || profile.bestTimes?.village != null;
       case 'firewood_stack':
@@ -995,7 +1000,7 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
       case 'rink_lights':
         return summary.trackId === 'peak' || profile.bestTimes?.peak != null;
       case 'village_square':
-        return totalRunsAfter >= 7 && tracksWithBest >= 3;
+        return totalRunsAfter >= 7 && tracksWithVerifiedBest >= 3;
     }
   };
 
@@ -1013,6 +1018,14 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     starsPassActive: false,
     bestTime: null,
     bestTimes: {
+      glacier: null,
+      aurora: null,
+      peak: null,
+      canyon: null,
+      village: null,
+    },
+    verifiedBestTime: null,
+    verifiedBestTimes: {
       glacier: null,
       aurora: null,
       peak: null,
@@ -1094,7 +1107,7 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
     },
   ];
 
-  const glacierBest = profile.bestTimes?.glacier ?? profile.bestTime;
+  const glacierBest = profile.verifiedBestTimes?.glacier ?? profile.verifiedBestTime;
   if (glacierBest !== null) {
     entries.push({
       id: profile.id,

@@ -4,9 +4,11 @@ import {
   PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
+  buildDailyLeaderboard,
   claimDailyGift,
   createDefaultProfile,
   evaluateMasteryChallenges,
+  evaluateVillageRestoration,
   getDailyGiftPreview,
   getCreditableRunRewards,
   getTrackCurveParams,
@@ -14,7 +16,7 @@ import {
   trackCenterX,
 } from '../src/data/gameData';
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
-import type { GhostRun } from '../src/types/game';
+import type { GhostRun, RunSummary } from '../src/types/game';
 
 assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
 
@@ -64,6 +66,78 @@ assert.deepEqual(
   'solo league runs mint currency'
 );
 
+
+
+const summaryGhost: GhostRun = {
+  id: 'summary_ghost',
+  racerName: 'Тест',
+  handle: '@test',
+  skinId: 'classic_wood',
+  finishTime: 60,
+  seed: 'unitseed',
+  trackId: 'glacier',
+  samples: Array.from({ length: 8 }, (_, index) => ({ t: index, z: index * 100, x: 0, roll: 0 })),
+};
+function makeRunSummary(overrides: Partial<RunSummary>): RunSummary {
+  return {
+    trackId: 'glacier',
+    finishTime: 60,
+    isNewBest: false,
+    previousBest: null,
+    rankPosition: 1,
+    totalRacers: 1,
+    frostBase: 100,
+    frostSquadBonus: 0,
+    frostTotal: 100,
+    crystalsEarned: 0,
+    iceRutMeters: 0,
+    tricksDone: 0,
+    overtakes: 0,
+    ghostSlipstreamOvertakes: 0,
+    crashCount: 0,
+    nearMissCount: 0,
+    canyonTouches: 0,
+    bestNearMissStreak: 0,
+    perfectLandings: 0,
+    maxSpeedKmh: 80,
+    peakCombo: 1,
+    beatFriendName: null,
+    recordedGhost: summaryGhost,
+    ...overrides,
+  };
+}
+const restorationProfile = createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' });
+const duelRestores = evaluateVillageRestoration(
+  restorationProfile,
+  makeRunSummary({ isOnlineDuel: true, isNewBest: true, finishTime: 40 })
+).map((node) => node.id);
+assert.equal(duelRestores.includes('resident_returns'), false, 'friendly duel does not unlock record resident');
+const soloRestores = evaluateVillageRestoration(
+  restorationProfile,
+  makeRunSummary({ isOnlineDuel: false, isNewBest: true, finishTime: 40 })
+).map((node) => node.id);
+assert.equal(soloRestores.includes('resident_returns'), true, 'solo record unlocks record resident');
+
+const unverifiedLeaderboardProfile = {
+  ...restorationProfile,
+  bestTime: 30,
+  bestTimes: { ...restorationProfile.bestTimes, glacier: 30 },
+};
+assert.equal(
+  buildDailyLeaderboard(unverifiedLeaderboardProfile).some((entry) => entry.isPlayer),
+  false,
+  'unprovenanced legacy best does not enter leaderboard'
+);
+const verifiedLeaderboardProfile = {
+  ...unverifiedLeaderboardProfile,
+  verifiedBestTime: 30,
+  verifiedBestTimes: { ...restorationProfile.verifiedBestTimes, glacier: 30 },
+};
+assert.equal(
+  buildDailyLeaderboard(verifiedLeaderboardProfile).some((entry) => entry.isPlayer),
+  true,
+  'verified solo best enters leaderboard'
+);
 
 const curveA = getTrackCurveParams('daily-seed', 'glacier');
 const curveA2 = getTrackCurveParams('daily-seed', 'glacier');
