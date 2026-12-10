@@ -31,6 +31,16 @@ interface TelegramWebApp {
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
   switchInlineQuery?: (query: string, chooseChatTypes?: string[]) => void;
+  shareToStory?: (
+    mediaUrl: string,
+    params?: {
+      text?: string;
+      widget_link?: {
+        url: string;
+        name?: string;
+      };
+    }
+  ) => void;
   HapticFeedback?: {
     impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
     notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
@@ -388,6 +398,33 @@ export async function fetchShortChallenge(shortId: string): Promise<GhostRun | n
     return { ...data.ghost, isChallengedFriend: true };
   } catch {
     return null;
+  }
+}
+
+export function canShareToStory(): boolean {
+  const tg = getTelegramWebApp();
+  return Boolean(tg?.shareToStory && isTelegramVersionAtLeast(tg, '7.8'));
+}
+
+export function shareResultToStory(input: {
+  trackName: string;
+  finishTime: number;
+  challengeUrl: string;
+}): boolean {
+  const tg = getTelegramWebApp();
+  if (!tg?.shareToStory || !isTelegramVersionAtLeast(tg, '7.8')) return false;
+  try {
+    const mediaUrl = new URL('/story-card.svg', window.location.origin).toString();
+    tg.shareToStory(mediaUrl, {
+      text: `Ледяной Желоб · ${input.trackName} · ${input.finishTime.toFixed(2)}с`,
+      widget_link: {
+        url: input.challengeUrl,
+        name: 'Обогнать призрака',
+      },
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

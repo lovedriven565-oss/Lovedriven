@@ -9,7 +9,14 @@ import {
 } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
-import { buildChallengeShareUrl, buildShortChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
+import {
+  buildChallengeShareUrl,
+  buildShortChallengeShareUrl,
+  canShareToStory,
+  saveShortChallenge,
+  shareResultToStory,
+  shareViaTelegram,
+} from '../utils/telegram';
 
 function getCoachTips(summary: RunSummary): string[] {
   const tips: string[] = [];
@@ -108,6 +115,16 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
     onShareSuccess();
     const url = await resolveBestChallengeUrl();
     shareViaTelegram(url, shareText);
+  };
+
+  const handleShareStory = async () => {
+    onShareSuccess();
+    const url = await resolveBestChallengeUrl();
+    shareResultToStory({
+      trackName,
+      finishTime: displayFinishTime,
+      challengeUrl: url,
+    });
   };
 
   const handleCopyLink = async () => {
@@ -419,6 +436,17 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <Share2 className="w-4 h-4" />
             Вызвать друзей на моего призрака в Telegram
           </button>
+
+          {canShareToStory() && (
+            <button
+              type="button"
+              onClick={handleShareStory}
+              className="min-h-[44px] w-full rounded-xl bg-fuchsia-400/20 border border-fuchsia-300/35 hover:bg-fuchsia-400/28 text-fuchsia-100 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
+              Показать результат в Telegram Stories
+            </button>
+          )}
 
           <div className="grid grid-cols-3 gap-2">
             <button

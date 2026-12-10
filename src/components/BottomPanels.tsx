@@ -122,10 +122,13 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-orange-300">
-                Прямой вызов из Telegram
+                Призрак друга из чата
               </div>
-              <div className="text-sm font-semibold text-white truncate">
-                {challengedGhost.racerName} · {challengedGhost.finishTime.toFixed(2)}с
+              <div className="text-sm font-semibold leading-snug text-white">
+                {challengedGhost.racerName} · «{TRACK_CONFIGS[challengedGhost.trackId || 'glacier'].name}»
+              </div>
+              <div className="text-[11px] leading-snug text-orange-100/75 mt-0.5">
+                {challengedGhost.finishTime.toFixed(2)}с · обгони линию и забери реванш
               </div>
             </div>
             <button
