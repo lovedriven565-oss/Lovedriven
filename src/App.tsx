@@ -1062,6 +1062,10 @@ export default function App() {
 
   const handleClaimDailyGift = useCallback(() => {
     soundEngine.unlock();
+    if (!profileServerResolved) {
+      showToast('Профиль ещё синхронизируется — подарок откроется через секунду');
+      return;
+    }
     setProfile((prev) => {
       const claim = claimDailyGift(prev.dailyGift, dailySeed);
       if (claim.alreadyClaimed) return prev;
@@ -1077,7 +1081,7 @@ export default function App() {
         dailyGift: claim.state,
       };
     });
-  }, [dailySeed, showToast]);
+  }, [dailySeed, profileServerResolved, showToast]);
 
   const handleBuyStarsPack = useCallback(
     (_packId: 'pass' | 'frost_box' | 'tickets') => {
