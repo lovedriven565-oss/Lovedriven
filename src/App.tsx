@@ -27,6 +27,7 @@ import {
   getTodaySeed,
   getUpgradeCost,
   normalizeDailyGoalState,
+  type VillageRestorationNode,
 } from './data/gameData';
 import { multiplayerClient } from './services/multiplayerClient';
 import { loadReferralCount, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
@@ -283,6 +284,7 @@ export default function App() {
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [highlightReplayActive, setHighlightReplayActive] = useState(false);
   const [firstFinishCelebration, setFirstFinishCelebration] = useState(false);
+  const [newlyRestoredNodes, setNewlyRestoredNodes] = useState<VillageRestorationNode[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [visibleRestoredVillageNodes, setVisibleRestoredVillageNodes] = useState<VillageNodeId[]>(
     () => profile.restoredVillageNodes || []
@@ -862,6 +864,7 @@ export default function App() {
       }
 
       const newlyRestoredNodes = evaluateVillageRestoration(latestProfileRef.current, runSummary);
+      setNewlyRestoredNodes(newlyRestoredNodes);
       const dailyGoalAdvance = advanceDailyGoal(latestProfileRef.current.dailyGoal, dailySeed, runSummary);
       const profileRecordedGhost = compactGhostForProfile(runSummary.recordedGhost);
 
@@ -1409,6 +1412,7 @@ export default function App() {
           roomResults={roomResults}
           playerId={profile.id}
           isFirstFinish={firstFinishCelebration}
+          newlyRestoredNodes={newlyRestoredNodes}
           onRaceAgain={() => {
             if (summary.isOnlineDuel) {
               setIsOnlineRaceActive(false);

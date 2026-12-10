@@ -831,6 +831,59 @@ export const VILLAGE_RESTORATION_NODES: VillageRestorationNode[] = [
   },
 ];
 
+export interface VillageResident {
+  id: 'mira' | 'timur' | 'aya' | 'sayan';
+  name: string;
+  role: string;
+  color: string;
+  request: string;
+  thanks: string;
+  nodes: VillageNodeId[];
+}
+
+export const VILLAGE_RESIDENTS: VillageResident[] = [
+  {
+    id: 'mira',
+    name: 'Мира',
+    role: 'хранительница огней',
+    color: '#f59e0b',
+    request: 'Привези огоньки с северной трассы — без них финиш ночью совсем серый.',
+    thanks: 'Смотри, лёд снова светится тёплым! Деревня стала ближе.',
+    nodes: ['lit_lanterns', 'tree_decor', 'star_garland'],
+  },
+  {
+    id: 'timur',
+    name: 'Тимур',
+    role: 'плотник с моста',
+    color: '#38bdf8',
+    request: 'Покажи ровную линию по колее — тогда смело чинить короткую дорогу через ручей.',
+    thanks: 'Доски легли ровно. Теперь до финиша можно добраться без обхода.',
+    nodes: ['bridge_repair', 'firewood_stack', 'bench_circle'],
+  },
+  {
+    id: 'aya',
+    name: 'Ая',
+    role: 'хозяйка какао-стойки',
+    color: '#fb7185',
+    request: 'Привези жар скорости и хорошие истории — гонщики должны возвращаться к площади.',
+    thanks: 'Пахнет какао! После такого финиша у площади снова есть повод собраться.',
+    nodes: ['cocoa_stall', 'market_awning', 'village_square'],
+  },
+  {
+    id: 'sayan',
+    name: 'Саян',
+    role: 'старейшина башни',
+    color: '#a78bfa',
+    request: 'Верни деревне уверенных гонщиков — рекорд и чистые вершины услышит даже колокол.',
+    thanks: 'Колокол молчал недолго. Хорошая линия всегда возвращает людей домой.',
+    nodes: ['resident_returns', 'tower_bell', 'rink_lights'],
+  },
+];
+
+export function getVillageResidentForNode(nodeId: VillageNodeId): VillageResident {
+  return VILLAGE_RESIDENTS.find((resident) => resident.nodes.includes(nodeId)) ?? VILLAGE_RESIDENTS[0];
+}
+
 export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunSummary): VillageRestorationNode[] {
   const unlocked = new Set<VillageNodeId>(profile.restoredVillageNodes || []);
   const totalRunsAfter = profile.totalRuns + 1;

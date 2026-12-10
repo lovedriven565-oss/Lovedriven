@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { Check, Copy, Lightbulb, Play, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
-import { MASTERY_CHALLENGES, TRACK_CONFIGS, evaluateMasteryChallenges } from '../data/gameData';
+import {
+  MASTERY_CHALLENGES,
+  TRACK_CONFIGS,
+  evaluateMasteryChallenges,
+  getVillageResidentForNode,
+  type VillageRestorationNode,
+} from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
 import { buildChallengeShareUrl, buildShortChallengeShareUrl, saveShortChallenge, shareViaTelegram } from '../utils/telegram';
@@ -43,6 +49,7 @@ interface PostRunModalProps {
   roomResults: RoomResultEntry[] | null;
   playerId: string;
   isFirstFinish: boolean;
+  newlyRestoredNodes?: VillageRestorationNode[];
   onRaceAgain: () => void;
   onCloseToMenu: () => void;
   onReplayHighlight?: () => void;
@@ -56,6 +63,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   roomResults,
   playerId,
   isFirstFinish,
+  newlyRestoredNodes = [],
   onRaceAgain,
   onCloseToMenu,
   onReplayHighlight,
@@ -168,6 +176,66 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className={`flex-1 ${i % 2 === 0 ? 'bg-amber-300/70' : 'bg-sky-300/45'}`} />
               ))}
+            </div>
+          </div>
+        )}
+
+        {newlyRestoredNodes.length > 0 && !summary.isOnlineDuel && (
+          <div className="mt-4 overflow-hidden rounded-xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/14 via-slate-900/95 to-amber-400/10">
+            <div className="relative px-3.5 pt-3.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
+                Деревня оживает · маленькая сценка
+              </div>
+              <div className="relative mt-3 h-16 overflow-hidden rounded-lg bg-slate-950/45">
+                <div className="absolute inset-x-5 bottom-2 h-px bg-white/15" />
+                {[18, 44, 70].map((left, idx) => (
+                  <div key={left} className="absolute bottom-2" style={{ left: `${left}%` }}>
+                    <div className="h-5 w-8 rounded-sm border border-white/10 bg-slate-800" />
+                    <div className="absolute -top-3 left-0 h-0 w-0 border-x-[16px] border-b-[12px] border-x-transparent border-b-orange-950" />
+                    <div
+                      className="village-cutscene-light absolute left-[12px] top-[8px] h-2 w-2 rounded-full bg-amber-300"
+                      style={{ animationDelay: `${idx * 0.22}s` }}
+                    />
+                  </div>
+                ))}
+                <div className="absolute bottom-2 left-[8%] h-6 w-1.5 rounded bg-amber-900/80" />
+                <div className="absolute bottom-7 left-[7.5%] h-2.5 w-2.5 rotate-45 bg-emerald-700" />
+                <div className="absolute bottom-2 right-[7%] flex items-end gap-1">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="w-2.5 rounded-t-full bg-sky-100/85"
+                      style={{ height: `${9 + i * 3}px` }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="mt-3 space-y-2 pb-3.5">
+                {newlyRestoredNodes.slice(0, 2).map((node) => {
+                  const resident = getVillageResidentForNode(node.id);
+                  return (
+                    <div key={node.id} className="flex items-start gap-2.5">
+                      <div
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black text-slate-950"
+                        style={{ backgroundColor: resident.color }}
+                      >
+                        {resident.name[0]}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white">
+                          {resident.name} · {node.title}
+                        </div>
+                        <div className="mt-0.5 text-[11px] leading-snug text-emerald-100/80">«{resident.thanks}»</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {newlyRestoredNodes.length > 2 && (
+                  <div className="text-[11px] font-semibold text-emerald-200">
+                    Ещё +{newlyRestoredNodes.length - 2} тёплых изменения ждут у финиша.
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}

@@ -21,6 +21,7 @@ import {
   SLED_SKINS,
   TRACK_CONFIGS,
   VILLAGE_RESTORATION_NODES,
+  VILLAGE_RESIDENTS,
   buildDailyLeaderboard,
   getDailyGoal,
   getDailyGoalStateForDate,
@@ -854,6 +855,46 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   }}
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {VILLAGE_RESIDENTS.map((resident) => {
+                const unlockedNodes = resident.nodes.filter((nodeId) =>
+                  (profile.restoredVillageNodes || []).includes(nodeId)
+                );
+                const nextNode = VILLAGE_RESTORATION_NODES.find(
+                  (node) => resident.nodes.includes(node.id) && !(profile.restoredVillageNodes || []).includes(node.id)
+                );
+                return (
+                  <div key={resident.id} className="rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black text-slate-950 shadow-lg"
+                        style={{ backgroundColor: resident.color }}
+                      >
+                        {resident.name[0]}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-white truncate">{resident.name}</div>
+                            <div className="text-[11px] text-slate-400 truncate">{resident.role}</div>
+                          </div>
+                          <div className="font-mono-num text-xs font-bold text-emerald-300 shrink-0">
+                            {unlockedNodes.length}/{resident.nodes.length}
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">«{resident.request}»</p>
+                        {nextNode && (
+                          <div className="mt-2 rounded-lg bg-white/5 px-2.5 py-2 text-[11px] leading-snug text-slate-400">
+                            Следующая просьба: <span className="font-semibold text-slate-200">{nextNode.title}</span> — {nextNode.unlockHint}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
