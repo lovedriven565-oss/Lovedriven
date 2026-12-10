@@ -218,6 +218,11 @@ assert.equal(
   true,
   'race controls stay visibly locked during countdown and cryo-ultimate is distinct from nitro'
 );
+assert.equal(
+  raceHudSource.includes('-translate-y-24') && raceHudSource.includes('text-5xl'),
+  true,
+  'countdown is compact enough to keep the start gate visible'
+);
 const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 assert.equal(
   indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
@@ -241,6 +246,11 @@ assert.equal(
     sledViewportSource.includes('sim.speed *= 0.82'),
   true,
   'trick rewards are earned by completed landings and incomplete flips carry a speed penalty'
+);
+assert.equal(
+  sledViewportSource.includes('countdownMix * 1.15') && sledViewportSource.includes('countdownMix * 0.45'),
+  true,
+  'camera dollies in during countdown for start anticipation'
 );
 
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');

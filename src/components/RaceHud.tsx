@@ -155,16 +155,16 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </div>
           </div>
         ) : telemetry.countdown > 0 ? (
-          <div className="rounded-3xl bg-slate-950/85 border border-white/15 px-10 py-6">
-            <div className="text-xs font-medium text-sky-300 tracking-wide">
-              {telemetry.isOnlineDuel ? 'Живая дуэль · Старт через' : 'Старт спуска через'}
+          <div className="-translate-y-24 rounded-2xl border border-amber-300/35 bg-slate-950/72 px-6 py-3 shadow-xl backdrop-blur-sm">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-300">
+              {telemetry.isOnlineDuel ? 'Живая дуэль' : 'К старту готов'}
             </div>
-            <div className="font-display text-7xl font-extrabold text-white mt-1 tabular-nums">
+            <div className="font-display text-5xl font-extrabold leading-none text-white mt-1 tabular-nums">
               {telemetry.countdown}
             </div>
             {showTutorialHints && (
-              <div className="mt-3 text-xs font-semibold text-slate-200 leading-relaxed">
-                Сначала поверни, затем поймай колею,<br />сделай трюк и включи нитро.
+              <div className="mt-2 max-w-[230px] text-[11px] font-semibold leading-snug text-slate-100">
+                Держи линию к стартовым воротам
               </div>
             )}
           </div>

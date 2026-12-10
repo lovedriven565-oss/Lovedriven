@@ -3279,17 +3279,19 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sledRig.root.rotation.set(terrainPitch + airPitch, 0, renderRoll);
         sledRig.bodyGroup.rotation.set(renderFlip * Math.PI * 2, 0, 0);
 
+        const countdownMix = THREE.MathUtils.clamp(sim.countdownTimer / RACE_COUNTDOWN_SECONDS, 0, 1);
         const targetFov =
           66 +
           renderSpeedNorm * 7 +
           (boostHot ? 12 : 0) +
           (sim.wasInSlipstream ? 3 : 0) +
-          (sim.comboCount >= 5 ? 3 : 0);
+          (sim.comboCount >= 5 ? 3 : 0) -
+          countdownMix * 4;
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 8, renderDt);
         camera.updateProjectionMatrix();
 
-        const camBack = 6.25 - renderSpeedNorm * 1.1 - (boostHot ? 0.32 : 0);
-        const camUp = 3.0 - renderSpeedNorm * 0.75 - (boostHot ? 0.16 : 0) + sim.camBounceY;
+        const camBack = 6.25 - renderSpeedNorm * 1.1 - (boostHot ? 0.32 : 0) + countdownMix * 1.15;
+        const camUp = 3.0 - renderSpeedNorm * 0.75 - (boostHot ? 0.16 : 0) + sim.camBounceY + countdownMix * 0.45;
         const speedVibration = sim.airborne ? 0 : renderSpeedNorm * renderSpeedNorm * (boostHot ? 0.075 : 0.055);
         const shakeAmp = sim.camShake + speedVibration;
         const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
