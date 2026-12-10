@@ -38,6 +38,9 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const actionReady = !inputsLocked && (telemetry.airborne || canBoost);
   const waveReady = !inputsLocked && telemetry.waveCharge >= 100;
   const aheadLeader = telemetry.gapMeters >= 0;
+  const bannerIsPenalty = telemetry.bannerEvent
+    ? /НЕ ДОВЕРНУЛ|УДАР|НАКРЫЛО|ЛЕДЯНАЯ ВОЛНА ОТ/.test(telemetry.bannerEvent)
+    : false;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 tg-safe-top tg-safe-bottom">
@@ -134,7 +137,46 @@ export const RaceHud: React.FC<RaceHudProps> = ({
         </div>
       </div>
 
-      {/* Center: Countdown, Pause or Live Status Feedback */}
+      {/* Peripheral race event rail: keep the centre of the track clear while riding */}
+      {!paused && telemetry.countdown === 0 && (
+        <div className="ice-event-rail pointer-events-none absolute left-3 top-[30%] z-30 flex w-[148px] flex-col items-start gap-1.5 min-[420px]:w-[188px]">
+          {rivalEmote && (
+            <div className="max-w-full truncate rounded-lg bg-sky-500/90 px-2.5 py-1 text-[10px] font-bold text-slate-950 shadow-lg min-[420px]:text-xs">
+              {rivalEmote.emoji} {rivalEmote.fromName}
+            </div>
+          )}
+
+          {telemetry.bannerEvent && (
+            <div
+              className={`max-w-full rounded-lg border px-2.5 py-1.5 text-[10px] font-display font-bold leading-tight text-white shadow-lg backdrop-blur-sm min-[420px]:px-3 min-[420px]:text-xs ${
+                bannerIsPenalty ? 'border-rose-300/50 bg-rose-950/88' : 'border-sky-300/40 bg-slate-950/82'
+              }`}
+            >
+              {telemetry.bannerEvent}
+            </div>
+          )}
+
+          <div className="flex flex-col items-start gap-1 text-[10px] font-semibold min-[420px]:text-xs">
+            {telemetry.feverMode && (
+              <span className="rounded-md bg-amber-400 px-2 py-0.5 font-bold text-slate-950 shadow-md">
+                Драйв ×5
+              </span>
+            )}
+            {telemetry.onIceRut && (
+              <span className="rounded-md bg-sky-500/90 px-2 py-0.5 text-slate-950 shadow-md">
+                Колея ×2
+              </span>
+            )}
+            {telemetry.inSlipstream && (
+              <span className="max-w-full truncate rounded-md bg-amber-400/95 px-2 py-0.5 text-slate-950 shadow-md">
+                Слипстрим: {telemetry.slipstreamTargetName}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Center: Countdown, Pause or first-run tutorial */}
       <div className="flex flex-col items-center justify-center text-center">
         {paused ? (
           <div className="pointer-events-auto rounded-3xl bg-slate-950/92 border border-sky-300/35 px-7 py-6 shadow-2xl">
@@ -174,18 +216,6 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2">
-            {rivalEmote && (
-              <div className="rounded-xl bg-sky-500/90 px-3.5 py-1 text-xs font-bold text-slate-950 shadow-lg">
-                {rivalEmote.emoji} {rivalEmote.fromName}
-              </div>
-            )}
-
-            {telemetry.bannerEvent && (
-              <div className="rounded-xl bg-slate-950/90 border border-sky-400/40 px-4 py-1.5 text-sm font-display font-bold text-white shadow-lg">
-                {telemetry.bannerEvent}
-              </div>
-            )}
-
             {showTutorialHints && tutorialStep && (
               <div className="tg-tutorial-chip-top absolute left-1/2 z-30 w-[min(252px,calc(100vw-32px))] -translate-x-1/2 rounded-xl bg-sky-500/92 px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-slate-950 shadow-lg">
                 {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
@@ -196,24 +226,6 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                 {tutorialStep === 'done' && 'Готово! Теперь держи линию и лети к финишу'}
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold">
-              {telemetry.feverMode && (
-                <span className="rounded-lg bg-amber-400 text-slate-950 px-3 py-1 whitespace-nowrap font-bold">
-                  Абсолютный Драйв ×5
-                </span>
-              )}
-              {telemetry.onIceRut && (
-                <span className="rounded-lg bg-sky-500/90 text-slate-950 px-3 py-1 whitespace-nowrap">
-                  Ледяная колея · Разгон ×2
-                </span>
-              )}
-              {telemetry.inSlipstream && (
-                <span className="rounded-lg bg-amber-400/95 text-slate-950 px-3 py-1 whitespace-nowrap">
-                  Слипстрим: {telemetry.slipstreamTargetName}
-                </span>
-              )}
-            </div>
           </div>
         )}
       </div>

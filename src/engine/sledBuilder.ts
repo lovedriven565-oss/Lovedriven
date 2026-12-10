@@ -431,8 +431,8 @@ export function buildGhostSled(label: string, isFriend: boolean, colorHex: numbe
   disposables.push(labelTex, spriteMat);
 
   const sprite = new THREE.Sprite(spriteMat);
-  sprite.position.set(0, 2.0, 0);
-  sprite.scale.set(2.4, 0.6, 1);
+  sprite.position.set(0, 1.82, 0);
+  sprite.scale.set(1.62, 0.41, 1);
   root.add(sprite);
 
   return {
@@ -493,8 +493,8 @@ export function buildOnlineRivalSled(
 
   drawPlate(null);
   const sprite = new THREE.Sprite(spriteMat);
-  sprite.position.set(0, 2.15, 0);
-  sprite.scale.set(2.8, 0.68, 1);
+  sprite.position.set(0, 1.95, 0);
+  sprite.scale.set(1.9, 0.46, 1);
   rig.root.add(sprite);
 
   return {

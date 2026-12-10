@@ -229,6 +229,13 @@ assert.equal(
   true,
   'compact speed card does not truncate large FROST gains at 360px'
 );
+assert.equal(
+  raceHudSource.includes('ice-event-rail') &&
+    raceHudSource.includes('left-3 top-[30%]') &&
+    !raceHudSource.includes('rounded-xl bg-slate-950/90 border border-sky-400/40 px-4 py-1.5'),
+  true,
+  'race event banners use a peripheral rail instead of blocking the centre of the track'
+);
 const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 assert.equal(
   indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
@@ -284,6 +291,15 @@ assert.equal(
   true,
   'adaptive quality upgrades are deferred outside active racing and countdown load does not trigger downgrades'
 );
+const sledBuilderSource = readFileSync(new URL('../src/engine/sledBuilder.ts', import.meta.url), 'utf8');
+assert.equal(
+  sledBuilderSource.includes('sprite.scale.set(1.62, 0.41, 1)') &&
+    sledBuilderSource.includes('sprite.scale.set(1.9, 0.46, 1)') &&
+    !sledBuilderSource.includes('sprite.scale.set(2.4, 0.6, 1)'),
+  true,
+  'competitor name plates stay compact enough not to cover the racing line'
+);
+
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
