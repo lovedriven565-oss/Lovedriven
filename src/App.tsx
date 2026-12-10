@@ -461,7 +461,8 @@ export default function App() {
       }
     };
 
-    const shouldShow = phase !== 'menu' || activeTab !== 'race';
+    const shouldShow =
+      (phase !== 'menu' || activeTab !== 'race') && !(phase === 'racing' && isOnlineRaceActive);
     if (shouldShow) {
       backButton.onClick?.(handleBack);
       backButton.show?.();
