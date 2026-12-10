@@ -204,6 +204,8 @@ function normalizeProfileSnapshot(
   const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
   const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost, ...storedMasterGhosts]);
   const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
+  const migratedVerifiedBestTimes = parsed.schemaVersion === 2 ? parsed.bestTimes : parsed.verifiedBestTimes;
+  const migratedVerifiedBestTime = parsed.schemaVersion === 2 ? parsed.bestTime : parsed.verifiedBestTime;
   return {
     ...defaults,
     ...parsedWithoutLegacyGhosts,
@@ -213,9 +215,10 @@ function normalizeProfileSnapshot(
       ...defaults.bestTimes,
       ...(parsed.bestTimes || {}),
     },
+    verifiedBestTime: migratedVerifiedBestTime ?? defaults.verifiedBestTime,
     verifiedBestTimes: {
       ...defaults.verifiedBestTimes,
-      ...(parsed.verifiedBestTimes || {}),
+      ...(migratedVerifiedBestTimes || {}),
     },
     raceHistory: {
       ...defaults.raceHistory,
