@@ -1341,6 +1341,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       bannerTimer: 0,
       samples: [] as GhostSample[],
       nextSampleTime: 0,
+      nextRhythmCueTime: 7.6,
+      rhythmCueCount: 0,
       finished: false,
       hudTimer: 0,
       wasInSlipstream: false,
@@ -1477,6 +1479,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.bannerTimer = 0;
       sim.samples = [{ t: 0, z: 0, x: 0, roll: 0 }];
       sim.nextSampleTime = 0.25;
+      sim.nextRhythmCueTime = 7.6;
+      sim.rhythmCueCount = 0;
       sim.finished = false;
       sim.hudTimer = 0;
       sim.wasInSlipstream = false;
@@ -2170,10 +2174,40 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
 
           if (inSlipstream && !sim.wasInSlipstream) {
+            sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.025);
             soundEngine.playSlipstream();
             hapticImpact('light');
           }
           sim.wasInSlipstream = inSlipstream;
+
+          if (sim.elapsedTime >= sim.nextRhythmCueTime && sim.bannerTimer <= 0) {
+            const currentWorldX = trackCenterX(sim.z, trackWorld.curve) + sim.localX;
+            let rhythmCue: { z: number; text: string } | null = null;
+            const considerCue = (z: number, text: string) => {
+              const distance = z - sim.z;
+              if (distance < 42 || distance > 118) return;
+              if (!rhythmCue || z < rhythmCue.z) rhythmCue = { z, text };
+            };
+            trackWorld.ramps.forEach((ramp) => considerCue(ramp.z, 'Трамплин впереди — готовь трюк'));
+            trackWorld.speedGates.forEach((gate) => {
+              if (!gate.passed) considerCue(gate.z, `Ворота впереди ${gate.x < currentWorldX ? 'слева' : 'справа'}`);
+            });
+            trackWorld.boostPads.forEach((pad) => {
+              if (pad.triggeredCooldown <= 0) considerCue(pad.z, `Турбо-плита ${pad.x < currentWorldX ? 'слева' : 'справа'}`);
+            });
+            trackWorld.rollingBoulders.forEach((boulder) => {
+              if (!boulder.hit) considerCue(boulder.z, 'Глыба идёт по склону — держи линию');
+            });
+
+            const resolvedRhythmCue = rhythmCue as { z: number; text: string } | null;
+            if (resolvedRhythmCue) {
+              setBanner(resolvedRhythmCue.text, 1.35);
+              sim.rhythmCueCount += 1;
+              sim.nextRhythmCueTime = sim.elapsedTime + 8 + (sim.rhythmCueCount % 3) * 0.8;
+            } else {
+              sim.nextRhythmCueTime = sim.elapsedTime + 1.5;
+            }
+          }
 
           if (sim.nitroTimer > 0) sim.nitroTimer = Math.max(0, sim.nitroTimer - dt);
           if (sim.padBoostTimer > 0) sim.padBoostTimer = Math.max(0, sim.padBoostTimer - dt);
@@ -2371,6 +2405,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               } else if (!rock.nearMissed && sim.z > rock.z + 1.8 && sim.z - rock.z < 5 && dx < rock.radius + 1.6) {
                 rock.nearMissed = true;
                 recordNearMiss();
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.035);
                 bumpCombo();
                 const bonus = 15 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -2408,6 +2443,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               } else if (!b.nearMissed && sim.z > b.z + 1.8 && sim.z - b.z < 6 && dx < b.radius + 2.0) {
                 b.nearMissed = true;
                 recordNearMiss();
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.04);
                 bumpCombo();
                 const bonus = 30 * sim.comboCount;
                 sim.frostEarned += bonus;
@@ -2443,6 +2479,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               if (sim.edgeRiskTimer >= 0.24 && sim.edgeRiskCooldown <= 0) {
                 sim.edgeRiskCooldown = 4.2;
                 recordNearMiss(false);
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.03);
                 bumpCombo();
                 const bonus = 12 * sim.comboCount;
                 sim.frostEarned += bonus;
