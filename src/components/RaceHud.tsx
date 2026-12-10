@@ -181,7 +181,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
               </div>
             )}
 
-            {showTutorialHints && tutorialStep && !telemetry.bannerEvent && (
+            {showTutorialHints && tutorialStep && (
               <div className="max-w-[250px] rounded-xl bg-sky-500/90 px-4 py-2 text-center text-xs font-bold leading-snug text-slate-950 shadow-lg">
                 {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
                 {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
