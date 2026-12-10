@@ -1859,6 +1859,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     triggerWaveRef.current = handleTriggerWave;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
         input.leftKey = true;
       }

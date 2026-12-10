@@ -254,6 +254,11 @@ assert.equal(
   'clean double flips credit and charge both completed rotations'
 );
 assert.equal(
+  sledViewportSource.includes('if (e.repeat) return;'),
+  true,
+  'held keyboard keys cannot queue accidental repeated tricks'
+);
+assert.equal(
   sledViewportSource.includes('countdownMix * 1.15') && sledViewportSource.includes('countdownMix * 0.45'),
   true,
   'camera dollies in during countdown for start anticipation'
