@@ -1662,15 +1662,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.tricksDone += 1;
           bumpCombo();
           const isDouble = sim.flipsDoneThisJump === 2;
-          const priority = isDouble ? 2 : 1;
-          if (!replayHighlightCandidate || priority >= replayHighlightCandidate.priority) {
-            replayHighlightCandidate = {
-              priority,
-              label: isDouble ? 'Лучший трюк: двойное сальто' : 'Лучший трюк: сальто 360°',
-              startTime: Math.max(0, sim.elapsedTime - 1.05),
-              endTime: sim.elapsedTime + 2.35,
-            };
-          }
           const bonusFrost = (isDouble ? 45 : 25) * sim.comboCount;
           sim.nitroCharge = Math.min(100, sim.nitroCharge + (isDouble ? 35 : 30));
           sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
@@ -2487,6 +2478,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               const completedFlipLanding =
                 sim.flipsDoneThisJump > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
               if (completedFlipLanding) {
+                const completedFlips = sim.flipsDoneThisJump;
+                if (!replayHighlightCandidate || completedFlips >= replayHighlightCandidate.priority) {
+                  replayHighlightCandidate = {
+                    priority: completedFlips,
+                    label: completedFlips === 2 ? 'Лучший трюк: двойное сальто' : 'Лучший трюк: сальто 360°',
+                    startTime: Math.max(0, sim.elapsedTime - landingAirTime - 0.45),
+                    endTime: sim.elapsedTime + 1.05,
+                  };
+                }
                 pendingPerfectLanding = true;
                 sim.landingBoostTimer = 1.05;
                 sim.camShake = 0.16;
