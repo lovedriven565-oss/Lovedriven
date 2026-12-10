@@ -872,6 +872,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     let sledRig: SledRig = buildPlayerSled(propsRef.current.skinId, maxAnisotropy);
+    // Keep procedural stand-ins hidden until the hero GLBs resolve, so players
+    // never see the fallback sled/rider swap into the real assets during countdown.
+    sledRig.bodyGroup.visible = false;
+    sledRig.riderGroup.visible = false;
     scene.add(sledRig.root);
 
     let heroSledLoadCancelled = false;
@@ -882,12 +886,28 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let disposeHeroRiderAsset: (() => void) | null = null;
     let heroRiderObject: THREE.Group | null = null;
 
+    const showProceduralSled = () => {
+      sledRig.bodyGroup.visible = true;
+      sledRig.bodyGroup.children.forEach((child) => {
+        if (child !== heroSledObject && child !== sledRig.riderGroup) child.visible = true;
+      });
+    };
+
+    const showProceduralRider = () => {
+      sledRig.riderGroup.visible = true;
+      sledRig.riderGroup.children.forEach((child) => {
+        if (child !== heroRiderObject) child.visible = true;
+      });
+    };
+
     const attachHeroSled = (skinId: SledSkinId = propsRef.current.skinId) => {
       if (!heroSledObject) return;
       if (skinId !== 'classic_wood') {
         heroSledObject.visible = false;
+        showProceduralSled();
         return;
       }
+      sledRig.bodyGroup.visible = true;
       sledRig.bodyGroup.children.forEach((child) => {
         if (
           child !== sledRig.riderGroup &&
@@ -922,6 +942,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const attachHeroRider = () => {
       if (!heroRiderObject) return;
+      sledRig.riderGroup.visible = true;
       sledRig.riderGroup.children.forEach((child) => {
         child.visible = false;
       });
@@ -945,7 +966,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     void loadNormalizedGlbScene(GLB_ASSET_PATHS.sledHero, 1).then((asset) => {
-      if (!asset) return;
+      if (!asset) {
+        showProceduralSled();
+        return;
+      }
       if (heroSledLoadCancelled) {
         asset.dispose();
         return;
@@ -960,7 +984,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     });
 
     void loadNormalizedGlbScene(GLB_ASSET_PATHS.heroRider, 1.3).then((asset) => {
-      if (!asset) return;
+      if (!asset) {
+        showProceduralRider();
+        return;
+      }
       if (heroRiderLoadCancelled) {
         asset.dispose();
         return;
