@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import path from 'node:path';
 
 interface AssetRule {
-  ratio: number;
+  targetTriangles: number;
   textureSize: 256 | 512;
   stripPbr: boolean;
   note: string;
@@ -19,31 +19,31 @@ const GLTF_TRANSFORM = '@gltf-transform/cli@4.5.1';
 
 const ASSET_RULES: Record<string, AssetRule> = {
   hero_rider: {
-    ratio: 0.5,
+    targetTriangles: 6200,
     textureSize: 512,
     stripPbr: true,
     note: 'main rider: keep facial detail, halve deformation cost',
   },
   snow_fox_mascot: {
-    ratio: 0.5,
+    targetTriangles: 6150,
     textureSize: 512,
     stripPbr: true,
     note: 'mascot: keep facial detail, preserve all four animations',
   },
   village_spectator: {
-    ratio: 0.5,
+    targetTriangles: 6200,
     textureSize: 256,
     stripPbr: true,
     note: 'background animated villager: smaller texture is sufficient',
   },
   sled_hero: {
-    ratio: 1,
+    targetTriangles: 5700,
     textureSize: 512,
     stripPbr: true,
     note: 'T3 Aurora hero sled: preserve smart topology, keep a single compact baseColor texture',
   },
   ice_guardian: {
-    ratio: 0.35,
+    targetTriangles: 10200,
     textureSize: 256,
     stripPbr: true,
     note: 'distant one-off landmark: aggressive texture reduction, moderate geometry reduction',
@@ -147,9 +147,10 @@ function optimizeAsset(name: string, rule: AssetRule, outDir: string, write: boo
   copyFileSync(sourcePath, geometryInput);
 
   let current = geometryInput;
-  if (rule.ratio < 1) {
+  if (before.triangles > rule.targetTriangles) {
+    const ratio = rule.targetTriangles / before.triangles;
     const simplified = path.join(workDir, '01-simplified.glb');
-    runGltfTransform(['simplify', current, simplified, '--ratio', String(rule.ratio), '--error', '1']);
+    runGltfTransform(['simplify', current, simplified, '--ratio', String(ratio), '--error', '1']);
     current = simplified;
   }
 
