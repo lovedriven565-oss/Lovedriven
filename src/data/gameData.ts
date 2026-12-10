@@ -17,6 +17,7 @@ import {
   ZonePhase,
 } from '../types/game';
 
+export const PROFILE_SCHEMA_VERSION = 2;
 export const TRACK_LENGTH = 2600;
 export const TRACK_HALF_WIDTH = 14.5;
 
@@ -1003,6 +1004,7 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
 
 export function createDefaultProfile(identity: { id: string; name: string; handle: string }): PlayerProfile {
   return {
+    schemaVersion: PROFILE_SCHEMA_VERSION,
     id: identity.id,
     name: identity.name,
     handle: identity.handle,

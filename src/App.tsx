@@ -15,6 +15,7 @@ import { PostRunModal } from './components/PostRunModal';
 import { RaceHud } from './components/RaceHud';
 import { SledViewport } from './components/SledViewport';
 import {
+  PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
   ZONE_LABELS,
@@ -203,14 +204,19 @@ function normalizeProfileSnapshot(
   const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
   const bestGhosts = normalizeBestGhosts(parsed.bestGhosts, [legacyBestGhost, ...storedMasterGhosts]);
   const masterGhosts = normalizeMasterGhosts(parsed.masterGhosts, [legacyLatestGhost, legacyBestGhost]);
+  const hasVerifiedSoloRecords = parsed.schemaVersion === PROFILE_SCHEMA_VERSION;
   return {
     ...defaults,
     ...parsedWithoutLegacyGhosts,
+    schemaVersion: PROFILE_SCHEMA_VERSION,
     id: identity.id,
-    bestTimes: {
-      ...defaults.bestTimes,
-      ...(parsed.bestTimes || {}),
-    },
+    bestTime: hasVerifiedSoloRecords ? parsed.bestTime ?? defaults.bestTime : null,
+    bestTimes: hasVerifiedSoloRecords
+      ? {
+          ...defaults.bestTimes,
+          ...(parsed.bestTimes || {}),
+        }
+      : defaults.bestTimes,
     raceHistory: {
       ...defaults.raceHistory,
       ...(parsed.raceHistory || {}),

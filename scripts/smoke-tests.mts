@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
   claimDailyGift,
@@ -14,6 +15,8 @@ import {
 } from '../src/data/gameData';
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
 import type { GhostRun } from '../src/types/game';
+
+assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
 
 for (const [id, track] of Object.entries(TRACK_CONFIGS)) {
   assert.ok(track.length > 3000, `${id} has a race-length track`);

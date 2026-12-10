@@ -231,6 +231,7 @@ export interface PlayerProfile {
   frostBalance: number;
   crystalsBalance: number;
   starsPassActive: boolean;
+  schemaVersion: number;
   bestTime: number | null;
   bestTimes: Record<TrackModeId, number | null>;
   raceHistory: Record<TrackModeId, number[]>;
