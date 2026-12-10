@@ -29,6 +29,8 @@ import {
   GhostRun,
   GhostSample,
   LiveTelemetry,
+  ReplayFrame,
+  RunHighlight,
   RunSummary,
   SledSkinId,
   TrackModeId,
@@ -69,6 +71,8 @@ interface SledViewportProps {
   starsPassActive: boolean;
   triggerActionRef: React.MutableRefObject<(() => void) | null>;
   triggerWaveRef: React.MutableRefObject<(() => void) | null>;
+  replayHighlight: RunHighlight | null;
+  replayActive: boolean;
   onSendTelemetry?: (data: {
     z: number;
     x: number;
@@ -148,6 +152,36 @@ function sampleGhostAtDistance(ghost: GhostRun, z: number): GhostSample | null {
     }
   }
   return last;
+}
+
+function sampleReplayAtTime(frames: ReplayFrame[], t: number): ReplayFrame {
+  if (frames.length === 0) {
+    return { t: 0, z: 0, x: 0, y: 0, roll: 0, flip: 0, speed: 0, nitro: false };
+  }
+  if (t <= frames[0].t) return frames[0];
+  const last = frames[frames.length - 1];
+  if (t >= last.t) return last;
+
+  let lo = 0;
+  let hi = frames.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].t <= t) lo = mid;
+    else hi = mid;
+  }
+  const a = frames[lo];
+  const b = frames[hi];
+  const alpha = (t - a.t) / Math.max(0.0001, b.t - a.t);
+  return {
+    t,
+    z: THREE.MathUtils.lerp(a.z, b.z, alpha),
+    x: THREE.MathUtils.lerp(a.x, b.x, alpha),
+    y: THREE.MathUtils.lerp(a.y, b.y, alpha),
+    roll: THREE.MathUtils.lerp(a.roll, b.roll, alpha),
+    flip: THREE.MathUtils.lerp(a.flip, b.flip, alpha),
+    speed: THREE.MathUtils.lerp(a.speed, b.speed, alpha),
+    nitro: alpha < 0.5 ? a.nitro : b.nitro,
+  };
 }
 
 function buildMasterLineGeometry(ghost: GhostRun, trackWorld: TrackWorld): THREE.BufferGeometry {
@@ -359,6 +393,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
   starsPassActive,
   triggerActionRef,
   triggerWaveRef,
+  replayHighlight,
+  replayActive,
   onSendTelemetry,
   onTriggerFrostWave,
   onTelemetry,
@@ -386,6 +422,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     previousBest,
     squadCount,
     starsPassActive,
+    replayHighlight,
+    replayActive,
     onSendTelemetry,
     onTriggerFrostWave,
     onTelemetry,
@@ -411,6 +449,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     previousBest,
     squadCount,
     starsPassActive,
+    replayHighlight,
+    replayActive,
     onSendTelemetry,
     onTriggerFrostWave,
     onTelemetry,
@@ -1379,6 +1419,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       previousRenderPose.roll = sim.roll;
       previousRenderPose.flipProgress = sim.flipProgress;
     };
+    const replayFrames: ReplayFrame[] = [];
+    let replayHighlightCandidate: {
+      priority: number;
+      label: string;
+      startTime: number;
+      endTime: number;
+    } | null = null;
+    let replayWasActive = false;
+    let replayStartedAt = 0;
 
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
@@ -1515,6 +1564,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       raceStepAccumulator = 0;
       onlineRaceClock = 0;
       captureRenderPose();
+      replayFrames.length = 0;
+      replayHighlightCandidate = null;
+      replayWasActive = false;
       snowFoxCrashesThisRun = 0;
       ghostRigs.forEach((g) => {
         g.passed = false;
@@ -1610,6 +1662,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.tricksDone += 1;
           bumpCombo();
           const isDouble = sim.flipsDoneThisJump === 2;
+          const priority = isDouble ? 2 : 1;
+          if (!replayHighlightCandidate || priority >= replayHighlightCandidate.priority) {
+            replayHighlightCandidate = {
+              priority,
+              label: isDouble ? 'Лучший трюк: двойное сальто' : 'Лучший трюк: сальто 360°',
+              startTime: Math.max(0, sim.elapsedTime - 1.05),
+              endTime: sim.elapsedTime + 2.35,
+            };
+          }
           const bonusFrost = (isDouble ? 45 : 25) * sim.comboCount;
           sim.nitroCharge = Math.min(100, sim.nitroCharge + (isDouble ? 35 : 30));
           sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
@@ -1921,6 +1982,18 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       trackWorld.coinInstanced.instanceMatrix.needsUpdate = true;
       trackWorld.crystalInstanced.instanceMatrix.needsUpdate = true;
 
+      const replayClip = propsRef.current.replayActive ? propsRef.current.replayHighlight : null;
+      if (replayClip && !replayWasActive) {
+        replayStartedAt = elapsedGlobal;
+      }
+      replayWasActive = Boolean(replayClip);
+      let replaySample: ReplayFrame | null = null;
+      if (curPhase === 'finished' && replayClip && replayClip.frames.length > 1) {
+        const duration = Math.max(0.2, replayClip.endTime - replayClip.startTime);
+        const clipOffset = (elapsedGlobal - replayStartedAt) % duration;
+        replaySample = sampleReplayAtTime(replayClip.frames, replayClip.startTime + clipOffset);
+      }
+
       if (curPhase === 'menu' || curPhase === 'finished') {
         soundEngine.updateCarve(0, 0, false, false, false);
         streakMat.opacity = 0;
@@ -1930,17 +2003,27 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
         sim.orbitAngle += dt * 0.36;
         const finishedScene = curPhase === 'finished';
-        const sceneZ = finishedScene ? trackWorld.trackLength + 6.8 : 0;
-        const sceneLateral = finishedScene ? sim.localX : 0;
+        const sceneZ = replaySample?.z ?? (finishedScene ? trackWorld.trackLength + 6.8 : 0);
+        const sceneLateral = replaySample?.x ?? (finishedScene ? sim.localX : 0);
         const cx = trackCenterX(sceneZ, trackWorld.curve) + sceneLateral;
         const cy =
+          replaySample?.y ??
           trackElevationY(sceneZ, trackWorld.curve) +
-          Math.pow(Math.abs(sceneLateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+            Math.pow(Math.abs(sceneLateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
         sledRig.root.position.set(cx, cy + 0.02, sceneZ);
-        sledRig.root.rotation.set(cfg.slope, 0, finishedScene ? sim.roll * 0.35 : 0);
-        sledRig.bodyGroup.rotation.set(0, 0, 0);
+        sledRig.root.rotation.set(
+          cfg.slope,
+          0,
+          replaySample?.roll ?? (finishedScene ? sim.roll * 0.35 : 0)
+        );
+        sledRig.bodyGroup.rotation.set((replaySample?.flip ?? 0) * Math.PI * 2, 0, 0);
         sledRig.riderGroup.rotation.z = 0;
         sledRig.shadowPlane.visible = true;
+        if (replaySample?.nitro) {
+          sledRig.boosterFlames.forEach((f, idx) => {
+            (f.material as THREE.MeshBasicMaterial).opacity = 0.58 + Math.sin(elapsedGlobal * 38 + idx) * 0.16;
+          });
+        }
         sprayMat.opacity = THREE.MathUtils.damp(sprayMat.opacity, 0, 5, dt);
         sparkMat.opacity = THREE.MathUtils.damp(sparkMat.opacity, 0, 5, dt);
 
@@ -1949,7 +2032,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           seg.rotation.y = Math.sin(elapsedGlobal * 4 + idx) * 0.14;
         });
 
-        if (finishedScene) {
+        if (replaySample) {
+          const replaySpeedNorm = THREE.MathUtils.clamp(replaySample.speed / 68, 0, 1);
+          const desiredReplayCam = _vecA.set(cx, cy + 2.45 - replaySpeedNorm * 0.45, sceneZ - 5.65);
+          camera.position.lerp(desiredReplayCam, 1 - Math.exp(-8 * dt));
+          camera.lookAt(cx, cy + 0.72, sceneZ + 7.5);
+        } else if (finishedScene) {
           const panX = Math.sin(elapsedGlobal * 0.32) * 0.35;
           const desiredFinishCam = _vecA.set(cx + 0.2 + panX, cy + 2.35, sceneZ + 4.8);
           camera.position.lerp(desiredFinishCam, 1 - Math.exp(-3.2 * dt));
@@ -1963,7 +2051,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           );
           camera.lookAt(cx, cy + 0.78, sceneZ);
         }
-        camera.fov = THREE.MathUtils.damp(camera.fov, finishedScene ? 50 : 54, 4, dt);
+        const targetSceneFov = replaySample
+          ? 58 + THREE.MathUtils.clamp(replaySample.speed / 68, 0, 1) * 8 + (replaySample.nitro ? 5 : 0)
+          : finishedScene
+            ? 50
+            : 54;
+        camera.fov = THREE.MathUtils.damp(camera.fov, targetSceneFov, 4, dt);
         camera.updateProjectionMatrix();
 
         sunLight.position.set(cx + 35, cy + 48, sceneZ + 35);
@@ -2606,6 +2699,17 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             });
           }
 
+          replayFrames.push({
+            t: sim.elapsedTime,
+            z: sim.z,
+            x: sim.localX,
+            y: sim.y,
+            roll: sim.roll,
+            flip: sim.flipProgress,
+            speed: sim.speed,
+            nitro: sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0,
+          });
+
           const slopeAhead = trackElevationY(sim.z + 2, trackWorld.curve);
           const slopeBehind = trackElevationY(sim.z - 2, trackWorld.curve);
           const terrainPitch = Math.atan2(slopeBehind - slopeAhead, 4);
@@ -2850,6 +2954,22 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               samples: [...sim.samples],
             };
 
+            let highlight: RunHighlight | undefined;
+            if (replayHighlightCandidate) {
+              const endTime = Math.min(replayHighlightCandidate.endTime, sim.elapsedTime);
+              const frames = replayFrames.filter(
+                (frame) => frame.t >= replayHighlightCandidate!.startTime && frame.t <= endTime
+              );
+              if (frames.length >= 8 && endTime > replayHighlightCandidate.startTime + 0.8) {
+                highlight = {
+                  label: replayHighlightCandidate.label,
+                  startTime: replayHighlightCandidate.startTime,
+                  endTime,
+                  frames,
+                };
+              }
+            }
+
             propsRef.current.onFinish({
               trackId,
               finishTime,
@@ -2876,6 +2996,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               beatFriendName: beatChallenged ? beatChallenged.ghost.racerName : null,
               isOnlineDuel: propsRef.current.isOnlineDuel,
               recordedGhost,
+              highlight,
             });
           }
         } else if (!sim.finished) {

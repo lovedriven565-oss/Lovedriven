@@ -280,6 +280,7 @@ export default function App() {
     buildInitialTelemetry(profile.selectedTrack)
   );
   const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [highlightReplayActive, setHighlightReplayActive] = useState(false);
   const [firstFinishCelebration, setFirstFinishCelebration] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [visibleRestoredVillageNodes, setVisibleRestoredVillageNodes] = useState<VillageNodeId[]>(
@@ -778,6 +779,7 @@ export default function App() {
     setLiveRaceSeed(null);
     setRoomResults(null);
     setSummary(null);
+    setHighlightReplayActive(false);
     setRacePaused(false);
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
     setDailySeed(getTodaySeed());
@@ -810,6 +812,17 @@ export default function App() {
     profileServerResolved,
   ]);
 
+  useEffect(() => {
+    if (phase !== 'finished') setHighlightReplayActive(false);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!highlightReplayActive || !summary?.highlight) return;
+    const durationMs = Math.max(800, (summary.highlight.endTime - summary.highlight.startTime) * 1000 + 500);
+    const timeout = window.setTimeout(() => setHighlightReplayActive(false), durationMs);
+    return () => window.clearTimeout(timeout);
+  }, [highlightReplayActive, summary]);
+
   const handleAbortRace = useCallback(() => {
     soundEngine.playClick();
     soundEngine.resume();
@@ -833,6 +846,7 @@ export default function App() {
   const handleFinishRace = useCallback(
     (runSummary: RunSummary) => {
       setSummary(runSummary);
+      setHighlightReplayActive(false);
       setFirstFinishCelebration(latestProfileRef.current.totalRuns === 0 && !runSummary.isOnlineDuel);
       setRacePaused(false);
       soundEngine.resume();
@@ -1178,6 +1192,8 @@ export default function App() {
         starsPassActive={profile.starsPassActive}
         triggerActionRef={triggerActionRef}
         triggerWaveRef={triggerWaveRef}
+        replayHighlight={summary?.highlight ?? null}
+        replayActive={highlightReplayActive}
         onSendTelemetry={(data) => multiplayerClient.sendTelemetry(data)}
         onTriggerFrostWave={() => multiplayerClient.sendEvent('frost_wave')}
         onTelemetry={setTelemetry}
@@ -1371,7 +1387,20 @@ export default function App() {
         />
       )}
 
-      {phase === 'finished' && summary && (
+      {phase === 'finished' && summary && highlightReplayActive && summary.highlight && (
+        <div className="absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-2xl bg-slate-950/88 border border-amber-300/35 px-4 py-3 text-center shadow-2xl tg-safe-top">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-300">{summary.highlight.label}</div>
+          <button
+            type="button"
+            onClick={() => setHighlightReplayActive(false)}
+            className="mt-2 min-h-[36px] rounded-lg bg-amber-400 px-3 text-xs font-bold text-slate-950"
+          >
+            Вернуться к итогам
+          </button>
+        </div>
+      )}
+
+      {phase === 'finished' && summary && !highlightReplayActive && (
         <PostRunModal
           summary={summary}
           raceHistory={summaryTrackHistory}
@@ -1392,6 +1421,7 @@ export default function App() {
             setIsOnlineRaceActive(false);
             setPhase('menu');
           }}
+          onReplayHighlight={summary.highlight ? () => setHighlightReplayActive(true) : undefined}
           onShareSuccess={handleShareAction}
         />
       )}

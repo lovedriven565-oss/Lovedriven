@@ -146,6 +146,24 @@ export interface LiveTelemetry {
   zoneLabel: string;
 }
 
+export interface ReplayFrame {
+  t: number;
+  z: number;
+  x: number;
+  y: number;
+  roll: number;
+  flip: number;
+  speed: number;
+  nitro: boolean;
+}
+
+export interface RunHighlight {
+  label: string;
+  startTime: number;
+  endTime: number;
+  frames: ReplayFrame[];
+}
+
 export interface RunSummary {
   trackId: TrackModeId;
   finishTime: number;
@@ -171,6 +189,7 @@ export interface RunSummary {
   beatFriendName: string | null;
   isOnlineDuel?: boolean;
   recordedGhost: GhostRun;
+  highlight?: RunHighlight;
 }
 
 export type VillageNodeId =

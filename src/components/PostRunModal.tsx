@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Lightbulb, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
+import { Check, Copy, Lightbulb, Play, RotateCcw, Share2, Swords, Trophy } from 'lucide-react';
 import { MASTERY_CHALLENGES, TRACK_CONFIGS, evaluateMasteryChallenges } from '../data/gameData';
 import { RunSummary } from '../types/game';
 import { RoomResultEntry } from '../types/multiplayer';
@@ -45,6 +45,7 @@ interface PostRunModalProps {
   isFirstFinish: boolean;
   onRaceAgain: () => void;
   onCloseToMenu: () => void;
+  onReplayHighlight?: () => void;
   onShareSuccess: () => void;
 }
 
@@ -57,6 +58,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   isFirstFinish,
   onRaceAgain,
   onCloseToMenu,
+  onReplayHighlight,
   onShareSuccess,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -168,6 +170,17 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
               ))}
             </div>
           </div>
+        )}
+
+        {summary.highlight && onReplayHighlight && (
+          <button
+            type="button"
+            onClick={onReplayHighlight}
+            className="mt-4 min-h-[48px] w-full rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-sm flex items-center justify-center gap-2 transition-transform"
+          >
+            <Play className="w-4 h-4" />
+            Смотреть лучший трюк в 3D
+          </button>
         )}
 
         {/* Live Online Room Standings */}
