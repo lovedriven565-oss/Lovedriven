@@ -259,9 +259,11 @@ assert.equal(
   'held keyboard keys cannot queue accidental repeated tricks'
 );
 assert.equal(
-  sledViewportSource.includes('countdownMix * 1.15') && sledViewportSource.includes('countdownMix * 0.45'),
+  sledViewportSource.includes('countdownMix * 1.15') &&
+    sledViewportSource.includes('countdownMix * 0.45') &&
+    sledViewportSource.includes("if (curPhase === 'racing' && !gameplayPaused && !sim.finished)"),
   true,
-  'camera dollies in during countdown for start anticipation'
+  'camera dollies in while the countdown is still visible'
 );
 assert.equal(
   sledViewportSource.includes('const speedCue') && sledViewportSource.includes('cruiseStreakOpacity'),

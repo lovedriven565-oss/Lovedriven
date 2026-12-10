@@ -3212,8 +3212,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           const cy = trackElevationY(0, trackWorld.curve);
           sledRig.root.position.set(cx, cy + 0.02, 0);
           sledRig.root.rotation.set(cfg.slope, 0, 0);
-          camera.position.set(cx, cy + 3.15, -6.5);
-          camera.lookAt(cx, cy + 0.6, 16);
 
           ghostRigs.forEach((g, idx) => {
             g.rig.root.position.set(cx + (idx - 1) * 2.4, cy + 0.04, 1.5 + idx * 0.8);
@@ -3263,7 +3261,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         if (sim.finished) raceStepAccumulator = 0;
       }
 
-      if (curPhase === 'racing' && !gameplayPaused && sim.countdownTimer <= 0 && !sim.finished) {
+      if (curPhase === 'racing' && !gameplayPaused && !sim.finished) {
         const renderDt = Math.min(rawDelta, 0.05);
         const renderAlpha = THREE.MathUtils.clamp(raceStepAccumulator / FIXED_RACE_STEP, 0, 1);
         const renderZ = THREE.MathUtils.lerp(previousRenderPose.z, sim.z, renderAlpha);
