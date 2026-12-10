@@ -271,12 +271,12 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
         </div>
 
-        <div className="pointer-events-auto flex flex-col items-end gap-1.5 min-[420px]:flex-row min-[420px]:items-end shrink-0">
+        <div className="pointer-events-none flex flex-col items-end gap-1.5 min-[420px]:flex-row min-[420px]:items-end shrink-0">
           <button
             type="button"
             onClick={onTriggerWave}
             disabled={!waveReady}
-            className={`min-h-[52px] min-w-[46px] px-1.5 min-[420px]:px-3.5 py-2 rounded-2xl font-display font-bold text-[10px] min-[420px]:text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`pointer-events-auto min-h-[52px] min-w-[46px] px-1.5 min-[420px]:px-3.5 py-2 rounded-2xl font-display font-bold text-[10px] min-[420px]:text-xs flex flex-col items-center justify-center gap-0.5 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               waveReady
                 ? 'bg-cyan-300 text-slate-950 border-white shadow-lg'
                 : 'bg-slate-950/85 text-slate-400 border-white/10'
@@ -299,7 +299,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             type="button"
             onClick={onTriggerAction}
             disabled={!actionReady}
-            className={`min-h-[64px] min-w-[92px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-2.5 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-[11px] min-[420px]:text-sm flex items-center justify-center gap-1.5 min-[420px]:gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
+            className={`pointer-events-auto min-h-[64px] min-w-[92px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-2.5 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-[11px] min-[420px]:text-sm flex items-center justify-center gap-1.5 min-[420px]:gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
               telemetry.airborne
                 ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
                 : canBoost

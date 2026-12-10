@@ -199,6 +199,18 @@ const glbSource = readFileSync(new URL('../src/engine/glbAssets.ts', import.meta
 assert.equal(glbSource.includes("import { GLTFLoader }"), false, 'GLTFLoader is lazy-loaded');
 assert.equal(glbSource.includes("import { MeshoptDecoder }"), false, 'MeshoptDecoder is lazy-loaded');
 
+const raceHudSource = readFileSync(new URL('../src/components/RaceHud.tsx', import.meta.url), 'utf8');
+assert.equal(
+  raceHudSource.includes('pointer-events-none flex flex-col items-end gap-1.5'),
+  true,
+  'empty space around stacked race controls must not block canvas steering'
+);
+assert.equal(
+  raceHudSource.match(/pointer-events-auto min-h-/g)?.length,
+  2,
+  'wave and action buttons explicitly re-enable pointer input'
+);
+
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
 assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');
 for (const match of fontsCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)) {
