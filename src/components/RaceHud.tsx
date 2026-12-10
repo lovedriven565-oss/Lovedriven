@@ -33,9 +33,10 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   onAbortRace,
 }) => {
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
+  const inputsLocked = paused || telemetry.countdown > 0;
   const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
-  const actionReady = !paused && (telemetry.airborne || canBoost);
-  const waveReady = !paused && telemetry.waveCharge >= 100;
+  const actionReady = !inputsLocked && (telemetry.airborne || canBoost);
+  const waveReady = !inputsLocked && telemetry.waveCharge >= 100;
   const aheadLeader = telemetry.gapMeters >= 0;
 
   return (
@@ -286,8 +287,10 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <span>
               {waveReady ? (
                 <>
-                  <span className="min-[420px]:hidden">{telemetry.isOnlineDuel ? 'Волна' : 'Рывок'}</span>
-                  <span className="hidden min-[420px]:inline">{telemetry.isOnlineDuel ? 'Волна (E)' : 'Рывок (E)'}</span>
+                  <span className="min-[420px]:hidden">{telemetry.isOnlineDuel ? 'Волна' : 'Ультра'}</span>
+                  <span className="hidden min-[420px]:inline">
+                    {telemetry.isOnlineDuel ? 'Волна (E)' : 'Крио-ультра (E)'}
+                  </span>
                 </>
               ) : (
                 `${telemetry.waveCharge}%`
@@ -300,14 +303,19 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             onClick={onTriggerAction}
             disabled={!actionReady}
             className={`pointer-events-auto min-h-[64px] min-w-[92px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-2.5 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-[11px] min-[420px]:text-sm flex items-center justify-center gap-1.5 min-[420px]:gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
-              telemetry.airborne
+              telemetry.airborne && !inputsLocked
                 ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
-                : canBoost
+                : canBoost && !inputsLocked
                   ? 'bg-sky-400 text-slate-950 border-sky-200 shadow-lg'
                   : 'bg-slate-950/85 text-slate-500 border-white/10'
             }`}
           >
-            {telemetry.airborne ? (
+            {telemetry.countdown > 0 ? (
+              <>
+                <Zap className="w-5 h-5" />
+                Жди старт
+              </>
+            ) : telemetry.airborne ? (
               <>
                 <RotateCw className="w-5 h-5" />
                 Трюк 360°

@@ -211,6 +211,13 @@ assert.equal(
   'wave and action buttons explicitly re-enable pointer input'
 );
 assert.equal(raceHudSource.includes('tg-tutorial-chip-top'), true, 'tutorial chip uses safe-area-aware positioning');
+assert.equal(
+  raceHudSource.includes('const inputsLocked = paused || telemetry.countdown > 0') &&
+    raceHudSource.includes('Жди старт') &&
+    raceHudSource.includes('Крио-ультра'),
+  true,
+  'race controls stay visibly locked during countdown and cryo-ultimate is distinct from nitro'
+);
 const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 assert.equal(
   indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
