@@ -331,6 +331,11 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 {tip}
               </div>
             ))}
+            {summary.foxFinishLine && (
+              <div className="pt-1 text-[11px] font-semibold leading-relaxed text-orange-200">
+                Лиса: «{summary.foxFinishLine}»
+              </div>
+            )}
             <div className="pt-1 text-[11px] italic leading-relaxed text-amber-100/75">
               «{wisdomLine}»
             </div>

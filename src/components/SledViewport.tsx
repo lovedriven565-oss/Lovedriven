@@ -3014,6 +3014,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.playFinish();
             hapticNotify('success');
             setFoxLine(FOX_HOST_LINES.finish, 4.0);
+            const finishFoxLine = sim.foxLine;
 
             sim.samples.push({
               t: sim.elapsedTime,
@@ -3094,6 +3095,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               isOnlineDuel: propsRef.current.isOnlineDuel,
               recordedGhost,
               highlight,
+              foxFinishLine: finishFoxLine,
             });
           }
         } else if (!sim.finished) {

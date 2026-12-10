@@ -191,6 +191,7 @@ export interface RunSummary {
   isOnlineDuel?: boolean;
   recordedGhost: GhostRun;
   highlight?: RunHighlight;
+  foxFinishLine?: string | null;
 }
 
 export type VillageNodeId =
