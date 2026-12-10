@@ -16,6 +16,7 @@ import {
   trackCenterX,
 } from '../src/data/gameData';
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
+import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
 import type { GhostRun, RunSummary } from '../src/types/game';
 
 assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
@@ -67,6 +68,16 @@ assert.deepEqual(
 );
 
 
+
+
+const idleTutorial = { playerX: 0, iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
+assert.equal(advanceTutorialStep('steer', idleTutorial), 'steer');
+assert.equal(advanceTutorialStep('steer', { ...idleTutorial, playerX: 2.3 }), 'rut');
+assert.equal(advanceTutorialStep('rut', { ...idleTutorial, iceRutMeters: 4 }), 'trick');
+assert.equal(advanceTutorialStep('trick', { ...idleTutorial, tricksDone: 1 }), 'nitro');
+assert.equal(advanceTutorialStep('nitro', { ...idleTutorial, nitroActivations: 1 }), 'done');
+assert.equal(shouldHideCompletedTutorial(10, 12.3), false);
+assert.equal(shouldHideCompletedTutorial(10, 12.5), true);
 
 const summaryGhost: GhostRun = {
   id: 'summary_ghost',

@@ -127,6 +127,8 @@ export interface LiveTelemetry {
   elapsedTime: number;
   nitroCharge: number;
   nitroActive: boolean;
+  nitroActivations: number;
+  iceRutMeters: number;
   onIceRut: boolean;
   inSlipstream: boolean;
   slipstreamTargetName: string | null;
@@ -146,6 +148,7 @@ export interface LiveTelemetry {
   rankPosition: number;
   totalRacers: number;
   gapMeters: number; // positive = ahead of 1st rival/ghost, negative = behind
+  playerX: number;
   zonePhase: ZonePhase;
   zoneLabel: string;
 }

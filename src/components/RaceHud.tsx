@@ -1,12 +1,14 @@
 import React from 'react';
 import { Flame, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { LiveTelemetry } from '../types/game';
+import type { TutorialStep } from '../utils/tutorial';
 
 interface RaceHudProps {
   telemetry: LiveTelemetry;
   muted: boolean;
   paused: boolean;
   showTutorialHints: boolean;
+  tutorialStep: TutorialStep | null;
   rivalEmote: { fromName: string; emoji: string } | null;
   onToggleMute: () => void;
   onResumeRace: () => void;
@@ -21,6 +23,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   muted,
   paused,
   showTutorialHints,
+  tutorialStep,
   rivalEmote,
   onToggleMute,
   onResumeRace,
@@ -160,7 +163,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </div>
             {showTutorialHints && (
               <div className="mt-3 text-xs font-semibold text-slate-200 leading-relaxed">
-                Тяни палец ←→, чтобы рулить.<br />В прыжке жми «Трюк 360°».
+                Сначала поверни, затем поймай колею,<br />сделай трюк и включи нитро.
               </div>
             )}
           </div>
@@ -178,9 +181,14 @@ export const RaceHud: React.FC<RaceHudProps> = ({
               </div>
             )}
 
-            {showTutorialHints && telemetry.elapsedTime < 7 && !telemetry.bannerEvent && (
-              <div className="rounded-xl bg-sky-500/90 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg">
-                {telemetry.airborne ? 'В воздухе жми «Трюк 360°»' : 'Тяни палец ←→ и держись голубой колеи'}
+            {showTutorialHints && tutorialStep && !telemetry.bannerEvent && (
+              <div className="max-w-[250px] rounded-xl bg-sky-500/90 px-4 py-2 text-center text-xs font-bold leading-snug text-slate-950 shadow-lg">
+                {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
+                {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
+                {tutorialStep === 'trick' &&
+                  (telemetry.airborne ? '3/4 · В воздухе жми «Трюк 360°»' : '3/4 · Дождись трамплина и сделай трюк')}
+                {tutorialStep === 'nitro' && '4/4 · Финальный шаг: включи Термо-Нитро'}
+                {tutorialStep === 'done' && 'Готово! Теперь держи линию и лети к финишу'}
               </div>
             )}
 

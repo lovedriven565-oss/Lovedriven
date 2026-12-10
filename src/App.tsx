@@ -49,6 +49,7 @@ import {
 } from './types/game';
 import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
+import { advanceTutorialStep, shouldHideCompletedTutorial, type TutorialStep } from './utils/tutorial';
 import {
   decodeChallengeToken,
   fetchShortChallenge,
@@ -74,6 +75,8 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     elapsedTime: 0,
     nitroCharge: 45,
     nitroActive: false,
+    nitroActivations: 0,
+    iceRutMeters: 0,
     onIceRut: false,
     inSlipstream: false,
     slipstreamTargetName: null,
@@ -93,6 +96,7 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     rankPosition: 1,
     totalRacers: 4,
     gapMeters: 0,
+    playerX: 0,
     zonePhase: 'plateau',
     zoneLabel: ZONE_LABELS.plateau,
   };
@@ -312,9 +316,11 @@ export default function App() {
   const [roomResults, setRoomResults] = useState<RoomResultEntry[] | null>(null);
   const [incomingWaveEvent, setIncomingWaveEvent] = useState<{ seq: number; fromName: string } | null>(null);
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
+  const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(null);
 
   const onlineRivalsRef = useRef<LiveRivalTelemetry[]>([]);
   const recordedDuelDiaryRunRef = useRef<string | null>(null);
+  const tutorialDoneAtRef = useRef<number | null>(null);
   const triggerActionRef = useRef<(() => void) | null>(null);
   const triggerWaveRef = useRef<(() => void) | null>(null);
   const latestProfileRef = useRef(profile);
@@ -625,6 +631,8 @@ export default function App() {
         setLiveRaceSeed(msg.raceSeed);
         setIsOnlineRaceActive(true);
         setProfile((prev) => ({ ...prev, selectedTrack: msg.trackId }));
+        setTutorialStep(null);
+        tutorialDoneAtRef.current = null;
         setTelemetry(buildInitialTelemetry(msg.trackId, true));
         setRunKey((k) => k + 1);
         setPhase('racing');
@@ -797,12 +805,14 @@ export default function App() {
     setSummary(null);
     setHighlightReplayActive(false);
     setRacePaused(false);
+    setTutorialStep(profile.totalRuns === 0 ? 'steer' : null);
+    tutorialDoneAtRef.current = null;
     setTelemetry(buildInitialTelemetry(profile.selectedTrack, false));
     setDailySeed(getTodaySeed());
     setVisibleRestoredVillageNodes(profile.restoredVillageNodes || []);
     setRunKey((k) => k + 1);
     setPhase('racing');
-  }, [profile.selectedTrack, profile.restoredVillageNodes]);
+  }, [profile.selectedTrack, profile.restoredVillageNodes, profile.totalRuns]);
 
   const firstAutoStartRef = useRef(false);
   useEffect(() => {
@@ -827,6 +837,29 @@ export default function App() {
     profile.totalRuns,
     profileServerResolved,
   ]);
+
+  useEffect(() => {
+    if (!tutorialStep || phase !== 'racing' || isOnlineRaceActive || telemetry.countdown > 0) return;
+
+    if (tutorialStep === 'done') {
+      if (shouldHideCompletedTutorial(tutorialDoneAtRef.current, telemetry.elapsedTime)) {
+        setTutorialStep(null);
+      }
+      return;
+    }
+
+    const nextStep = advanceTutorialStep(tutorialStep, telemetry);
+    if (nextStep === tutorialStep) return;
+    if (nextStep === 'done') {
+      tutorialDoneAtRef.current = telemetry.elapsedTime;
+      soundEngine.playCrystal();
+      hapticNotify('success');
+    } else {
+      soundEngine.playCoin();
+      hapticSelection();
+    }
+    setTutorialStep(nextStep);
+  }, [isOnlineRaceActive, phase, telemetry, tutorialStep]);
 
   useEffect(() => {
     if (phase !== 'finished') setHighlightReplayActive(false);
@@ -1441,6 +1474,7 @@ export default function App() {
           muted={profile.muted}
           paused={racePaused}
           showTutorialHints={profile.totalRuns === 0 && !isOnlineRaceActive}
+          tutorialStep={tutorialStep}
           rivalEmote={rivalEmote}
           onToggleMute={handleToggleMute}
           onResumeRace={() => {

@@ -1413,6 +1413,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       lastBeepSec: 3,
       nitroCharge: 45,
       nitroTimer: 0,
+      nitroActivations: 0,
       padBoostTimer: 0,
       landingBoostTimer: 0,
       iceRutMeters: 0,
@@ -1591,6 +1592,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.lastBeepSec = 3;
       sim.nitroCharge = 45;
       sim.nitroTimer = 0;
+      sim.nitroActivations = 0;
       sim.padBoostTimer = 0;
       sim.landingBoostTimer = 0;
       sim.iceRutMeters = 0;
@@ -1757,6 +1759,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const boosterLevel = propsRef.current.isOnlineDuel ? 1 : propsRef.current.upgrades.booster;
         const boostDuration = 1.85 + (boosterLevel - 1) * 0.38;
         sim.nitroTimer = boostDuration;
+        sim.nitroActivations += 1;
         sim.nitroCharge = Math.max(0, sim.nitroCharge - 50);
         sim.camShake = 0.24;
         setBanner('ТЕРМО-БУСТ!');
@@ -2990,6 +2993,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               elapsedTime: sim.elapsedTime,
               nitroCharge: Math.round(sim.nitroCharge),
               nitroActive: boostHot,
+              nitroActivations: sim.nitroActivations,
+              iceRutMeters: Math.round(sim.iceRutMeters),
               onIceRut,
               inSlipstream,
               slipstreamTargetName: slipTarget,
@@ -3009,6 +3014,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               rankPosition: 1 + aheadCount,
               totalRacers,
               gapMeters: Math.round(sim.z - leadRivalZ),
+              playerX: sim.localX,
               zonePhase: sim.currentZonePhase,
               zoneLabel: ZONE_LABELS[sim.currentZonePhase],
             });
@@ -3132,6 +3138,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             elapsedTime: 0,
             nitroCharge: 45,
             nitroActive: false,
+            nitroActivations: 0,
+            iceRutMeters: 0,
             onIceRut: false,
             inSlipstream: false,
             slipstreamTargetName: null,
@@ -3151,6 +3159,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             rankPosition: 1,
             totalRacers,
             gapMeters: 0,
+            playerX: 0,
             zonePhase: 'plateau',
             zoneLabel: ZONE_LABELS.plateau,
           });
