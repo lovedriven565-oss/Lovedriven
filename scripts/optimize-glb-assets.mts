@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 interface AssetRule {
@@ -200,8 +201,16 @@ function main() {
   const args = process.argv.slice(2);
   const write = args.includes('--write');
   const filters = args.filter((arg) => !arg.startsWith('--'));
-  const outDir = path.resolve(process.env.ASSET_OPT_OUT ?? (write ? '.asset-optimization' : '/tmp/ice-chute-optimized-models'));
+  const configuredOutDir = process.env.ASSET_OPT_OUT;
+  const outDir = configuredOutDir
+    ? path.resolve(configuredOutDir)
+    : write
+      ? path.resolve('.asset-optimization')
+      : mkdtempSync(path.join(os.tmpdir(), 'ice-chute-optimized-models-'));
   mkdirSync(outDir, { recursive: true });
+  if (!write && realpathSync(outDir) === realpathSync(MODEL_DIR)) {
+    throw new Error('Dry-run output directory must not be public/models');
+  }
 
   const names = filters.length > 0 ? filters : Object.keys(ASSET_RULES);
   const unknown = names.filter((name) => !ASSET_RULES[name]);
