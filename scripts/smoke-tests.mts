@@ -224,7 +224,8 @@ assert.equal(
   'countdown is compact enough to keep the start gate visible'
 );
 assert.equal(
-  raceHudSource.includes('hidden min-[420px]:inline"> FROST') && raceHudSource.includes('text-[10px] min-[420px]:text-xs'),
+  raceHudSource.includes('Snowflake className="h-3 w-3 min-[420px]:hidden"') &&
+    raceHudSource.includes('text-[10px] min-[420px]:text-xs'),
   true,
   'compact speed card does not truncate large FROST gains at 360px'
 );
