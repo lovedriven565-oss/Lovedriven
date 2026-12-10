@@ -404,11 +404,7 @@ export async function fetchShortChallenge(shortId: string): Promise<GhostRun | n
 
 export function canShareToStory(): boolean {
   const tg = getTelegramWebApp();
-  return Boolean(
-    tg?.shareToStory &&
-      tg.initDataUnsafe?.user?.is_premium &&
-      isTelegramVersionAtLeast(tg, '7.8')
-  );
+  return Boolean(tg?.shareToStory && isTelegramVersionAtLeast(tg, '7.8'));
 }
 
 export function shareResultToStory(input: {
@@ -419,13 +415,18 @@ export function shareResultToStory(input: {
   const tg = getTelegramWebApp();
   if (!canShareToStory() || !tg?.shareToStory) return false;
   try {
-    const mediaUrl = new URL('/story-card.png', window.location.origin).toString();
+    const isPremium = Boolean(tg.initDataUnsafe?.user?.is_premium);
+    const mediaUrl = new URL(isPremium ? '/story-card-linked.png' : '/story-card.png', window.location.origin).toString();
     tg.shareToStory(mediaUrl, {
       text: `Ледяной Желоб · ${input.trackName} · ${input.finishTime.toFixed(2)}с`,
-      widget_link: {
-        url: input.challengeUrl,
-        name: 'Обогнать призрака',
-      },
+      ...(isPremium
+        ? {
+            widget_link: {
+              url: input.challengeUrl,
+              name: 'Обогнать призрака',
+            },
+          }
+        : {}),
     });
     return true;
   } catch {
