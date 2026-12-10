@@ -218,6 +218,15 @@ assert.equal(
   'tutorial chip follows Telegram top safe-area inset'
 );
 
+const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const postRunSource = readFileSync(new URL('../src/components/PostRunModal.tsx', import.meta.url), 'utf8');
+assert.equal(
+  appSource.includes("toast && phase !== 'finished'") && appSource.includes('rewardNotice={finishRewardNotice}'),
+  true,
+  'floating toast never overlaps the results modal'
+);
+assert.equal(postRunSource.includes('rewardNotice'), true, 'finish rewards render inside the results flow');
+
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
 assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');
 for (const match of fontsCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)) {

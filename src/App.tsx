@@ -303,6 +303,7 @@ export default function App() {
   const [firstFinishCelebration, setFirstFinishCelebration] = useState(false);
   const [newlyRestoredNodes, setNewlyRestoredNodes] = useState<VillageRestorationNode[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [finishRewardNotice, setFinishRewardNotice] = useState<string | null>(null);
   const [visibleRestoredVillageNodes, setVisibleRestoredVillageNodes] = useState<VillageNodeId[]>(
     () => profile.restoredVillageNodes || []
   );
@@ -626,6 +627,7 @@ export default function App() {
         hapticImpact('heavy');
         setInQueue(false);
         setSummary(null);
+        setFinishRewardNotice(null);
         setRoomResults(null);
         setRacePaused(false);
         onlineRivalsRef.current = [];
@@ -805,6 +807,7 @@ export default function App() {
     setLiveRaceSeed(null);
     setRoomResults(null);
     setSummary(null);
+    setFinishRewardNotice(null);
     setHighlightReplayActive(false);
     setRacePaused(false);
     setTutorialStep(profile.totalRuns === 0 ? 'steer' : null);
@@ -884,6 +887,7 @@ export default function App() {
     soundEngine.playClick();
     soundEngine.resume();
     setRacePaused(false);
+    setFinishRewardNotice(null);
     if (isOnlineRaceActive) {
       setIsOnlineRaceActive(false);
       setActiveTab('duel');
@@ -903,6 +907,7 @@ export default function App() {
   const handleFinishRace = useCallback(
     (runSummary: RunSummary) => {
       setSummary(runSummary);
+      setFinishRewardNotice(null);
       setHighlightReplayActive(false);
       setFirstFinishCelebration(latestProfileRef.current.totalRuns === 0 && !runSummary.isOnlineDuel);
       setRacePaused(false);
@@ -1060,7 +1065,7 @@ export default function App() {
       if (successMessages.length > 0) {
         soundEngine.playCrystal();
         hapticNotify('success');
-        showToast(successMessages.join(' · '));
+        setFinishRewardNotice(successMessages.join(' · '));
       }
     },
     [dailySeed, showToast]
@@ -1309,8 +1314,8 @@ export default function App() {
         onFinish={handleFinishRace}
       />
 
-      {toast && (
-        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-xl bg-slate-950/92 border border-sky-400/40 px-4 py-2 text-xs font-semibold text-white shadow-xl whitespace-nowrap">
+      {toast && phase !== 'finished' && (
+        <div className="pointer-events-none absolute top-16 left-1/2 z-40 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-xl border border-sky-400/40 bg-slate-950/92 px-4 py-2 text-center text-xs font-semibold leading-snug text-white shadow-xl">
           {toast}
         </div>
       )}
@@ -1520,6 +1525,7 @@ export default function App() {
           playerId={profile.id}
           isFirstFinish={firstFinishCelebration}
           newlyRestoredNodes={newlyRestoredNodes}
+          rewardNotice={finishRewardNotice}
           onRaceAgain={() => {
             if (summary.isOnlineDuel) {
               setIsOnlineRaceActive(false);

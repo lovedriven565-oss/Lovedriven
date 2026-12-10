@@ -57,6 +57,7 @@ interface PostRunModalProps {
   playerId: string;
   isFirstFinish: boolean;
   newlyRestoredNodes?: VillageRestorationNode[];
+  rewardNotice?: string | null;
   onRaceAgain: () => void;
   onCloseToMenu: () => void;
   onReplayHighlight?: () => void;
@@ -71,6 +72,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   playerId,
   isFirstFinish,
   newlyRestoredNodes = [],
+  rewardNotice = null,
   onRaceAgain,
   onCloseToMenu,
   onReplayHighlight,
@@ -167,6 +169,12 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             )}
           </div>
         </div>
+
+        {rewardNotice && (
+          <div className="mt-3 rounded-xl border border-emerald-300/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold leading-snug text-emerald-100">
+            {rewardNotice}
+          </div>
+        )}
 
         {isFirstFinish && !summary.isOnlineDuel && (
           <div className="mt-4 overflow-hidden rounded-xl border border-orange-300/25 bg-gradient-to-br from-orange-400/18 via-slate-900/90 to-sky-500/12">
