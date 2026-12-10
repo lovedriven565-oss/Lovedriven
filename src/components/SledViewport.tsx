@@ -872,8 +872,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     let sledRig: SledRig = buildPlayerSled(propsRef.current.skinId, maxAnisotropy);
-    // Keep procedural stand-ins hidden until the hero GLBs resolve, so players
-    // never see the fallback sled/rider swap into the real assets during countdown.
+    // Keep stand-ins hidden during countdown, then lock either hero GLBs or
+    // procedural fallbacks for the whole run so slow loads never swap mid-race.
     sledRig.bodyGroup.visible = false;
     sledRig.riderGroup.visible = false;
     scene.add(sledRig.root);
@@ -885,6 +885,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let heroRiderMixer: THREE.AnimationMixer | null = null;
     let disposeHeroRiderAsset: (() => void) | null = null;
     let heroRiderObject: THREE.Group | null = null;
+    let runSledMode: 'pending' | 'hero' | 'procedural' = 'pending';
+    let runRiderMode: 'pending' | 'hero' | 'procedural' = 'pending';
 
     const showProceduralSled = () => {
       sledRig.bodyGroup.visible = true;
@@ -904,9 +906,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       if (!heroSledObject) return;
       if (skinId !== 'classic_wood') {
         heroSledObject.visible = false;
+        runSledMode = 'procedural';
         showProceduralSled();
         return;
       }
+      runSledMode = 'hero';
       sledRig.bodyGroup.visible = true;
       sledRig.bodyGroup.children.forEach((child) => {
         if (
@@ -942,6 +946,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
     const attachHeroRider = () => {
       if (!heroRiderObject) return;
+      runRiderMode = 'hero';
       sledRig.riderGroup.visible = true;
       sledRig.riderGroup.children.forEach((child) => {
         child.visible = false;
@@ -950,6 +955,39 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sledRig.riderGroup.add(heroRiderObject);
       }
       heroRiderObject.visible = true;
+    };
+
+    const prepareRunAssets = () => {
+      runSledMode = 'pending';
+      runRiderMode = 'pending';
+
+      if (propsRef.current.skinId === 'classic_wood') {
+        if (heroSledObject) attachHeroSled();
+        else sledRig.bodyGroup.visible = false;
+      } else {
+        runSledMode = 'procedural';
+        showProceduralSled();
+      }
+
+      if (heroRiderObject) attachHeroRider();
+      else sledRig.riderGroup.visible = false;
+    };
+
+    const lockRunAssetsForGo = () => {
+      if (runSledMode === 'pending') {
+        if (propsRef.current.skinId === 'classic_wood' && heroSledObject) attachHeroSled();
+        else {
+          runSledMode = 'procedural';
+          showProceduralSled();
+        }
+      }
+      if (runRiderMode === 'pending') {
+        if (heroRiderObject) attachHeroRider();
+        else {
+          runRiderMode = 'procedural';
+          showProceduralRider();
+        }
+      }
     };
 
     rebuildSledRef.current = (newSkin: SledSkinId) => {
@@ -961,8 +999,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
-      attachHeroSled(newSkin);
-      attachHeroRider();
+      if (runSledMode === 'procedural') showProceduralSled();
+      else attachHeroSled(newSkin);
+      if (runRiderMode === 'procedural') showProceduralRider();
+      else attachHeroRider();
     };
 
     void loadNormalizedGlbScene(GLB_ASSET_PATHS.sledHero, 1).then((asset) => {
@@ -980,7 +1020,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       heroSledObject.scale.y = 0.75;
       heroSledObject.position.set(0, 0.01, -0.04);
       disposeHeroSledAsset = asset.dispose;
-      attachHeroSled();
+      if (runSledMode === 'pending') attachHeroSled();
     });
 
     void loadNormalizedGlbScene(GLB_ASSET_PATHS.heroRider, 1.3).then((asset) => {
@@ -1001,7 +1041,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         heroRiderMixer.clipAction(clip).play();
       }
       disposeHeroRiderAsset = asset.dispose;
-      attachHeroRider();
+      if (runRiderMode === 'pending') attachHeroRider();
     });
 
     let spectatorsLoadCancelled = false;
@@ -1592,6 +1632,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     };
 
     resetRaceRef.current = () => {
+      prepareRunAssets();
       syncGhosts();
       resetCollectiblesAndRocks();
       trailHistory.length = 0;
@@ -2197,6 +2238,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             hapticImpact('light');
           }
           if (sim.countdownTimer <= 0) {
+            lockRunAssetsForGo();
             soundEngine.playCountdown(true);
             hapticImpact('medium');
             setBanner('ВПЕРЁД!', 1.0);
