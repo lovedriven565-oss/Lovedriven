@@ -261,9 +261,10 @@ assert.equal(
 assert.equal(
   sledViewportSource.includes('countdownMix * 1.15') &&
     sledViewportSource.includes('countdownMix * 0.45') &&
-    sledViewportSource.includes("if (curPhase === 'racing' && !gameplayPaused && !sim.finished)"),
+    sledViewportSource.includes("if (curPhase === 'racing' && !gameplayPaused && !sim.finished)") &&
+    sledViewportSource.includes('camera.position.set(startCx, startY + 3.45, -7.4)'),
   true,
-  'camera dollies in while the countdown is still visible'
+  'camera snaps to the start grid, then dollies in while countdown is visible'
 );
 assert.equal(
   sledViewportSource.includes('const speedCue') && sledViewportSource.includes('cruiseStreakOpacity'),

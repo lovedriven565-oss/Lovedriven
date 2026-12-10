@@ -1721,6 +1721,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       raceStepAccumulator = 0;
       onlineRaceClock = 0;
       captureRenderPose();
+
+      const startCx = trackCenterX(0, trackWorld.curve);
+      const startY = trackElevationY(0, trackWorld.curve);
+      camera.position.set(startCx, startY + 3.45, -7.4);
+      const startAheadY = trackElevationY(20, trackWorld.curve);
+      camera.lookAt(trackCenterX(20, trackWorld.curve) * 0.28 + startCx * 0.72, startAheadY + 1.45, 20);
+      camera.fov = 62;
+      camera.updateProjectionMatrix();
+
       replayFrames.length = 0;
       replayHighlightCandidate = null;
       replayWasActive = false;
