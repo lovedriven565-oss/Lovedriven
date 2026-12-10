@@ -8,6 +8,7 @@ class SoundEngine {
   private iceOsc: OscillatorNode | null = null;
   private iceGain: GainNode | null = null;
   private loopActive = false;
+  private backgrounded = false;
 
   public setMuted(muted: boolean) {
     this.muted = muted;
@@ -28,13 +29,20 @@ class SoundEngine {
     }
   }
 
+  public setBackgrounded(backgrounded: boolean) {
+    this.backgrounded = backgrounded;
+    if (backgrounded) this.suspend();
+  }
+
   public resume() {
+    if (this.backgrounded) return;
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
   }
 
   public unlock() {
+    if (this.backgrounded) return;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||

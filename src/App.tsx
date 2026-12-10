@@ -403,13 +403,14 @@ export default function App() {
 
     const pauseForBackground = () => {
       if (!isOnlineRaceActive) setRacePaused(true);
-      soundEngine.suspend();
+      soundEngine.setBackgrounded(true);
     };
     const onVisibilityChange = () => {
       if (document.hidden) {
         pauseForBackground();
-      } else if (!racePaused) {
-        soundEngine.resume();
+      } else {
+        soundEngine.setBackgrounded(false);
+        if (!racePaused) soundEngine.resume();
       }
     };
     const tg = getTelegramWebApp();
