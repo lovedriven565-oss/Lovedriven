@@ -124,6 +124,10 @@ const FOX_HOST_LINES = {
     'Полозья легли как по маслу — разгон твой.',
     'Мягко! Вот за это я люблю быстрые сани.',
   ],
+  failedTrick: [
+    'Не довернул — но сани целы. Следующий оборот начни чуть раньше.',
+    'Снег поймал тебя вместо полозьев. Ничего, ритм вернём.',
+  ],
   crash: [
     'Ничего, сани целы. Выдохни и возвращайся в колею.',
     'Ушибся снег больше, чем ты. Поднимайся, дальше мягче.',
@@ -1812,15 +1816,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         if (sim.flipsTarget < 2 && sim.flipsDoneThisJump < 2) {
           sim.flipsTarget += 1;
           sim.flipsDoneThisJump += 1;
-          sim.tricksDone += 1;
-          bumpCombo();
           const isDouble = sim.flipsDoneThisJump === 2;
-          const bonusFrost = (isDouble ? 45 : 25) * sim.comboCount;
-          sim.nitroCharge = Math.min(100, sim.nitroCharge + (isDouble ? 35 : 30));
-          sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
-          sim.frostEarned += bonusFrost;
-          setBanner(isDouble ? `ДВОЙНОЕ САЛЬТО ×${sim.comboCount}!` : `ТРЮК 360° · +${bonusFrost} FROST`);
-          setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 3.0);
+          setBanner(isDouble ? 'ВТОРОЙ ОБОРОТ! УСПЕЙ ДО СНЕГА' : 'САЛЬТО! ДОВЕРНИ ДО СНЕГА');
           soundEngine.playTrick(isDouble);
           hapticImpact(isDouble ? 'heavy' : 'medium');
         }
@@ -2645,10 +2642,18 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.airTime = 0;
               soundEngine.playLandingSnow();
               spawnSprayBurst(worldX, groundY, sim.z, 26, 7.2, 5.2, sim.speed);
+              const attemptedFlips = sim.flipsDoneThisJump;
               const completedFlipLanding =
-                sim.flipsDoneThisJump > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
+                attemptedFlips > 0 && sim.flipProgress >= sim.flipsTarget - 0.02;
               if (completedFlipLanding) {
-                const completedFlips = sim.flipsDoneThisJump;
+                const completedFlips = attemptedFlips;
+                const isDouble = completedFlips === 2;
+                sim.tricksDone += 1;
+                bumpCombo();
+                const bonusFrost = (isDouble ? 45 : 25) * sim.comboCount;
+                sim.nitroCharge = Math.min(100, sim.nitroCharge + (isDouble ? 35 : 30));
+                sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
+                sim.frostEarned += bonusFrost;
                 if (!replayHighlightCandidate || completedFlips >= replayHighlightCandidate.priority) {
                   replayHighlightCandidate = {
                     priority: completedFlips,
@@ -2662,8 +2667,18 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.camShake = 0.16;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
                 soundEngine.playLandingBoost();
-                setBanner('ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · РАЗГОН!');
-                setFoxLine(FOX_HOST_LINES.landing, 2.8);
+                setBanner(`ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · +${bonusFrost} FROST`);
+                setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 2.8);
+              } else if (attemptedFlips > 0) {
+                sim.speed *= 0.82;
+                sim.comboCount = 1;
+                sim.wasFever = false;
+                sim.comboDecayTimer = 0;
+                sim.camShake = 0.24;
+                sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.045);
+                setBanner('НЕ ДОВЕРНУЛ САЛЬТО · СКОРОСТЬ ПОТЕРЯНА');
+                setFoxLine(FOX_HOST_LINES.failedTrick, 3.0);
+                hapticImpact('medium');
               }
               sim.flipProgress = 0;
               sim.flipsTarget = 0;

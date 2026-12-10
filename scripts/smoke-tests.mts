@@ -227,6 +227,15 @@ assert.equal(
 );
 assert.equal(postRunSource.includes('rewardNotice'), true, 'finish rewards render inside the results flow');
 
+const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
+assert.equal(
+  sledViewportSource.includes("setBanner(isDouble ? 'ВТОРОЙ ОБОРОТ! УСПЕЙ ДО СНЕГА' : 'САЛЬТО! ДОВЕРНИ ДО СНЕГА')") &&
+    sledViewportSource.includes('} else if (attemptedFlips > 0) {') &&
+    sledViewportSource.includes('sim.speed *= 0.82'),
+  true,
+  'trick rewards are earned by completed landings and incomplete flips carry a speed penalty'
+);
+
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
 assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');
 for (const match of fontsCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)) {
