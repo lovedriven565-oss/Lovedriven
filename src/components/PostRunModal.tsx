@@ -42,6 +42,7 @@ interface PostRunModalProps {
   historyIncludesCurrent: boolean;
   roomResults: RoomResultEntry[] | null;
   playerId: string;
+  isFirstFinish: boolean;
   onRaceAgain: () => void;
   onCloseToMenu: () => void;
   onShareSuccess: () => void;
@@ -53,6 +54,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   historyIncludesCurrent,
   roomResults,
   playerId,
+  isFirstFinish,
   onRaceAgain,
   onCloseToMenu,
   onShareSuccess,
@@ -133,6 +135,40 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             )}
           </div>
         </div>
+
+        {isFirstFinish && !summary.isOnlineDuel && (
+          <div className="mt-4 overflow-hidden rounded-xl border border-orange-300/25 bg-gradient-to-br from-orange-400/18 via-slate-900/90 to-sky-500/12">
+            <div className="flex items-center gap-3 p-3.5">
+              <svg viewBox="0 0 96 72" className="h-16 w-20 shrink-0" aria-hidden="true">
+                <path d="M18 28 L28 6 L39 25 Z" fill="#c2410c" />
+                <path d="M78 28 L68 6 L57 25 Z" fill="#c2410c" />
+                <path d="M22 28 C24 12 72 12 74 28 C76 45 64 58 48 58 C32 58 20 45 22 28 Z" fill="#ea580c" />
+                <path d="M35 39 C39 45 57 45 61 39 C58 54 38 54 35 39 Z" fill="#fff7ed" />
+                <circle cx="37" cy="30" r="3" fill="#111827" />
+                <circle cx="59" cy="30" r="3" fill="#111827" />
+                <path d="M45 38 L51 38 L48 43 Z" fill="#111827" />
+                <path d="M16 53 C4 49 4 34 14 29 C10 40 15 45 27 48 Z" fill="#fb923c" />
+                <path d="M8 43 C4 39 5 34 10 31 C8 36 10 40 15 43 Z" fill="#fff7ed" />
+              </svg>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-orange-300">
+                  Первый финиш · лиса у деревни
+                </div>
+                <div className="mt-1 text-sm font-bold leading-snug text-white">
+                  «Ты довёз сани до огней деревни. Жители уже вышли посмотреть.»
+                </div>
+                <div className="mt-1 text-[11px] leading-relaxed text-orange-100/75">
+                  Чистые заезды будут зажигать фонари, ремонтировать мост и возвращать жителей у финиша.
+                </div>
+              </div>
+            </div>
+            <div className="flex h-2.5">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className={`flex-1 ${i % 2 === 0 ? 'bg-amber-300/70' : 'bg-sky-300/45'}`} />
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Live Online Room Standings */}
         {summary.isOnlineDuel && roomResults && roomResults.length > 0 && (

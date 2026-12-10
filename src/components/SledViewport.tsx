@@ -1522,13 +1522,19 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         targetZ = z;
       };
 
-      if (phase === 'menu' || phase === 'finished') {
-        const comforting = phase === 'finished' && snowFoxCrashesThisRun > 0;
-        const lateral = comforting ? 1.75 : 2.35;
-        const z = comforting ? 1.35 : 2.15;
+      if (phase === 'menu') {
+        const lateral = 2.35;
+        const z = 2.15;
         placeOnTrack(z, lateral);
         targetYaw = Math.atan2(-lateral, -z);
-        mood = comforting ? 'sit' : elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+        mood = elapsedGlobal % 7.5 < 4.2 ? 'idle' : 'sniff';
+      } else if (phase === 'finished') {
+        const comforting = snowFoxCrashesThisRun > 0;
+        const lateral = THREE.MathUtils.clamp(sim.localX - (comforting ? 0.7 : 0.85), -7.2, 7.2);
+        const z = trackWorld.trackLength + 5.35;
+        placeOnTrack(z, lateral);
+        targetYaw = tangentYawAt(z) + (lateral > sim.localX ? -0.45 : 0.45);
+        mood = comforting ? 'sit' : elapsedGlobal % 6.5 < 3.4 ? 'idle' : 'sniff';
       } else if (phase === 'racing' && sim.z > trackWorld.trackLength - 170) {
         const joinProgress = THREE.MathUtils.clamp((sim.z - (trackWorld.trackLength - 170)) / 42, 0, 1);
         const desiredLateral = THREE.MathUtils.clamp(sim.localX - 3.1, -7.6, 4.6);
@@ -1892,35 +1898,49 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         });
 
         sim.orbitAngle += dt * 0.36;
-        const cx = trackCenterX(0, trackWorld.curve);
-        const cy = trackElevationY(0, trackWorld.curve);
-        sledRig.root.position.set(cx, cy + 0.02, 0);
-        sledRig.root.rotation.set(cfg.slope, 0, 0);
+        const finishedScene = curPhase === 'finished';
+        const sceneZ = finishedScene ? trackWorld.trackLength + 6.8 : 0;
+        const sceneLateral = finishedScene ? sim.localX : 0;
+        const cx = trackCenterX(sceneZ, trackWorld.curve) + sceneLateral;
+        const cy =
+          trackElevationY(sceneZ, trackWorld.curve) +
+          Math.pow(Math.abs(sceneLateral) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+        sledRig.root.position.set(cx, cy + 0.02, sceneZ);
+        sledRig.root.rotation.set(cfg.slope, 0, finishedScene ? sim.roll * 0.35 : 0);
         sledRig.bodyGroup.rotation.set(0, 0, 0);
         sledRig.riderGroup.rotation.z = 0;
         sledRig.shadowPlane.visible = true;
+        sprayMat.opacity = THREE.MathUtils.damp(sprayMat.opacity, 0, 5, dt);
+        sparkMat.opacity = THREE.MathUtils.damp(sparkMat.opacity, 0, 5, dt);
 
         sledRig.scarfSegments.forEach((seg, idx) => {
           seg.position.x = Math.sin(elapsedGlobal * 5 + idx * 0.9) * (0.04 + idx * 0.03);
           seg.rotation.y = Math.sin(elapsedGlobal * 4 + idx) * 0.14;
         });
 
-        const camDist = 5.3;
-        camera.position.set(
-          cx + Math.sin(sim.orbitAngle) * camDist,
-          cy + 2.2,
-          Math.cos(sim.orbitAngle) * camDist
-        );
-        camera.lookAt(cx, cy + 0.78, 0);
-        camera.fov = THREE.MathUtils.damp(camera.fov, 54, 4, dt);
+        if (finishedScene) {
+          const panX = Math.sin(elapsedGlobal * 0.32) * 0.35;
+          const desiredFinishCam = _vecA.set(cx + 0.2 + panX, cy + 2.35, sceneZ + 4.8);
+          camera.position.lerp(desiredFinishCam, 1 - Math.exp(-3.2 * dt));
+          camera.lookAt(cx, cy + 0.82, sceneZ - 5.6);
+        } else {
+          const camDist = 5.3;
+          camera.position.set(
+            cx + Math.sin(sim.orbitAngle) * camDist,
+            cy + 2.2,
+            sceneZ + Math.cos(sim.orbitAngle) * camDist
+          );
+          camera.lookAt(cx, cy + 0.78, sceneZ);
+        }
+        camera.fov = THREE.MathUtils.damp(camera.fov, finishedScene ? 50 : 54, 4, dt);
         camera.updateProjectionMatrix();
 
-        sunLight.position.set(cx + 35, cy + 48, 35);
-        sunLight.target.position.set(cx, cy, 0);
+        sunLight.position.set(cx + 35, cy + 48, sceneZ + 35);
+        sunLight.target.position.set(cx, cy, sceneZ);
         sunLight.target.updateMatrixWorld();
 
-        headLight.position.set(cx, cy + 0.8, 1.4);
-        headLight.target.position.set(cx, cy - 3.5, 22);
+        headLight.position.set(cx, cy + 0.8, sceneZ + 1.4);
+        headLight.target.position.set(cx, cy - 3.5, sceneZ + 22);
         headLight.target.updateMatrixWorld();
       } else if (curPhase === 'racing') {
         if (sim.countdownTimer > 0) {
