@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const GLB_ASSET_PATHS = {
   sledHero: '/models/sled_hero.glb',
@@ -28,8 +26,20 @@ export const GLB_ASSET_PATHS = {
   villageClutter: '/models/village_clutter.glb',
 } as const;
 
-const sharedLoader = new GLTFLoader();
-sharedLoader.setMeshoptDecoder(MeshoptDecoder);
+type SharedGltfLoader = InstanceType<typeof import('three/addons/loaders/GLTFLoader.js').GLTFLoader>;
+let sharedLoaderPromise: Promise<SharedGltfLoader> | null = null;
+
+function getSharedGltfLoader(): Promise<SharedGltfLoader> {
+  sharedLoaderPromise ??= Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
+  ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    return loader;
+  });
+  return sharedLoaderPromise;
+}
 
 /**
  * Loads an optional .glb model (e.g. generated in Mesh AI / Meshy),
@@ -45,7 +55,8 @@ export async function loadNormalizedGlbModel(
     const probe = await fetch(url, { method: 'HEAD' });
     if (!probe.ok) return null;
 
-    const gltf = await sharedLoader.loadAsync(url);
+    const loader = await getSharedGltfLoader();
+    const gltf = await loader.loadAsync(url);
     const root = gltf.scene;
     if (!root) return null;
 
@@ -90,7 +101,8 @@ export async function loadNormalizedGlbScene(
     const probe = await fetch(url, { method: 'HEAD' });
     if (!probe.ok) return null;
 
-    const gltf = await sharedLoader.loadAsync(url);
+    const loader = await getSharedGltfLoader();
+    const gltf = await loader.loadAsync(url);
     const root = gltf.scene;
     if (!root) return null;
 
