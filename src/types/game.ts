@@ -219,6 +219,11 @@ export interface DailyGoalState {
   completed: boolean;
 }
 
+export interface DailyGiftState {
+  lastClaimDate: string;
+  streak: number;
+}
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -244,6 +249,7 @@ export interface PlayerProfile {
   muted: boolean;
   restoredVillageNodes: VillageNodeId[];
   dailyGoal: DailyGoalState;
+  dailyGift: DailyGiftState;
 }
 
 export type GamePhase = 'menu' | 'racing' | 'finished';

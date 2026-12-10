@@ -1,4 +1,5 @@
 import {
+  DailyGiftState,
   DailyGoalState,
   DailyGoalType,
   GhostRun,
@@ -504,6 +505,56 @@ export function advanceDailyGoal(
   };
 }
 
+export function normalizeDailyGiftState(raw: unknown): DailyGiftState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { lastClaimDate: '', streak: 0 };
+  }
+  const value = raw as Partial<DailyGiftState>;
+  return {
+    lastClaimDate: typeof value.lastClaimDate === 'string' ? value.lastClaimDate : '',
+    streak: Number.isFinite(value.streak) ? Math.max(0, Math.min(999, Number(value.streak))) : 0,
+  };
+}
+
+function isPreviousUtcDate(previous: string, current: string): boolean {
+  const prevMs = Date.parse(`${previous}T00:00:00Z`);
+  const currentMs = Date.parse(`${current}T00:00:00Z`);
+  return Number.isFinite(prevMs) && Number.isFinite(currentMs) && currentMs - prevMs === 86_400_000;
+}
+
+export function getDailyGiftReward(streak: number): { frost: number; crystals: number } {
+  const safeStreak = Math.max(1, Math.min(30, streak));
+  return {
+    frost: 70 + Math.min(6, safeStreak - 1) * 20,
+    crystals: safeStreak % 3 === 0 ? 2 : 1,
+  };
+}
+
+export function getDailyGiftPreview(
+  state: DailyGiftState | undefined,
+  date: string
+): { streak: number; reward: { frost: number; crystals: number }; claimed: boolean } {
+  const current = normalizeDailyGiftState(state);
+  if (current.lastClaimDate === date) {
+    return { streak: current.streak, reward: getDailyGiftReward(current.streak), claimed: true };
+  }
+  const streak = isPreviousUtcDate(current.lastClaimDate, date) ? current.streak + 1 : 1;
+  return { streak, reward: getDailyGiftReward(streak), claimed: false };
+}
+
+export function claimDailyGift(
+  state: DailyGiftState | undefined,
+  date: string
+): { state: DailyGiftState; reward: { frost: number; crystals: number }; alreadyClaimed: boolean } {
+  const current = normalizeDailyGiftState(state);
+  if (current.lastClaimDate === date) {
+    return { state: current, reward: { frost: 0, crystals: 0 }, alreadyClaimed: true };
+  }
+  const streak = isPreviousUtcDate(current.lastClaimDate, date) ? current.streak + 1 : 1;
+  const next = { lastClaimDate: date, streak };
+  return { state: next, reward: getDailyGiftReward(streak), alreadyClaimed: false };
+}
+
 export function createRng(seedNum: number): () => number {
   let a = seedNum >>> 0;
   return function () {
@@ -988,6 +1039,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     muted: false,
     restoredVillageNodes: [],
     dailyGoal: { date: '', progress: 0, completed: false },
+    dailyGift: { lastClaimDate: '', streak: 0 },
   };
 }
 

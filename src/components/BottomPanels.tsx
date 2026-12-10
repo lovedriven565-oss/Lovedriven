@@ -24,6 +24,7 @@ import {
   VILLAGE_RESIDENTS,
   buildDailyLeaderboard,
   getDailyGoal,
+  getDailyGiftPreview,
   getDailyGoalStateForDate,
   getUpgradeCost,
 } from '../data/gameData';
@@ -62,6 +63,7 @@ interface BottomPanelsProps {
   onBuySkin: (skinId: SledSkinId) => void;
   onUpgrade: (stat: keyof UpgradeLevels) => void;
   onClaimQuest: (questId: string) => void;
+  onClaimDailyGift: () => void;
   onBuyStarsPack: (packId: 'pass' | 'frost_box' | 'tickets') => void;
   onShareAction: () => void;
   onCreateRoom: () => void;
@@ -90,6 +92,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
   onBuySkin,
   onUpgrade,
   onClaimQuest,
+  onClaimDailyGift,
   onBuyStarsPack,
   onShareAction,
   onCreateRoom,
@@ -110,6 +113,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     const trackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
     const dailyGoal = getDailyGoal(dailySeed);
     const dailyGoalState = getDailyGoalStateForDate(profile.dailyGoal, dailySeed);
+    const dailyGift = getDailyGiftPreview(profile.dailyGift, dailySeed);
     const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
 
     return (
@@ -184,6 +188,34 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               </button>
             );
           })}
+        </div>
+
+        <div className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 ${
+          dailyGift.claimed
+            ? 'bg-emerald-500/10 border-emerald-400/25'
+            : 'bg-amber-400/12 border-amber-300/35'
+        }`}>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <Gift className="w-3.5 h-3.5" />
+              Снежный подарок · день {dailyGift.streak}
+            </div>
+            <div className="text-[11px] text-slate-300 mt-0.5">
+              {dailyGift.reward.frost} FROST + {dailyGift.reward.crystals} кристалл · серия растёт каждый день
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={dailyGift.claimed}
+            onClick={onClaimDailyGift}
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${
+              dailyGift.claimed
+                ? 'bg-slate-800 text-emerald-300'
+                : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+            }`}
+          >
+            {dailyGift.claimed ? 'Забрано' : 'Забрать'}
+          </button>
         </div>
 
         <div className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-3 ${

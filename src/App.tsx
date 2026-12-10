@@ -21,11 +21,13 @@ import {
   VILLAGE_RESTORATION_NODES,
   advanceDailyGoal,
   buildClubGhosts,
+  claimDailyGift,
   createDefaultProfile,
   evaluateMasteryChallenges,
   evaluateVillageRestoration,
   getTodaySeed,
   getUpgradeCost,
+  normalizeDailyGiftState,
   normalizeDailyGoalState,
   type VillageRestorationNode,
 } from './data/gameData';
@@ -229,6 +231,7 @@ function normalizeProfileSnapshot(
         )
       : defaults.restoredVillageNodes,
     dailyGoal: normalizeDailyGoalState(parsed.dailyGoal),
+    dailyGift: normalizeDailyGiftState(parsed.dailyGift),
   };
 }
 
@@ -1057,6 +1060,25 @@ export default function App() {
     [showToast]
   );
 
+  const handleClaimDailyGift = useCallback(() => {
+    soundEngine.unlock();
+    setProfile((prev) => {
+      const claim = claimDailyGift(prev.dailyGift, dailySeed);
+      if (claim.alreadyClaimed) return prev;
+      soundEngine.playCrystal();
+      hapticNotify('success');
+      showToast(
+        `Снежный подарок дня ${claim.state.streak}: +${claim.reward.frost} FROST и +${claim.reward.crystals} крист.`
+      );
+      return {
+        ...prev,
+        frostBalance: prev.frostBalance + claim.reward.frost,
+        crystalsBalance: prev.crystalsBalance + claim.reward.crystals,
+        dailyGift: claim.state,
+      };
+    });
+  }, [dailySeed, showToast]);
+
   const handleBuyStarsPack = useCallback(
     (_packId: 'pass' | 'frost_box' | 'tickets') => {
       soundEngine.unlock();
@@ -1299,6 +1321,7 @@ export default function App() {
                   onBuySkin={handleBuySkin}
                   onUpgrade={handleUpgrade}
                   onClaimQuest={handleClaimQuest}
+                  onClaimDailyGift={handleClaimDailyGift}
                   onBuyStarsPack={handleBuyStarsPack}
                   onShareAction={handleShareAction}
                   onCreateRoom={handleCreateRoom}
