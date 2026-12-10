@@ -1219,6 +1219,7 @@ export default function App() {
   ];
 
   const currentTrackBest = profile.bestTimes?.[profile.selectedTrack] ?? null;
+  const currentVerifiedTrackBest = profile.verifiedBestTimes?.[profile.selectedTrack] ?? null;
   const summaryTrackHistory = summary ? (profile.raceHistory[summary.trackId] ?? []) : [];
   const summaryOfficialFinishTime = summary?.isOnlineDuel
     ? (roomResults?.find((result) => result.id === profile.id)?.finishTime ?? null)
@@ -1251,7 +1252,7 @@ export default function App() {
         playerName={profile.name}
         playerHandle={profile.handle}
         playerId={profile.id}
-        previousBest={currentTrackBest}
+        previousBest={currentVerifiedTrackBest}
         squadCount={profile.squad.length}
         starsPassActive={profile.starsPassActive}
         triggerActionRef={triggerActionRef}
