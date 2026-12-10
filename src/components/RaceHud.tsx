@@ -208,6 +208,23 @@ export const RaceHud: React.FC<RaceHudProps> = ({
       {/* Bottom Row: Nitro Meter, Emotes (in duel), Frost Wave & Nitro/Trick */}
       <div className="flex items-end justify-between gap-2">
         <div className="flex flex-col gap-2">
+          {telemetry.foxLine && !paused && telemetry.countdown === 0 && (
+            <div className="pointer-events-none flex w-[176px] min-[420px]:w-[232px] items-end gap-2">
+              <svg viewBox="0 0 48 40" className="h-9 w-11 shrink-0 drop-shadow-lg" aria-hidden="true">
+                <path d="M10 15 L16 2 L22 14 Z" fill="#c2410c" />
+                <path d="M38 15 L32 2 L26 14 Z" fill="#c2410c" />
+                <path d="M11 15 C13 5 35 5 37 15 C39 27 31 35 24 35 C17 35 9 27 11 15 Z" fill="#ea580c" />
+                <path d="M18 24 C21 29 27 29 30 24 C28 33 20 33 18 24 Z" fill="#fff7ed" />
+                <circle cx="19" cy="17" r="1.8" fill="#111827" />
+                <circle cx="29" cy="17" r="1.8" fill="#111827" />
+                <path d="M22 23 L26 23 L24 26 Z" fill="#111827" />
+              </svg>
+              <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm border border-orange-200/30 bg-slate-950/88 px-3 py-2 text-[11px] font-semibold leading-snug text-orange-50 shadow-xl">
+                {telemetry.foxLine}
+              </div>
+            </div>
+          )}
+
           {telemetry.isOnlineDuel && telemetry.countdown === 0 && (
             <div className="pointer-events-auto flex items-center gap-1.5">
               {['🔥', '❄️', '⚡'].map((emoji) => (

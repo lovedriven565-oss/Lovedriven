@@ -139,6 +139,7 @@ export interface LiveTelemetry {
   incomingWaveFlash: number;
   countdown: number;
   bannerEvent: string | null;
+  foxLine: string | null;
   rankPosition: number;
   totalRacers: number;
   gapMeters: number; // positive = ahead of 1st rival/ghost, negative = behind

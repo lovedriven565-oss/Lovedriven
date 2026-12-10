@@ -84,6 +84,7 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     incomingWaveFlash: 0,
     countdown: 3,
     bannerEvent: null,
+    foxLine: null,
     rankPosition: 1,
     totalRacers: 4,
     gapMeters: 0,

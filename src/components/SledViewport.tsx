@@ -98,6 +98,71 @@ const SLED_EDGE_CLEARANCE = 0.85;
 const PLAYABLE_HALF_WIDTH = TRACK_HALF_WIDTH - SLED_EDGE_CLEARANCE;
 const EDGE_CONTACT_HEIGHT = 1.05;
 
+const FOX_HOST_LINES = {
+  start: [
+    'Спокойные руки — быстрая линия. Я слежу с опушки!',
+    'Сначала услышь склон, потом жми вперёд.',
+    'Голубая колея — наш короткий путь к деревне.',
+  ],
+  jump: [
+    'Летим! Только не закрывай глаза — приземление важнее смелости.',
+    'Хороший трамплин! Держи корпус ровно.',
+    'В воздухе время тянется — сделай его красивым.',
+  ],
+  trick: [
+    'Вот это сальто! Я аж усы распушил.',
+    'Один оборот есть — чисто сядь, и деревня это увидит.',
+    'Красиво! Люблю, когда храбрость ровная, как лёд.',
+  ],
+  doubleTrick: [
+    'Двойное! Даже снег подо мной ахнул.',
+    'Два оборота! Ты уже не гость на этой горе.',
+    'Вот это хвост закрутило! Приземлись мягко.',
+  ],
+  landing: [
+    'Идеальное приземление! Так держать.',
+    'Полозья легли как по маслу — разгон твой.',
+    'Мягко! Вот за это я люблю быстрые сани.',
+  ],
+  crash: [
+    'Ничего, сани целы. Выдохни и возвращайся в колею.',
+    'Ушибся снег больше, чем ты. Поднимайся, дальше мягче.',
+    'Не беда. Хорошая линия начинается после ошибки.',
+  ],
+  nearMiss: [
+    'Ух, рядом со мной аж снег встал дыбом!',
+    'Впритирку, но красиво! Только не дразни гору слишком долго.',
+    'Волосок от валуна — и всё равно линия жива!',
+  ],
+  nitro: [
+    'Вот теперь пыхтим! Держи нос саней ровно.',
+    'Термо-разгон! Слышишь, как лёд поёт?',
+    'Хороший жар! Не растеряй его на бортах.',
+  ],
+  slipstream: [
+    'Ты поймал его ветер. Сиди в тени и копи скорость.',
+    'Воздушный след — это бесплатная санная дорога.',
+    'Тише, тише — теперь вылетай на обгон.',
+  ],
+  overtake: [
+    'Обгон! Хвосты у всех качнулись.',
+    'Вот так, мимо и без лишнего шума.',
+    'Один соперник позади. Следующий уже нервничает.',
+  ],
+  canyon: [
+    'Каньон близко. Он любит ровные глаза и мягкие руки.',
+    'Здесь не ссорься со стенами — скользи между ними.',
+  ],
+  village: [
+    'Огни деревни! Ещё немного — и я встречу тебя у моста.',
+    'Слышишь колокольчик? Дома уже близко.',
+  ],
+  finish: [
+    'Довёз! Я знал, что у этих саней доброе сердце.',
+    'Финиш! Деревня выходит посмотреть на твою линию.',
+  ],
+};
+
 function sampleGhostAtTime(ghost: GhostRun, t: number): { z: number; x: number; roll: number } {
   const s = ghost.samples;
   if (s.length === 0) return { z: 0, x: 0, roll: 0 };
@@ -1379,6 +1444,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       camBounceY: 0,
       bannerEvent: null as string | null,
       bannerTimer: 0,
+      foxLine: null as string | null,
+      foxLineTimer: 0,
+      foxLineSeq: 0,
       samples: [] as GhostSample[],
       nextSampleTime: 0,
       nextRhythmCueTime: 7.6,
@@ -1432,6 +1500,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const setBanner = (msg: string, dur = 1.4) => {
       sim.bannerEvent = msg;
       sim.bannerTimer = dur;
+    };
+
+    const setFoxLine = (lines: readonly string[], dur = 3.4) => {
+      sim.foxLine = lines[sim.foxLineSeq % lines.length];
+      sim.foxLineSeq += 1;
+      sim.foxLineTimer = dur;
     };
 
     const bumpCombo = () => {
@@ -1548,6 +1622,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.camBounceY = 0;
       sim.bannerEvent = null;
       sim.bannerTimer = 0;
+      sim.foxLine = null;
+      sim.foxLineTimer = 0;
+      sim.foxLineSeq = 0;
       sim.samples = [{ t: 0, z: 0, x: 0, roll: 0 }];
       sim.nextSampleTime = 0.25;
       sim.nextRhythmCueTime = 7.6;
@@ -1667,6 +1744,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           sim.waveCharge = Math.min(100, sim.waveCharge + (isDouble ? 35 : 20));
           sim.frostEarned += bonusFrost;
           setBanner(isDouble ? `ДВОЙНОЕ САЛЬТО ×${sim.comboCount}!` : `ТРЮК 360° · +${bonusFrost} FROST`);
+          setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 3.0);
           soundEngine.playTrick(isDouble);
           hapticImpact(isDouble ? 'heavy' : 'medium');
         }
@@ -1680,6 +1758,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sim.nitroCharge = Math.max(0, sim.nitroCharge - 50);
         sim.camShake = 0.24;
         setBanner('ТЕРМО-БУСТ!');
+        setFoxLine(FOX_HOST_LINES.nitro, 2.7);
         soundEngine.playBoost();
         hapticImpact('heavy');
       }
@@ -1955,6 +2034,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 ? 'ОГНИ АЛЬПИЙСКОЙ ДЕРЕВНИ'
                 : ZONE_LABELS[zp.phase];
           setBanner(zoneCallout, 2.0);
+          if (zp.phase === 'canyon') setFoxLine(FOX_HOST_LINES.canyon, 3.2);
+          if (zp.phase === 'village') setFoxLine(FOX_HOST_LINES.village, 3.2);
         }
       }
 
@@ -2082,6 +2163,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.playCountdown(true);
             hapticImpact('medium');
             setBanner('ВПЕРЁД!', 1.0);
+            setFoxLine(FOX_HOST_LINES.start, 3.2);
           }
         }
 
@@ -2224,6 +2306,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 45 * sim.comboCount;
                 sim.frostEarned += bonus;
                 setBanner(`ОБГОН ДРУГА: ${r.name} +${bonus} FROST`);
+                setFoxLine(FOX_HOST_LINES.overtake, 2.8);
                 soundEngine.playOvertake();
                 hapticNotify('success');
               } else if (r.passed && sim.z < r.smoothZ - 4) {
@@ -2269,6 +2352,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 35 * sim.comboCount;
                 sim.frostEarned += bonus;
                 setBanner(`ОБГОН: ${g.ghost.racerName} +${bonus} FROST`);
+                setFoxLine(FOX_HOST_LINES.overtake, 2.8);
                 soundEngine.playOvertake();
                 hapticNotify('success');
               }
@@ -2290,6 +2374,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
           if (inSlipstream && !sim.wasInSlipstream) {
             sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.025);
+            setFoxLine(FOX_HOST_LINES.slipstream, 2.8);
             soundEngine.playSlipstream();
             hapticImpact('light');
           }
@@ -2455,6 +2540,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 soundEngine.playJump();
                 hapticImpact('medium');
                 setBanner('ПРЫЖОК! ЖМИ ТРЮК ×2');
+                setFoxLine(FOX_HOST_LINES.jump, 2.8);
                 break;
               }
             }
@@ -2493,6 +2579,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
                 soundEngine.playLandingBoost();
                 setBanner('ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · РАЗГОН!');
+                setFoxLine(FOX_HOST_LINES.landing, 2.8);
               }
               sim.flipProgress = 0;
               sim.flipsTarget = 0;
@@ -2523,6 +2610,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('УДАР О ВАЛУН · КОМБО СБРОШЕНО');
+                setFoxLine(FOX_HOST_LINES.crash, 3.1);
                 soundEngine.playCrash();
                 hapticNotify('error');
                 break;
@@ -2537,6 +2625,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.waveCharge = Math.min(100, sim.waveCharge + 12);
                 spawnSprayBurst(worldX, sim.y, sim.z, 12, 5.4, 3.6, sim.speed);
                 setBanner(`ВПРИТИРКУ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('light');
@@ -2561,6 +2650,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('НАКРЫЛО ГЛЫБОЙ · КОМБО СБРОШЕНО');
+                setFoxLine(FOX_HOST_LINES.crash, 3.1);
                 soundEngine.playCrash();
                 hapticNotify('error');
                 break;
@@ -2575,6 +2665,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.waveCharge = Math.min(100, sim.waveCharge + 22);
                 spawnSprayBurst(worldX, sim.y, sim.z, 16, 6.2, 4.2, sim.speed);
                 setBanner(`ОТ ЛАВИНЫ ВПРИТИРКУ! +${bonus} FROST`, 1.15);
+                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
@@ -2859,6 +2950,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             sim.bannerTimer -= dt;
             if (sim.bannerTimer <= 0) sim.bannerEvent = null;
           }
+          if (sim.foxLineTimer > 0) {
+            sim.foxLineTimer -= dt;
+            if (sim.foxLineTimer <= 0) sim.foxLine = null;
+          }
 
           if (propsRef.current.isOnlineDuel) {
             sim.netTelemetryTimer += dt;
@@ -2903,6 +2998,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               incomingWaveFlash: sim.incomingWaveTimer > 0 ? Math.min(1, sim.incomingWaveTimer) : 0,
               countdown: Math.max(0, Math.ceil(sim.countdownTimer)),
               bannerEvent: sim.bannerEvent,
+              foxLine: sim.foxLine,
               rankPosition: 1 + aheadCount,
               totalRacers,
               gapMeters: Math.round(sim.z - leadRivalZ),
@@ -2917,6 +3013,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.updateCarve(0, 0, false, false, false);
             soundEngine.playFinish();
             hapticNotify('success');
+            setFoxLine(FOX_HOST_LINES.finish, 4.0);
 
             sim.samples.push({
               t: sim.elapsedTime,
@@ -3041,6 +3138,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             incomingWaveFlash: 0,
             countdown: Math.max(0, Math.ceil(sim.countdownTimer)),
             bannerEvent: null,
+            foxLine: sim.foxLine,
             rankPosition: 1,
             totalRacers,
             gapMeters: 0,
