@@ -63,6 +63,16 @@
   );
 }
 
+.tg-tutorial-chip-top {
+  top: calc(
+    106px +
+      max(
+        12px,
+        var(--tg-content-safe-area-inset-top, var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)))
+      )
+  );
+}
+
 
 @keyframes village-cutscene-glow {
   0%, 100% {

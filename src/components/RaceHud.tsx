@@ -182,7 +182,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             )}
 
             {showTutorialHints && tutorialStep && (
-              <div className="absolute left-1/2 top-[118px] z-30 w-[min(252px,calc(100vw-32px))] -translate-x-1/2 rounded-xl bg-sky-500/92 px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-slate-950 shadow-lg">
+              <div className="tg-tutorial-chip-top absolute left-1/2 z-30 w-[min(252px,calc(100vw-32px))] -translate-x-1/2 rounded-xl bg-sky-500/92 px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-slate-950 shadow-lg">
                 {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
                 {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
                 {tutorialStep === 'trick' &&

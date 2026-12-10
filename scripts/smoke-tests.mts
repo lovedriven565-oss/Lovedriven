@@ -210,6 +210,13 @@ assert.equal(
   2,
   'wave and action buttons explicitly re-enable pointer input'
 );
+assert.equal(raceHudSource.includes('tg-tutorial-chip-top'), true, 'tutorial chip uses safe-area-aware positioning');
+const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+assert.equal(
+  indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
+  true,
+  'tutorial chip follows Telegram top safe-area inset'
+);
 
 const fontsCss = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8');
 assert.equal(fontsCss.includes('fonts.gstatic.com'), false, 'fonts are self-hosted');
