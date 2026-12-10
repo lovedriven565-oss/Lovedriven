@@ -999,6 +999,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sledRig.root.position.copy(oldPos);
       sledRig.root.rotation.copy(oldRot);
       scene.add(sledRig.root);
+      if (propsRef.current.phase !== 'racing') {
+        runSledMode = 'pending';
+        runRiderMode = 'pending';
+      }
       if (runSledMode === 'procedural') showProceduralSled();
       else attachHeroSled(newSkin);
       if (runRiderMode === 'procedural') showProceduralRider();
