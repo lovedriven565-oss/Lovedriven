@@ -1197,14 +1197,16 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const mat = new THREE.MeshBasicMaterial({
         color: trackId === 'aurora' ? 0x5eead4 : 0xbae6fd,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.74,
         side: THREE.DoubleSide,
         depthWrite: false,
+        depthTest: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
+      mesh.renderOrder = 4;
       scene.add(mesh);
       return { geo, mat, mesh, pos };
     };
@@ -1883,13 +1885,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       for (let i = 0; i < trailNodes; i++) {
         const sample = trailHistory[Math.min(i, count - 1)];
         const cx = isLeft ? sample.lx : sample.rx;
-        const halfW = 0.08 * (1 - (i / trailNodes) * 0.7);
+        const halfW = 0.15 * (1 - (i / trailNodes) * 0.55);
         const base = i * 6;
         trail.pos[base] = cx - halfW;
-        trail.pos[base + 1] = sample.y + 0.05;
+        trail.pos[base + 1] = sample.y + 0.16;
         trail.pos[base + 2] = sample.z;
         trail.pos[base + 3] = cx + halfW;
-        trail.pos[base + 4] = sample.y + 0.05;
+        trail.pos[base + 4] = sample.y + 0.16;
         trail.pos[base + 5] = sample.z;
       }
       trail.geo.attributes.position.needsUpdate = true;
@@ -1915,6 +1917,11 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       skyDome.uniforms.uTime.value = elapsedGlobal;
 
       const { phase: curPhase, upgrades: curUpgrades, skinId: curSkinId } = propsRef.current;
+      const cosmeticTrailColor = SLED_SKINS[curSkinId].trailColor;
+      if (leftTrail.mat.color.getHex() !== cosmeticTrailColor) {
+        leftTrail.mat.color.setHex(cosmeticTrailColor);
+        rightTrail.mat.color.setHex(cosmeticTrailColor);
+      }
       scenicLoaderZ = sim.z;
       pumpScenicDecorLoads();
       updateAdaptiveQuality(rawDelta, curPhase === 'racing');

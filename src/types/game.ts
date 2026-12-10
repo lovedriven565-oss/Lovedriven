@@ -55,6 +55,9 @@ export interface SledSkin {
   hullMetalness: number;
   bonusLabel: string;
   speedBonus: number;
+  personality: string;
+  trailColor: number;
+  trailLabel: string;
 }
 
 export interface UpgradeLevels {

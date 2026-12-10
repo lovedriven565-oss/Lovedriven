@@ -636,6 +636,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       />
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">{skin.subtitle}</p>
+                    <p className="text-[11px] italic leading-snug text-slate-300 mt-1.5">{skin.personality}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shadow-sm"
+                        style={{ backgroundColor: `#${skin.trailColor.toString(16).padStart(6, '0')}` }}
+                      />
+                      {skin.trailLabel}
+                    </div>
                     <p className="text-xs font-semibold text-sky-300 mt-1.5">{skin.bonusLabel}</p>
                   </div>
 

@@ -579,6 +579,9 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     hullMetalness: 0.08,
     bonusLabel: 'Стандарт',
     speedBonus: 0,
+    personality: 'Спокойный старожил трасс: не торопится, но держит линию бережно.',
+    trailColor: 0xf59e0b,
+    trailLabel: 'тёплый кедровый след',
   },
   arctic_carbon: {
     id: 'arctic_carbon',
@@ -594,6 +597,9 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     hullMetalness: 0.55,
     bonusLabel: 'Косметика · без бонуса к скорости',
     speedBonus: 0,
+    personality: 'Тихий точный резец: любит голубую колею и ровные входы в каньон.',
+    trailColor: 0x7dd3fc,
+    trailLabel: 'голубой карбоновый след',
   },
   olympic_gold: {
     id: 'olympic_gold',
@@ -609,6 +615,9 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     hullMetalness: 0.88,
     bonusLabel: 'Косметика · без бонуса к скорости',
     speedBonus: 0,
+    personality: 'Торжественный чемпион: греет площадь золотой полосой после финиша.',
+    trailColor: 0xfde68a,
+    trailLabel: 'золотой призовой след',
   },
   cyber_skiff: {
     id: 'cyber_skiff',
@@ -625,6 +634,9 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     hullMetalness: 0.92,
     bonusLabel: 'Косметика · без бонуса к скорости',
     speedBonus: 0,
+    personality: 'Смелая северная птица: обожает сальто, волну и холодный боковой ветер.',
+    trailColor: 0x67e8f9,
+    trailLabel: 'неоновый валькирийский след',
   },
 };
 
