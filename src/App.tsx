@@ -398,11 +398,10 @@ export default function App() {
   useEffect(() => {
     if (phase !== 'racing') {
       setRacePaused(false);
-      return;
     }
 
     const pauseForBackground = () => {
-      if (!isOnlineRaceActive) setRacePaused(true);
+      if (phase === 'racing' && !isOnlineRaceActive) setRacePaused(true);
       soundEngine.setBackgrounded(true);
     };
     const onVisibilityChange = () => {
@@ -410,7 +409,7 @@ export default function App() {
         pauseForBackground();
       } else {
         soundEngine.setBackgrounded(false);
-        if (!racePaused) soundEngine.resume();
+        if (phase === 'racing' && !racePaused) soundEngine.resume();
       }
     };
     const tg = getTelegramWebApp();
