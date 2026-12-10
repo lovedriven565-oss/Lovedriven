@@ -37,10 +37,10 @@ const ASSET_RULES: Record<string, AssetRule> = {
     note: 'background animated villager: smaller texture is sufficient',
   },
   sled_hero: {
-    ratio: 0.35,
+    ratio: 1,
     textureSize: 512,
     stripPbr: true,
-    note: 'conservative fallback optimization until a hero T3 sled wins visually',
+    note: 'T3 Aurora hero sled: preserve smart topology, keep a single compact baseColor texture',
   },
   ice_guardian: {
     ratio: 0.35,
