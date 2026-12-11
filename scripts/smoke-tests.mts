@@ -465,6 +465,12 @@ assert.equal(
 
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
+  trackWorldSource.includes('new THREE.OctahedronGeometry(0.52, 0)') &&
+    trackWorldSource.includes('z += 320'),
+  true,
+  'crystals read as rare precision rewards instead of oversized lane clutter'
+);
+assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
     trackWorldSource.includes('[52, 36].forEach') &&
     trackWorldSource.includes('blockedByRock') &&

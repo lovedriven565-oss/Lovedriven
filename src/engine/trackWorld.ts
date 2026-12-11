@@ -1418,7 +1418,7 @@ export function buildTrackWorld(
     clearcoat: 0.8,
   });
 
-  const crystalGeo = new THREE.OctahedronGeometry(0.66, 0);
+  const crystalGeo = new THREE.OctahedronGeometry(0.52, 0);
   const crystalMat = new THREE.MeshPhysicalMaterial({
     color: trackId === 'aurora' ? 0x2dd4bf : 0x38bdf8,
     emissive: trackId === 'aurora' ? 0x0d9488 : 0x0284c7,
@@ -1464,7 +1464,7 @@ export function buildTrackWorld(
     coinIdx++;
   }
 
-  for (let z = 180; z < trackLength - 120 && crystalIdx < maxCrystals; z += 108) {
+  for (let z = 210; z < trackLength - 120 && crystalIdx < maxCrystals; z += 320) {
     const cx = trackCenterX(z, curve);
     const localX = iceRutOffsetX(z, curve);
     const wx = cx + localX;
