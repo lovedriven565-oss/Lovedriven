@@ -739,6 +739,18 @@ assert.equal(
 );
 
 assert.equal(
+  trackWorldSource.includes('centerReadability') && trackWorldSource.includes('normalScale: new THREE.Vector2(0.36, 0.36)') && trackWorldSource.includes('bar.rotation.y = side * 0.58'),
+  true,
+  'groomed snow keeps readable contrast and boost pads use directional chevrons instead of wall-like stripes'
+);
+assert.equal(
+  serverSource.includes('computeAndBroadcastResults(room);\n  }\n\n  const cleanupTimer') &&
+    workerSource.includes('this.computeAndBroadcastResults(room);\n    }\n  }') &&
+    workerSource.includes('this.broadcastRaceResults(roomCode);\n        }\n        return;'),
+  true,
+  'a disconnected opponent cannot leave a finished winner stuck in provisional results'
+);
+assert.equal(
   sledViewportSource.includes('ВОЛНА ПРОШЛА ПОД САНЯМИ!') &&
     sledViewportSource.includes('if (sim.airborne) {'),
   true,

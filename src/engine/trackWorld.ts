@@ -238,6 +238,10 @@ export function buildTrackWorld(
         const tNorm = absX / TRACK_HALF_WIDTH;
         yOffset = Math.pow(tNorm, 2.4) * 1.95;
         tmpColor.copy(tmpCenter).lerp(tmpBank, tNorm * 0.36);
+        const corduroyShade = Math.sin(localX * 2.35) * 0.014;
+        const driftShade = Math.sin(z * 0.105 + localX * 0.62) * 0.018;
+        const centerReadability = 0.952 + corduroyShade + driftShade;
+        tmpColor.multiplyScalar(centerReadability);
       } else {
         const cliffDist = absX - TRACK_HALF_WIDTH;
         const undulation = Math.sin(z * 0.065 + ix * 1.1) * 1.7;
@@ -286,11 +290,12 @@ export function buildTrackWorld(
   const terrainMat = new THREE.MeshStandardMaterial({
     map: snowTex,
     normalMap: snowNormalTex,
-    normalScale: new THREE.Vector2(0.24, 0.24),
+    normalScale: new THREE.Vector2(0.36, 0.36),
     roughnessMap: snowRoughnessTex,
     vertexColors: true,
-    roughness: trackId === 'aurora' ? 0.72 : 0.78,
-    metalness: 0.05,
+    roughness: trackId === 'aurora' ? 0.78 : 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.55,
   });
   disposables.push(terrainGeo, terrainMat);
 
@@ -1605,20 +1610,20 @@ export function buildTrackWorld(
 
   // 11. Turbo Ice Boost Pads (glowing cyan-gold chevron plates)
   const boostPads: BoostPad[] = [];
-  const padGeo = new THREE.PlaneGeometry(3.4, 5.2);
+  const padGeo = new THREE.PlaneGeometry(3.25, 4.8);
   padGeo.rotateX(-Math.PI / 2);
   const padMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0ea5e9,
-    emissiveIntensity: 1.55,
+    emissiveIntensity: 1.05,
     roughness: 0.1,
     metalness: 0.3,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.78,
     polygonOffset: true,
     polygonOffsetFactor: -3,
   });
-  const padChevronGeo = new THREE.BoxGeometry(2.6, 0.08, 0.35);
+  const padChevronGeo = new THREE.BoxGeometry(1.55, 0.08, 0.28);
   const padChevronMat = new THREE.MeshStandardMaterial({
     color: 0xfacc15,
     emissive: 0xf59e0b,
@@ -1645,10 +1650,13 @@ export function buildTrackWorld(
     const plate = new THREE.Mesh(padGeo, padMat);
     padGroup.add(plate);
 
-    [-1.4, 0, 1.4].forEach((cz) => {
-      const bar = new THREE.Mesh(padChevronGeo, padChevronMat);
-      bar.position.set(0, 0.06, cz);
-      padGroup.add(bar);
+    [-1.25, 0, 1.25].forEach((cz) => {
+      [-1, 1].forEach((side) => {
+        const bar = new THREE.Mesh(padChevronGeo, padChevronMat);
+        bar.position.set(side * 0.52, 0.06, cz);
+        bar.rotation.y = side * 0.58;
+        padGroup.add(bar);
+      });
     });
 
     group.add(padGroup);

@@ -624,6 +624,9 @@ export class MatchmakerDO {
     this.clientToRoom.delete(clientId);
     player.connected = false;
     this.broadcastRoomState(room);
+    if (Array.from(room.players.values()).some((p) => p.connected && p.finishTime !== null)) {
+      this.computeAndBroadcastResults(room);
+    }
   }
 
   private tryStartRoomRace(room: Room) {
@@ -715,14 +718,6 @@ export class MatchmakerDO {
       finishTime: p.finishTime,
       maxSpeedKmh: p.maxSpeedKmh,
       tricksDone: p.tricksDone,
-      z: p.z,
-      x: p.x,
-      y: p.y,
-      vx: p.vx,
-      roll: p.roll,
-      flipProgress: p.flipProgress,
-      nitroActive: p.nitroActive,
-      speedKmh: p.speedKmh,
       rank: idx + 1,
     }));
 
@@ -1364,43 +1359,7 @@ export class IceChuteRoomDO {
             p.maxSpeedKmh = Math.max(0, Number(msg.maxSpeedKmh) || 0);
             p.tricksDone = Math.max(0, Number(msg.tricksDone) || 0);
           }
-          const list = Array.from(this.sessions.values());
-          const sorted = [...list].sort((a, b) => {
-            if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
-            if (a.finishTime !== null) return -1;
-            if (b.finishTime !== null) return 1;
-            return b.z - a.z;
-          });
-          this.broadcastAll({
-            type: 'room:results',
-            code: roomCode,
-            results: sorted.map((sp, idx) => ({
-              id: sp.id,
-              name: sp.name,
-              handle: sp.handle,
-              skinId: sp.skinId,
-              finishTime: sp.finishTime,
-              maxSpeedKmh: sp.maxSpeedKmh,
-              tricksDone: sp.tricksDone,
-              rank: idx + 1,
-            })),
-          });
-          const connectedPlayers = list.filter((sp) => sp.connected);
-          if (connectedPlayers.length > 0 && connectedPlayers.every((sp) => sp.finishTime !== null)) {
-            this.status = 'lobby';
-            for (const [sessionClientId, player] of this.sessions.entries()) {
-              if (!player.connected) this.sessions.delete(sessionClientId);
-            }
-            const remaining = Array.from(this.sessions.values());
-            if (remaining.length > 0 && !remaining.some((sp) => sp.id === this.hostId)) {
-              this.hostId = remaining[0].id;
-              remaining[0].isHost = true;
-            }
-            remaining.forEach((sp) => {
-              sp.ready = false;
-            });
-            this.broadcastRoomState(roomCode);
-          }
+          this.broadcastRaceResults(roomCode);
         }
       } catch {
         // Ignore invalid frames
@@ -1412,6 +1371,9 @@ export class IceChuteRoomDO {
       if (player && this.status === 'racing') {
         player.connected = false;
         this.broadcastRoomState(roomCode);
+        if (Array.from(this.sessions.values()).some((sp) => sp.connected && sp.finishTime !== null)) {
+          this.broadcastRaceResults(roomCode);
+        }
         return;
       }
 
@@ -1425,6 +1387,46 @@ export class IceChuteRoomDO {
     });
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private broadcastRaceResults(roomCode: string) {
+    const list = Array.from(this.sessions.values());
+    const sorted = [...list].sort((a, b) => {
+      if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
+      if (a.finishTime !== null) return -1;
+      if (b.finishTime !== null) return 1;
+      return b.z - a.z;
+    });
+    this.broadcastAll({
+      type: 'room:results',
+      code: roomCode,
+      results: sorted.map((sp, idx) => ({
+        id: sp.id,
+        name: sp.name,
+        handle: sp.handle,
+        skinId: sp.skinId,
+        finishTime: sp.finishTime,
+        maxSpeedKmh: sp.maxSpeedKmh,
+        tricksDone: sp.tricksDone,
+        rank: idx + 1,
+      })),
+    });
+    const connectedPlayers = list.filter((sp) => sp.connected);
+    if (connectedPlayers.length > 0 && connectedPlayers.every((sp) => sp.finishTime !== null)) {
+      this.status = 'lobby';
+      for (const [sessionClientId, player] of this.sessions.entries()) {
+        if (!player.connected) this.sessions.delete(sessionClientId);
+      }
+      const remaining = Array.from(this.sessions.values());
+      if (remaining.length > 0 && !remaining.some((sp) => sp.id === this.hostId)) {
+        this.hostId = remaining[0].id;
+        remaining[0].isHost = true;
+      }
+      remaining.forEach((sp) => {
+        sp.ready = false;
+      });
+      this.broadcastRoomState(roomCode);
+    }
   }
 
   private serializePlayers() {

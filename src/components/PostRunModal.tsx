@@ -189,7 +189,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">Пик комбо и колея</div>
+            <div className="text-slate-400">Пик комбо · колея</div>
             <div className="font-mono-num text-base font-bold text-sky-300 mt-0.5">
               ×{summary.peakCombo} · {summary.iceRutMeters} м
             </div>
@@ -204,7 +204,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             </div>
           </div>
           <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">{summary.isOnlineDuel ? 'Награды дружеской дуэли' : 'Заработано в Лиге'}</div>
+            <div className="text-slate-400">{summary.isOnlineDuel ? 'Награды дружеской дуэли' : 'Заработано в лиге'}</div>
             <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
               +{summary.isOnlineDuel ? 0 : summary.frostTotal} FROST
             </div>

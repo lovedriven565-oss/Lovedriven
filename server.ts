@@ -514,6 +514,9 @@ function handleSocketDisconnect(clientId: string) {
   clientToRoom.delete(clientId);
   player.connected = false;
   broadcastRoomState(room);
+  if (Array.from(room.players.values()).some((p) => p.connected && p.finishTime !== null)) {
+    computeAndBroadcastResults(room);
+  }
 
   const cleanupTimer = setTimeout(() => {
     const current = rooms.get(code);
