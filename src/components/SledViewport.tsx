@@ -1335,7 +1335,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     snowParticles.frustumCulled = false;
     scene.add(snowParticles);
 
-    const sprayCount = 96;
+    const sprayCount = 112;
     const sprayPos = new Float32Array(sprayCount * 3);
     const sprayVel = new Float32Array(sprayCount * 3);
     const sprayLife = new Float32Array(sprayCount);
@@ -3055,24 +3055,25 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           streakGeo.attributes.position.needsUpdate = true;
 
           // Snow spray behind sled
-          sprayMat.size = 0.28 + speedNorm * 0.14 + (boostHot ? 0.08 : 0);
-          sprayMat.opacity = 0.36 + speedNorm * 0.13 + (boostHot ? 0.08 : 0);
+          sprayMat.size = 0.22 + speedNorm * 0.11 + (boostHot ? 0.06 : 0);
+          sprayMat.opacity = 0.23 + speedNorm * 0.09 + (boostHot ? 0.06 : 0);
           for (let i = 0; i < sprayCount; i++) {
             sprayLife[i] -= dt * 2.4;
             if (sprayLife[i] <= 0 && !sim.airborne && sim.speed > 8) {
               sprayLife[i] = 0.46 + Math.random() * 0.42;
-              const side = i % 2 === 0 ? -0.5 : 0.5;
-              sprayPos[i * 3] = worldX + side + (Math.random() - 0.5) * 0.46;
-              sprayPos[i * 3 + 1] = sim.y + 0.18;
-              sprayPos[i * 3 + 2] = sim.z - 1.15;
-              sprayVel[i * 3] = (Math.random() - 0.5) * (2.7 + speedNorm * 1.4) - sim.vx * 0.28;
-              sprayVel[i * 3 + 1] = 1.45 + speedNorm * 1.15 + Math.random() * (2.3 + speedNorm * 1.1);
-              sprayVel[i * 3 + 2] = -sim.speed * (boostHot ? 0.34 : 0.27);
+              const sideSign = i % 2 === 0 ? -1 : 1;
+              sprayPos[i * 3] = worldX + sideSign * (0.76 + Math.random() * 0.34);
+              sprayPos[i * 3 + 1] = sim.y + 0.16;
+              sprayPos[i * 3 + 2] = sim.z - 0.72;
+              sprayVel[i * 3] = sideSign * (2.5 + speedNorm * 1.7 + Math.random() * 1.2) - sim.vx * 0.22;
+              sprayVel[i * 3 + 1] = 1.35 + speedNorm * 1.05 + Math.random() * (2.1 + speedNorm * 1.0);
+              sprayVel[i * 3 + 2] = -sim.speed * (boostHot ? 0.24 : 0.18);
             } else if (sprayLife[i] > 0) {
               sprayPos[i * 3] += sprayVel[i * 3] * dt;
               sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt;
               sprayPos[i * 3 + 2] += sprayVel[i * 3 + 2] * dt;
               sprayVel[i * 3 + 1] -= 8.5 * dt;
+              if (sprayPos[i * 3 + 2] < sim.z - 2.7) sprayLife[i] = 0;
             } else {
               sprayPos[i * 3 + 1] = -9999;
             }
@@ -3311,6 +3312,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const renderRoll = THREE.MathUtils.lerp(previousRenderPose.roll, sim.roll, renderAlpha);
         const renderFlip = THREE.MathUtils.lerp(previousRenderPose.flipProgress, sim.flipProgress, renderAlpha);
         const renderWorldX = trackCenterX(renderZ, trackWorld.curve) + renderLocalX;
+        const renderGroundY =
+          trackElevationY(renderZ, trackWorld.curve) +
+          Math.pow(Math.abs(renderLocalX) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+        const renderAirLift = THREE.MathUtils.clamp(renderY - renderGroundY, 0, 4);
         const renderSpeedNorm = THREE.MathUtils.clamp(renderSpeed / 68, 0, 1);
         const boostHot = sim.nitroTimer > 0 || sim.landingBoostTimer > 0 || sim.padBoostTimer > 0;
 
@@ -3340,7 +3345,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const desiredCamPos = _vecA.set(
-          renderWorldX - renderVx * 0.08 + countdownMix * 0.55 + shakeX,
+          renderWorldX - renderVx * 0.04 + countdownMix * 0.55 + shakeX,
           renderY + camUp + shakeY,
           renderZ - camBack
         );
@@ -3348,8 +3353,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
         const aheadY = trackElevationY(renderZ + 20, trackWorld.curve);
         const lookTarget = _vecB.set(
-          trackCenterX(renderZ + 20, trackWorld.curve) * 0.28 + renderWorldX * 0.72,
-          aheadY + 1.45,
+          trackCenterX(renderZ + 20, trackWorld.curve) * 0.14 + renderWorldX * 0.86,
+          aheadY + 1.45 + renderAirLift * 0.55,
           renderZ + 20
         );
         camera.lookAt(lookTarget);

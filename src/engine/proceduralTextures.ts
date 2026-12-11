@@ -58,7 +58,7 @@ export function createSnowAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
 
   // Crisp corduroy / groomed ski-slope lines + wind-swept drifts
   for (let x = 0; x < size; x += 8) {
-    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.30)' : 'rgba(255, 255, 255, 0.38)';
+    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.18)' : 'rgba(255, 255, 255, 0.24)';
     ctx.fillRect(x, 0, 4, size);
   }
 

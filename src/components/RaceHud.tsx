@@ -306,9 +306,9 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <span>
               {waveReady ? (
                 <>
-                  <span className="min-[420px]:hidden">{telemetry.isOnlineDuel ? 'Волна' : 'Ультра'}</span>
+                  <span className="min-[420px]:hidden">{telemetry.isOnlineDuel ? 'Волна' : 'Рывок'}</span>
                   <span className="hidden min-[420px]:inline">
-                    {telemetry.isOnlineDuel ? 'Волна (E)' : 'Крио-ультра (E)'}
+                    {telemetry.isOnlineDuel ? 'Волна (E)' : 'Крио-рывок (E)'}
                   </span>
                 </>
               ) : (

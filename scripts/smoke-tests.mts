@@ -246,7 +246,7 @@ assert.equal(raceHudSource.includes('tg-tutorial-chip-top'), true, 'tutorial chi
 assert.equal(
   raceHudSource.includes('const inputsLocked = paused || telemetry.countdown > 0') &&
     raceHudSource.includes('Жди старт') &&
-    raceHudSource.includes('Крио-ультра'),
+    raceHudSource.includes('Крио-рывок'),
   true,
   'race controls stay visibly locked during countdown and cryo-ultimate is distinct from nitro'
 );
@@ -353,8 +353,14 @@ assert.equal(
   'menu orbit stays on the scenic downhill side instead of rotating into empty plateau views'
 );
 assert.equal(
+  sledViewportSource.includes('renderWorldX - renderVx * 0.04') &&
+    sledViewportSource.includes('trackCenterX(renderZ + 20, trackWorld.curve) * 0.14 + renderWorldX * 0.86'),
+  true,
+  'race camera keeps the player centered while preserving downhill context'
+);
+assert.equal(
   sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
-    sledViewportSource.includes('sprayMat.size = 0.28 + speedNorm * 0.14') &&
+    sledViewportSource.includes('sprayMat.size = 0.22 + speedNorm * 0.11') &&
     sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),
   true,
   'snow particles stay out of the near-camera centre and spray cannot blob into the racing line'
