@@ -756,6 +756,12 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes('queueServerProfileSave(snapshot, retryCount + 1)') &&
+    appSource.includes('JSON.stringify(latestProfileRef.current) === JSON.stringify(snapshot)'),
+  true,
+  'failed cloud profile saves retry without overwriting newer local progress'
+);
+assert.equal(
   appSource.includes('progress: q.progress + runSummary.ghostSlipstreamOvertakes'),
   true,
   'the slipstream contract counts real slipstream overtakes rather than ordinary passes'

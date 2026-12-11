@@ -342,7 +342,7 @@ export default function App() {
   const profileSaveInFlightRef = useRef(false);
   const queuedProfileSaveRef = useRef<PlayerProfile | null>(null);
 
-  const queueServerProfileSave = (snapshot: PlayerProfile): void => {
+  const queueServerProfileSave = (snapshot: PlayerProfile, retryCount = 0): void => {
     if (profileSaveInFlightRef.current) {
       queuedProfileSaveRef.current = snapshot;
       return;
@@ -354,7 +354,17 @@ export default function App() {
       if (record) lastServerProfileJsonRef.current = JSON.stringify(snapshot);
       const queued = queuedProfileSaveRef.current;
       queuedProfileSaveRef.current = null;
-      if (queued) queueServerProfileSave(queued);
+      if (queued) {
+        queueServerProfileSave(queued);
+        return;
+      }
+      if (!record && retryCount < 3) {
+        window.setTimeout(() => {
+          if (JSON.stringify(latestProfileRef.current) === JSON.stringify(snapshot)) {
+            queueServerProfileSave(snapshot, retryCount + 1);
+          }
+        }, 2500 * (retryCount + 1));
+      }
     });
   };
 
