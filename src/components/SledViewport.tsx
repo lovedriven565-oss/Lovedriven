@@ -854,7 +854,8 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       url: string,
       targetHeight: number,
       placementMatrices: THREE.Matrix4[],
-      loadDelayMs: number
+      loadDelayMs: number,
+      adjustMaterial?: (mat: THREE.MeshStandardMaterial) => void
     ) => {
       const startLoad = () => {
         void loadNormalizedGlbScene(url, targetHeight).then((asset) => {
@@ -874,6 +875,10 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
                 mesh.castShadow = !isSoftwareGl;
                 mesh.receiveShadow = true;
                 mesh.frustumCulled = true;
+                if (adjustMaterial && index === 0) {
+                  const mat = mesh.material as THREE.MeshStandardMaterial;
+                  if (mat && 'emissive' in mat) adjustMaterial(mat);
+                }
               }
             });
             scene.add(object);
@@ -914,6 +919,20 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineGuesthouse, 9, trackWorld.alpineGuesthouseMatrices, -1);
       loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineChalet, 7, trackWorld.alpineEvergreenChaletMatrices, -1);
       loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceBridge, 13, trackWorld.expeditionIceBridgeMatrices, -1);
+    loadStaticScenicSet(
+      GLB_ASSET_PATHS.expeditionCrystalTunnelGate,
+      26,
+      trackWorld.crystalTunnelMatrices,
+      -1,
+      (mat) => {
+        if (mat.map) {
+          mat.emissive = new THREE.Color(0x1e5f8a);
+          mat.emissiveMap = mat.map;
+          mat.emissiveIntensity = 0.38;
+          mat.color.multiplyScalar(0.82);
+        }
+      }
+    );
     } else {
       loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
       loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
@@ -2308,7 +2327,22 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           _quat.setFromEuler(
             new THREE.Euler(c.kind === 'crystal' ? 0.35 : 0, elapsedGlobal * 2.8 + c.id, 0)
           );
-          _mat4.compose(_vecA.set(c.x, c.y + Math.sin(elapsedGlobal * 3 + c.id) * 0.14, c.z), _quat, _scaleOne);
+          let cy = c.y + Math.sin(elapsedGlobal * 3 + c.id) * 0.14;
+          if (c.falling && c.ceilingY != null) {
+            const restY = c.ceilingY - 4.3;
+            const cycle = ((elapsedGlobal + (c.fallPhase ?? 0) * 4.5) % 4.5 + 4.5) % 4.5;
+            const fallT = Math.min(1, cycle / 3.2);
+            cy = c.ceilingY - fallT * 4.3;
+            if (cycle >= 3.2) cy = restY;
+            c.y = cy;
+          }
+          if (c.falling) {
+            _scaleOne.set(1.6, 1.6, 1.6);
+            _mat4.compose(_vecA.set(c.x, cy, c.z), _quat, _scaleOne);
+            _scaleOne.set(1, 1, 1);
+          } else {
+            _mat4.compose(_vecA.set(c.x, cy, c.z), _quat, _scaleOne);
+          }
           if (c.kind === 'coin') trackWorld.coinInstanced.setMatrixAt(c.meshIndex, _mat4);
           else trackWorld.crystalInstanced.setMatrixAt(c.meshIndex, _mat4);
         }

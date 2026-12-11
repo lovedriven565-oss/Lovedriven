@@ -42,6 +42,8 @@ export const GLB_ASSET_PATHS = {
   expeditionAlpineFootbridge: '/models/expedition_alpine_arched_timber_footbridge.glb',
   expeditionAlpineGuesthouse: '/models/expedition_alpine_mountain_guesthouse.glb',
   expeditionAlpineChalet: '/models/expedition_alpine_chalet_evergreen.glb',
+  expeditionCrystalTunnel: '/models/expedition_crystal_tunnel.glb',
+  expeditionCrystalTunnelGate: '/models/expedition_crystal_tunnel_gate.glb',
 } as const;
 
 type SharedGltfLoader = InstanceType<typeof import('three/addons/loaders/GLTFLoader.js').GLTFLoader>;

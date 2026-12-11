@@ -59,6 +59,9 @@ export interface CollectibleItem {
   y: number;
   collected: boolean;
   meshIndex: number;
+  falling?: boolean;
+  ceilingY?: number;
+  fallPhase?: number;
 }
 
 export interface BoostPad {
@@ -128,6 +131,8 @@ export interface TrackWorld {
   alpineFootbridgeMatrices: THREE.Matrix4[];
   alpineGuesthouseMatrices: THREE.Matrix4[];
   alpineEvergreenChaletMatrices: THREE.Matrix4[];
+  crystalTunnelMatrices: THREE.Matrix4[];
+  crystalTunnelGateMatrices: THREE.Matrix4[];
   spectatorMatrices: THREE.Matrix4[];
   snowFoxMatrix: THREE.Matrix4;
   alpineChaletMatrices: THREE.Matrix4[];
@@ -929,6 +934,17 @@ export function buildTrackWorld(
         scaleScenicMatrix(makeScenicMatrix(3200, -1, 3.5, -7.0), 0.84),
       ]
     : [];
+  const crystalTunnelMatrices: THREE.Matrix4[] = [];
+  const crystalTunnelGateMatrices: THREE.Matrix4[] = [];
+  if (isExpedition) {
+    const tunnelYaw = trackTangentYaw(2430);
+    for (let z = 2258; z <= 2602; z += 38) {
+      const matrix = new THREE.Matrix4().makeRotationY(tunnelYaw);
+      matrix.setPosition(trackCenterX(z, curve), trackElevationY(z, curve) - 1.9, z);
+      crystalTunnelMatrices.push(matrix);
+    }
+  }
+
   const grabSnowDriftMatrices = isExpedition
     ? [
         scaleScenicMatrix(makeScenicMatrix(420, -1, 0.7, -0.28), 0.9),
@@ -1739,7 +1755,10 @@ export function buildTrackWorld(
     coinIdx++;
   }
 
+  const inExpeditionCave = (z: number) => trackId === 'expedition' && z >= 2230 && z <= 2630;
+
   for (let z = 210; z < trackLength - 120 && crystalIdx < maxCrystals; z += 320) {
+    if (inExpeditionCave(z)) continue;
     const cx = trackCenterX(z, curve);
     const localX = iceRutOffsetX(z, curve);
     const wx = cx + localX;
@@ -1761,6 +1780,37 @@ export function buildTrackWorld(
       meshIndex: crystalIdx,
     });
     crystalIdx++;
+  }
+
+  if (trackId === 'expedition') {
+    for (let z = 2260; z <= 2605 && crystalIdx < maxCrystals; z += 26) {
+      const cx = trackCenterX(z, curve);
+      const localX = Math.sin(z * 0.11) * 5.2;
+      const wx = cx + localX;
+      const groundY =
+        trackElevationY(z, curve) + Math.pow(Math.abs(localX) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+      const wy = groundY + 1.3;
+
+      dummy.position.set(wx, wy, z);
+      dummy.rotation.set(0.3, 0, 0.2);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      crystalInstanced.setMatrixAt(crystalIdx, dummy.matrix);
+
+      collectibles.push({
+        id: collectibles.length,
+        kind: 'crystal',
+        z,
+        x: wx,
+        y: wy,
+        collected: false,
+        meshIndex: crystalIdx,
+        falling: true,
+        ceilingY: groundY + 5.6,
+        fallPhase: (z % 104) / 26,
+      });
+      crystalIdx++;
+    }
   }
 
   coinInstanced.count = coinIdx;
@@ -2029,6 +2079,8 @@ export function buildTrackWorld(
     alpineFootbridgeMatrices,
     alpineGuesthouseMatrices,
     alpineEvergreenChaletMatrices,
+    crystalTunnelMatrices,
+    crystalTunnelGateMatrices,
     spectatorMatrices,
     snowFoxMatrix,
     alpineChaletMatrices,

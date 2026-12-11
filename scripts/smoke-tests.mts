@@ -62,6 +62,8 @@ for (const asset of [
   'expedition_alpine_arched_timber_footbridge.glb',
   'expedition_alpine_mountain_guesthouse.glb',
   'expedition_alpine_chalet_evergreen.glb',
+  'expedition_crystal_tunnel.glb',
+  'expedition_crystal_tunnel_gate.glb',
 ]) {
   assert.equal(existsSync(new URL(`../public/models/${asset}`, import.meta.url)), true, `${asset} is packaged`);
 }

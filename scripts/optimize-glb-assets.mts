@@ -49,6 +49,18 @@ const ASSET_RULES: Record<string, AssetRule> = {
     stripPbr: true,
     note: 'distant one-off landmark: aggressive texture reduction, moderate geometry reduction',
   },
+  expedition_crystal_tunnel: {
+    targetTriangles: 9000,
+    textureSize: 512,
+    stripPbr: false,
+    note: 'Meshy crystal tunnel hero: keep interior crystal texture detail',
+  },
+  expedition_crystal_tunnel_gate: {
+    targetTriangles: 7000,
+    textureSize: 512,
+    stripPbr: false,
+    note: 'Meshy tunnel entrance/exit transition arch',
+  },
 };
 
 function readGlb(filePath: string): GlbPacket {
