@@ -48,8 +48,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const bannerIsPenalty = telemetry.bannerEvent
     ? /НЕ ДОВЕРНУЛ|УДАР|НАКРЫЛО|ЛЕДЯНАЯ ВОЛНА ОТ/.test(telemetry.bannerEvent)
     : false;
-  const compactZoneLabel =
-    telemetry.zonePhase === 'canyon' ? 'Каньон' : telemetry.zonePhase === 'village' ? 'Деревня' : 'Плато';
+  const compactZoneLabel = telemetry.zoneShortLabel;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 tg-safe-top tg-safe-bottom">

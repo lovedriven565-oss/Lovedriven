@@ -24,6 +24,16 @@ export const GLB_ASSET_PATHS = {
   skiLiftTower: '/models/ski_lift_tower.glb',
   treeGrove: '/models/tree_grove.glb',
   villageClutter: '/models/village_clutter.glb',
+  expeditionFrozenLake: '/models/expedition_frozen_lake.glb',
+  expeditionIceBridge: '/models/expedition_ice_bridge.glb',
+  expeditionFrozenWaterfall: '/models/expedition_frozen_waterfall.glb',
+  expeditionCliffKit: '/models/expedition_cliff_kit.glb',
+  expeditionIceCave: '/models/expedition_ice_cave.glb',
+  expeditionMountainPeak: '/models/expedition_mountain_peak.glb',
+  expeditionPineSet: '/models/expedition_pine_set.glb',
+  expeditionIceCrystals: '/models/expedition_ice_crystals.glb',
+  expeditionTreeArch: '/models/expedition_tree_arch.glb',
+  expeditionRidgeViewpoint: '/models/expedition_ridge_viewpoint.glb',
 } as const;
 
 type SharedGltfLoader = InstanceType<typeof import('three/addons/loaders/GLTFLoader.js').GLTFLoader>;

@@ -1,5 +1,5 @@
 export type SledSkinId = 'classic_wood' | 'arctic_carbon' | 'olympic_gold' | 'cyber_skiff';
-export type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village';
+export type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village' | 'expedition';
 export type ZonePhase = 'plateau' | 'canyon' | 'village';
 export type MasteryChallengeId = 'canyon_clean' | 'near_miss_streak' | 'perfect_landing';
 
@@ -38,6 +38,8 @@ export interface TrackConfig {
   skyMode: 0 | 1 | 2 | 3 | 4;
   zoneCutoffs: [number, number];
   zones: Record<ZonePhase, ZoneAtmosphere>;
+  zoneLabels?: Record<ZonePhase, string>;
+  zoneShortLabels?: Record<ZonePhase, string>;
 }
 
 export interface SledSkin {
@@ -153,6 +155,7 @@ export interface LiveTelemetry {
   playerX: number;
   zonePhase: ZonePhase;
   zoneLabel: string;
+  zoneShortLabel: string;
 }
 
 export interface ReplayFrame {

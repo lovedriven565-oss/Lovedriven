@@ -9,7 +9,7 @@ interface Env {
   ALLOW_UNVERIFIED_CLIENTS?: string;
 }
 
-type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village';
+type TrackModeId = 'glacier' | 'aurora' | 'peak' | 'canyon' | 'village' | 'expedition';
 type SledSkinId = 'classic_wood' | 'arctic_carbon' | 'olympic_gold' | 'cyber_skiff';
 
 interface PlayerInput {
@@ -97,6 +97,7 @@ const TRACK_LENGTHS: Record<TrackModeId, number> = {
   peak: 4200,
   canyon: 4100,
   village: 3950,
+  expedition: 4300,
 };
 const FINISH_TELEMETRY_RATIO = 0.95;
 
@@ -171,7 +172,7 @@ function makeCode(len = 5): string {
 }
 
 function sanitizeTrack(raw: unknown): TrackModeId {
-  if (raw === 'aurora' || raw === 'peak' || raw === 'canyon' || raw === 'village') return raw;
+  if (raw === 'aurora' || raw === 'peak' || raw === 'canyon' || raw === 'village' || raw === 'expedition') return raw;
   return 'glacier';
 }
 

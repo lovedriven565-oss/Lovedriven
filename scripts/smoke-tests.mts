@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
@@ -13,6 +13,7 @@ import {
   getDailyGiftPreview,
   getCreditableRunRewards,
   getTrackCurveParams,
+  getTrackPositionLabels,
   normalizeDailyGiftState,
   trackCenterX,
 } from '../src/data/gameData';
@@ -33,6 +34,30 @@ for (const [id, track] of Object.entries(TRACK_CONFIGS)) {
   assert.ok(track.zoneCutoffs[1] < 0.9, `${id} leaves a village finale`);
   assert.equal(track.difficultyLabel.includes('FROST'), false, `${id} keeps compact difficulty labels`);
 }
+
+assert.equal(Object.keys(TRACK_CONFIGS).length, 6, 'track roster includes the experimental expedition track');
+assert.equal(TRACK_CONFIGS.expedition.zoneLabels?.canyon, 'Ледяное озеро', 'expedition renames the long canyon phase as the frozen lake section');
+assert.equal(TRACK_CONFIGS.expedition.zoneCutoffs[1], 0.88, 'expedition keeps most of the route in mountain/lake terrain');
+assert.ok(
+  TRACK_CONFIGS.expedition.rockCount < TRACK_CONFIGS.peak.rockCount,
+  'expedition relies on landmarks instead of only denser obstacles'
+);
+
+for (const asset of [
+  'expedition_frozen_lake.glb',
+  'expedition_ice_bridge.glb',
+  'expedition_frozen_waterfall.glb',
+  'expedition_cliff_kit.glb',
+  'expedition_ice_cave.glb',
+  'expedition_mountain_peak.glb',
+  'expedition_pine_set.glb',
+  'expedition_ice_crystals.glb',
+  'expedition_tree_arch.glb',
+  'expedition_ridge_viewpoint.glb',
+]) {
+  assert.equal(existsSync(new URL(`../public/models/${asset}`, import.meta.url)), true, `${asset} is packaged`);
+}
+assert.equal(existsSync(new URL('../public/models/winter_wonderland_LICENSE.txt', import.meta.url)), true, 'expedition asset license is packaged');
 
 for (const skin of Object.values(SLED_SKINS)) {
   assert.ok(skin.personality.length >= 20, `${skin.id} has a personality`);
@@ -992,6 +1017,55 @@ assert.equal(
 );
 const workerResultsBroadcasts = workerSource.split("type: 'room:results'").length - 1;
 assert.equal(workerResultsBroadcasts <= 2, true, 'room results are not broadcast twice by the Cloudflare matchmaker');
+
+const trackWorldExpeditionSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
+assert.equal(
+  trackWorldExpeditionSource.includes('expeditionFrozenLakeMatrices') &&
+    trackWorldExpeditionSource.includes('expeditionIceCaveMatrices') &&
+    trackWorldExpeditionSource.includes('expeditionMountainPeakMatrices'),
+  true,
+  'expedition terrain exposes frozen lake, ice cave, and mountain vista placements'
+);
+assert.equal(
+  sledViewportSource.includes('loadStaticScenicSet') && sledViewportSource.includes('GLB_ASSET_PATHS.expeditionFrozenLake'),
+  true,
+  'expedition scenic assets load as complete multi-part GLB scenes'
+);
+assert.equal(
+  serverSource.includes('expedition: 4300') && workerSource.includes('expedition: 4300'),
+  true,
+  'online backends know the expedition race length'
+);
+
+assert.equal(TRACK_CONFIGS.expedition.zoneShortLabels?.canyon, 'Озеро', 'expedition HUD uses a compact lake label');
+assert.equal(getTrackPositionLabels('expedition', 1800, 'canyon').shortLabel, 'Озеро', 'expedition marks the actual frozen lake section');
+assert.equal(getTrackPositionLabels('expedition', 2500, 'canyon').shortLabel, 'Пещера', 'expedition marks the ice cave section');
+assert.equal(getTrackPositionLabels('expedition', 3300, 'canyon').shortLabel, 'Ущелье', 'expedition marks the bridge gorge section');
+assert.equal(
+  trackWorldExpeditionSource.includes("trackId === 'expedition'") &&
+    trackWorldExpeditionSource.includes('MeshPhysicalMaterial') &&
+    trackWorldExpeditionSource.includes('expedition_lake_cracks'),
+  true,
+  'expedition has a dedicated frozen lake surface instead of only side decoration'
+);
+assert.equal(
+  sledViewportSource.includes('onFrozenLake') &&
+    sledViewportSource.includes('targetSpeed *= 1.08') &&
+    sledViewportSource.includes('lateralDrag = onFrozenLake ? 3.8'),
+  true,
+  'frozen lake section changes speed and steering feel'
+);
+assert.equal(
+  sledViewportSource.includes('renderer.compileAsync') && sledViewportSource.includes('loadDelayMs < 0'),
+  true,
+  'expedition multi-part assets preload and compile shaders without mid-race synchronous compilation'
+);
+
+assert.equal(
+  telegramSource.includes('trackId: TrackModeId | null') && telegramSource.includes("params.get('track')"),
+  true,
+  'manual preview links can deep-select a track for validation'
+);
 
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
 assert.equal(png.subarray(1, 4).toString(), 'PNG');

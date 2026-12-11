@@ -53,6 +53,7 @@ const TRACK_ACCENTS: Record<TrackModeId, string> = {
   peak: 'linear-gradient(90deg, #fb7185 0%, #f97316 55%, #facc15 100%)',
   canyon: 'linear-gradient(90deg, #0891b2 0%, #2563eb 55%, #67e8f9 100%)',
   village: 'linear-gradient(90deg, #f59e0b 0%, #22c55e 52%, #fde68a 100%)',
+  expedition: 'linear-gradient(90deg, #38bdf8 0%, #e0f2fe 45%, #fbbf24 100%)',
 };
 
 interface BottomPanelsProps {

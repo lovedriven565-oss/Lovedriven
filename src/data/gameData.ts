@@ -28,6 +28,32 @@ export const ZONE_LABELS: Record<ZonePhase, string> = {
   village: 'Альпийская деревня',
 };
 
+export function getZoneLabel(trackId: TrackModeId, phase: ZonePhase): string {
+  return TRACK_CONFIGS[trackId].zoneLabels?.[phase] ?? ZONE_LABELS[phase];
+}
+
+export function getZoneShortLabel(trackId: TrackModeId, phase: ZonePhase): string {
+  return (
+    TRACK_CONFIGS[trackId].zoneShortLabels?.[phase] ??
+    (phase === 'canyon' ? 'Каньон' : phase === 'village' ? 'Деревня' : 'Плато')
+  );
+}
+
+export function getTrackPositionLabels(
+  trackId: TrackModeId,
+  z: number,
+  phase: ZonePhase
+): { label: string; shortLabel: string } {
+  if (trackId === 'expedition' && phase === 'canyon') {
+    if (z < 1510) return { label: 'Скальный коридор', shortLabel: 'Коридор' };
+    if (z < 2145) return { label: 'Ледяное озеро', shortLabel: 'Озеро' };
+    if (z < 2620) return { label: 'Ледяная пещера', shortLabel: 'Пещера' };
+    if (z < 3400) return { label: 'Ущелье моста', shortLabel: 'Ущелье' };
+    return { label: 'Хрустальный подъём', shortLabel: 'Подъём' };
+  }
+  return { label: getZoneLabel(trackId, phase), shortLabel: getZoneShortLabel(trackId, phase) };
+}
+
 export const MASTERY_CHALLENGES: Array<{
   id: MasteryChallengeId;
   title: string;
@@ -397,6 +423,76 @@ export const TRACK_CONFIGS: Record<TrackModeId, TrackConfig> = {
       },
     },
   },
+  expedition: {
+    id: 'expedition',
+    name: 'Экспедиция: Ледяное озеро',
+    subtitle: 'Тимберлайн, скальный коридор, замёрзшее озеро и вершинный хребет',
+    length: 4300,
+    slope: 0.27,
+    rockCount: 98,
+    rampSpacing: 295,
+    frostMultiplier: 1.5,
+    difficultyLabel: 'Эксперт',
+    fogColor: 0xcfe5f7,
+    fogDensity: 0.0048,
+    sunColor: 0xfff1c8,
+    sunIntensity: 2.45,
+    hemiSky: 0xdbeafe,
+    hemiGround: 0x263449,
+    snowCenterColor: 0xf7fbff,
+    snowBankColor: 0xb7d2ef,
+    snowRidgeColor: 0x364a66,
+    skyMode: 0,
+    zoneCutoffs: [0.28, 0.88],
+    zoneLabels: {
+      plateau: 'Тимберлайн-траверс',
+      canyon: 'Ледяное озеро',
+      village: 'Вершинный хребет',
+    },
+    zoneShortLabels: {
+      plateau: 'Траверс',
+      canyon: 'Озеро',
+      village: 'Хребет',
+    },
+    zones: {
+      plateau: {
+        fogColor: 0xd9eafa,
+        fogDensity: 0.0042,
+        sunColor: 0xffedc2,
+        sunIntensity: 2.45,
+        hemiSky: 0xdbeafe,
+        hemiGround: 0x263449,
+        hemiIntensity: 0.9,
+        rimColor: 0x7dd3fc,
+        headlightIntensity: 0,
+        exposure: 1.08,
+      },
+      canyon: {
+        fogColor: 0x173a56,
+        fogDensity: 0.0064,
+        sunColor: 0xa5f3fc,
+        sunIntensity: 1.65,
+        hemiSky: 0x67e8f9,
+        hemiGround: 0x0d2036,
+        hemiIntensity: 0.78,
+        rimColor: 0x38bdf8,
+        headlightIntensity: 48,
+        exposure: 1.17,
+      },
+      village: {
+        fogColor: 0x2b3554,
+        fogDensity: 0.0046,
+        sunColor: 0xffc47e,
+        sunIntensity: 2.0,
+        hemiSky: 0x93c5fd,
+        hemiGround: 0x33241d,
+        hemiIntensity: 0.84,
+        rimColor: 0xfbbf24,
+        headlightIntensity: 26,
+        exposure: 1.15,
+      },
+    },
+  }
 };
 
 export function getTodaySeed(): string {
@@ -583,11 +679,13 @@ export function getTrackCurveParams(seedStr: string, trackId: TrackModeId = 'gla
       ? 1.22
       : trackId === 'canyon'
         ? 1.16
-        : trackId === 'aurora'
-          ? 1.12
-          : trackId === 'village'
-            ? 1.04
-            : 1.0;
+        : trackId === 'expedition'
+          ? 1.34
+          : trackId === 'aurora'
+            ? 1.12
+            : trackId === 'village'
+              ? 1.04
+              : 1.0;
   return {
     amp1: (12 + rng() * 10) * curveScale,
     freq1: 0.0042 + rng() * 0.0014,
@@ -1037,6 +1135,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       peak: null,
       canyon: null,
       village: null,
+      expedition: null,
     },
     verifiedBestTime: null,
     verifiedBestTimes: {
@@ -1045,6 +1144,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       peak: null,
       canyon: null,
       village: null,
+      expedition: null,
     },
     raceHistory: {
       glacier: [],
@@ -1052,6 +1152,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       peak: [],
       canyon: [],
       village: [],
+      expedition: [],
     },
     masteryBadges: {
       glacier: [],
@@ -1059,6 +1160,7 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
       peak: [],
       canyon: [],
       village: [],
+      expedition: [],
     },
     selectedTrack: 'glacier',
     bestGhosts: {},

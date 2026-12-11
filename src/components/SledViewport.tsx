@@ -7,7 +7,9 @@ import {
   NITRO_ACTIVATION_COST,
   TRACK_CONFIGS,
   TRACK_HALF_WIDTH,
-  ZONE_LABELS,
+  getZoneLabel,
+  getTrackPositionLabels,
+  getZoneShortLabel,
   computeZoneProgress,
   iceRutOffsetX,
   trackCenterX,
@@ -711,7 +713,7 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
     });
 
     let scenicDecorLoadCancelled = false;
-    const scenicDecorEntries: Array<{ mesh: THREE.Mesh; dispose: () => void }> = [];
+    const scenicDecorEntries: Array<{ mesh: THREE.Object3D; dispose: () => void }> = [];
     const scenicDecorTimeouts: number[] = [];
     const scenicDecorLoadQueue: Array<{
       triggerZ: number;
@@ -838,15 +840,77 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       queueScenicDecorLoad(placementMatrices, loadDelayMs, startLoad);
     };
 
+    let scenicShaderCompileTimeout: number | null = null;
+    const scheduleScenicShaderCompile = () => {
+      if (isSoftwareGl) return;
+      if (scenicShaderCompileTimeout !== null) window.clearTimeout(scenicShaderCompileTimeout);
+      scenicShaderCompileTimeout = window.setTimeout(() => {
+        scenicShaderCompileTimeout = null;
+        void renderer.compileAsync(scene, camera).catch(() => {});
+      }, 120);
+    };
+
+    const loadStaticScenicSet = (
+      url: string,
+      targetHeight: number,
+      placementMatrices: THREE.Matrix4[],
+      loadDelayMs: number
+    ) => {
+      const startLoad = () => {
+        void loadNormalizedGlbScene(url, targetHeight).then((asset) => {
+          if (!asset) return;
+          if (scenicDecorLoadCancelled) {
+            asset.dispose();
+            return;
+          }
+
+          placementMatrices.forEach((placementMatrix, index) => {
+            const object = index === 0 ? asset.object : asset.object.clone(true);
+            object.matrixAutoUpdate = false;
+            object.matrix.copy(placementMatrix);
+            object.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const mesh = child as THREE.Mesh;
+                mesh.castShadow = !isSoftwareGl;
+                mesh.receiveShadow = true;
+                mesh.frustumCulled = true;
+              }
+            });
+            scene.add(object);
+            scenicDecorEntries.push({ mesh: object, dispose: index === 0 ? asset.dispose : () => {} });
+          });
+          scheduleScenicShaderCompile();
+        });
+      };
+      if (loadDelayMs < 0) {
+        startLoad();
+      } else {
+        queueScenicDecorLoad(placementMatrices, loadDelayMs, startLoad);
+      }
+    };
+
     loadInstancedScenicDecor(GLB_ASSET_PATHS.alpineChalet, 5.2, trackWorld.alpineChaletMatrices, 0);
     loadInstancedScenicDecor(GLB_ASSET_PATHS.skiLiftTower, 8.4, trackWorld.skiLiftTowerMatrices, 350);
     loadInstancedScenicDecor(GLB_ASSET_PATHS.treeGrove, 4.8, trackWorld.treeGroveMatrices, 700);
     loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
-    loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
-    loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
+    if (trackId === 'expedition') {
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionPineSet, 13.5, trackWorld.expeditionPineMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionTreeArch, 22, trackWorld.expeditionTreeArchMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionCliffKit, 10.5, trackWorld.expeditionCliffMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionFrozenLake, 5.2, trackWorld.expeditionFrozenLakeMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceCrystals, 8, trackWorld.expeditionCrystalMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceCave, 17, trackWorld.expeditionIceCaveMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionFrozenWaterfall, 30, trackWorld.expeditionFrozenWaterfallMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceBridge, 13, trackWorld.expeditionIceBridgeMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionMountainPeak, 90, trackWorld.expeditionMountainPeakMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionRidgeViewpoint, 8.5, trackWorld.expeditionRidgeViewpointMatrices, -1);
+    } else {
+      loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
+      loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
+      loadScenicDecor(GLB_ASSET_PATHS.iceGuardian, 6.4, trackWorld.iceGuardianMatrix, 1, 3000);
+    }
     loadInstancedScenicDecor(GLB_ASSET_PATHS.snowBarricade, 1.15, trackWorld.snowBarricadeMatrices, 2100);
     loadCrystalClusters(2400);
-    loadScenicDecor(GLB_ASSET_PATHS.iceGuardian, 6.4, trackWorld.iceGuardianMatrix, 1, 3000);
     loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
     loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
     loadScenicDecor(GLB_ASSET_PATHS.finishPodium, 3.2, trackWorld.finishPodiumMatrix, 1, 5600);
@@ -1564,6 +1628,7 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       slipstreamAssistTimer: 0,
       slipstreamAssistGhostId: null as string | null,
       wasOnIceRut: false,
+      wasOnFrozenLake: false,
       currentZonePhase: 'plateau' as ZonePhase,
       orbitAngle: 0,
     };
@@ -1779,6 +1844,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.slipstreamAssistTimer = 0;
       sim.slipstreamAssistGhostId = null;
       sim.wasOnIceRut = false;
+      sim.wasOnFrozenLake = false;
       sim.currentZonePhase = 'plateau';
       gameplayElapsed = recoveryClock;
       pendingPerfectLanding = false;
@@ -2209,10 +2275,14 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           soundEngine.playZoneTransition(zp.phase);
           const zoneCallout =
             zp.phase === 'canyon'
-              ? 'ВХОД В ЛЕДЯНОЙ КАНЬОН'
+              ? trackId === 'expedition'
+                ? 'СКАЛЬНЫЙ КОРИДОР ВПЕРЕДИ'
+                : 'ВХОД В ЛЕДЯНОЙ КАНЬОН'
               : zp.phase === 'village'
-                ? 'ОГНИ АЛЬПИЙСКОЙ ДЕРЕВНИ'
-                : ZONE_LABELS[zp.phase];
+                ? trackId === 'expedition'
+                  ? 'ВЕРШИННЫЙ ХРЕБЕТ ВПЕРЕДИ'
+                  : 'ОГНИ АЛЬПИЙСКОЙ ДЕРЕВНИ'
+                : getZoneLabel(trackId, zp.phase);
           setBanner(zoneCallout, 2.0);
           if (zp.phase === 'canyon') setFoxLine(FOX_HOST_LINES.canyon, 3.2, 2);
           if (zp.phase === 'village') setFoxLine(FOX_HOST_LINES.village, 3.2, 2);
@@ -2400,6 +2470,19 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           const rutOffset = iceRutOffsetX(sim.z, trackWorld.curve);
           const distFromRut = Math.abs(sim.localX - rutOffset);
           const onIceRut = !sim.airborne && distFromRut <= 2.2;
+          const onFrozenLake =
+            trackId === 'expedition' &&
+            !sim.airborne &&
+            sim.z >= 1510 &&
+            sim.z <= 2145 &&
+            Math.abs(sim.localX) <= 13.2;
+
+          if (onFrozenLake && !sim.wasOnFrozenLake) {
+            setBanner('ЛЁД ОЗЕРА — КАНТЫ СКОЛЬЗЯТ', 1.45);
+            setFoxLine(['Здесь сани несутся дальше. Руль короче, взгляд дальше!'], 3.0, 1);
+            hapticImpact('light');
+          }
+          sim.wasOnFrozenLake = onFrozenLake;
 
           if (onIceRut && sim.z > 45) {
             sim.iceRutStreakSec += dt;
@@ -2674,6 +2757,9 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
             sim.iceRutMeters += sim.speed * dt;
             sim.nitroCharge = Math.min(100, sim.nitroCharge + dt * 11);
           }
+          if (onFrozenLake) {
+            targetSpeed *= 1.08;
+          }
           if (inSlipstream) {
             targetSpeed *= 1.2;
             sim.nitroCharge = Math.min(100, sim.nitroCharge + dt * 18);
@@ -2711,8 +2797,8 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           const speedKmh = Math.round(sim.speed * 3.6);
           if (speedKmh > sim.maxSpeedKmh) sim.maxSpeedKmh = speedKmh;
 
-          const steerAuthority = (onIceRut ? 18.5 : 22.5) * edgeGrip;
-          const lateralDrag = onIceRut ? 4.2 : 6.8;
+          const steerAuthority = (onFrozenLake ? 16.2 : onIceRut ? 18.5 : 22.5) * edgeGrip;
+          const lateralDrag = onFrozenLake ? 3.8 : onIceRut ? 4.2 : 6.8;
           const targetVx = input.steerAxis * steerAuthority;
           sim.vx = THREE.MathUtils.damp(sim.vx, targetVx, lateralDrag, dt);
           sim.localX += sim.vx * dt;
@@ -3246,6 +3332,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           sim.hudTimer += dt;
           if (sim.hudTimer >= 0.05) {
             sim.hudTimer = 0;
+            const positionLabels = getTrackPositionLabels(trackId, sim.z, sim.currentZonePhase);
             propsRef.current.onTelemetry({
               speedKmh,
               distance: Math.min(trackWorld.trackLength, Math.round(sim.z)),
@@ -3286,7 +3373,8 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
               ),
               playerX: sim.localX,
               zonePhase: sim.currentZonePhase,
-              zoneLabel: ZONE_LABELS[sim.currentZonePhase],
+              zoneLabel: positionLabels.label,
+              zoneShortLabel: positionLabels.shortLabel,
             });
           }
 
@@ -3430,7 +3518,8 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
             gapMeters: 0,
             playerX: 0,
             zonePhase: 'plateau',
-            zoneLabel: ZONE_LABELS.plateau,
+            zoneLabel: getZoneLabel(trackId, 'plateau'),
+            zoneShortLabel: getZoneShortLabel(trackId, 'plateau'),
           });
         }
         if (sim.finished) raceStepAccumulator = 0;
@@ -3591,6 +3680,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       scene.remove(villageRestoration.group);
       villageRestoration.dispose();
       scenicDecorLoadCancelled = true;
+      if (scenicShaderCompileTimeout !== null) window.clearTimeout(scenicShaderCompileTimeout);
       scenicDecorTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
       scenicDecorEntries.forEach((entry) => {
         scene.remove(entry.mesh);

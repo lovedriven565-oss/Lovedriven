@@ -1,4 +1,4 @@
-import { GhostRun, GhostSample, SledSkinId } from '../types/game';
+import { GhostRun, GhostSample, SledSkinId, TrackModeId } from '../types/game';
 
 interface TelegramUserRaw {
   id: number;
@@ -160,11 +160,12 @@ export interface LaunchDeepLink {
   challengeToken: string | null;
   challengeShortId: string | null;
   refId: string | null;
+  trackId: TrackModeId | null;
 }
 
 export function parseLaunchDeepLink(): LaunchDeepLink {
   if (typeof window === 'undefined') {
-    return { roomCode: null, challengeToken: null, challengeShortId: null, refId: null };
+    return { roomCode: null, challengeToken: null, challengeShortId: null, refId: null, trackId: null };
   }
   const params = new URLSearchParams(window.location.search);
   const startParam =
@@ -188,7 +189,18 @@ export function parseLaunchDeepLink(): LaunchDeepLink {
     }
   }
 
-  return { roomCode, challengeToken, challengeShortId, refId };
+  const rawTrackId = params.get('track')?.trim() || null;
+  const trackId =
+    rawTrackId === 'aurora' ||
+    rawTrackId === 'peak' ||
+    rawTrackId === 'canyon' ||
+    rawTrackId === 'village' ||
+    rawTrackId === 'expedition' ||
+    rawTrackId === 'glacier'
+      ? (rawTrackId as TrackModeId)
+      : null;
+
+  return { roomCode, challengeToken, challengeShortId, refId, trackId };
 }
 
 export function hapticImpact(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light'): void {

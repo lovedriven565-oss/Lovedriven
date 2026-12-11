@@ -19,7 +19,8 @@ import {
   PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
-  ZONE_LABELS,
+  getZoneLabel,
+  getZoneShortLabel,
   VILLAGE_RESTORATION_NODES,
   advanceDailyGoal,
   buildClubGhosts,
@@ -102,7 +103,8 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     gapMeters: 0,
     playerX: 0,
     zonePhase: 'plateau',
-    zoneLabel: ZONE_LABELS.plateau,
+    zoneLabel: getZoneLabel(trackId, 'plateau'),
+    zoneShortLabel: getZoneShortLabel(trackId, 'plateau'),
   };
 }
 
@@ -274,7 +276,7 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved) as PlayerProfile;
         if (parsed.id === identity.id || !identity.isTelegram) {
-          return normalizeProfileSnapshot(parsed, defaults, identity, challengedGhost?.trackId);
+          return normalizeProfileSnapshot(parsed, defaults, identity, deepLink.trackId || challengedGhost?.trackId);
         }
       }
     } catch {
@@ -282,7 +284,7 @@ export default function App() {
     }
     return {
       ...defaults,
-      selectedTrack: challengedGhost?.trackId || 'glacier',
+      selectedTrack: deepLink.trackId || challengedGhost?.trackId || 'glacier',
     };
   });
 
