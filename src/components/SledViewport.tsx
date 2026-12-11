@@ -921,8 +921,8 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceBridge, 13, trackWorld.expeditionIceBridgeMatrices, -1);
     loadStaticScenicSet(
       GLB_ASSET_PATHS.expeditionCrystalTunnelGate,
-      26,
-      trackWorld.crystalTunnelMatrices,
+      19,
+      trackWorld.crystalTunnelGateMatrices,
       -1,
       (mat) => {
         if (mat.map) {
@@ -2350,6 +2350,36 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       }
       trackWorld.coinInstanced.instanceMatrix.needsUpdate = true;
       trackWorld.crystalInstanced.instanceMatrix.needsUpdate = true;
+
+      if (trackWorld.icicleInstanced && trackWorld.icicleDrops.length > 0) {
+        let icicleChanged = false;
+        for (const drop of trackWorld.icicleDrops) {
+          if (Math.abs(drop.z - sim.z) > 140) continue;
+          const cycleLen = 6.5;
+          const t = (((elapsedGlobal + drop.phase * cycleLen) % cycleLen) + cycleLen) % cycleLen;
+          let dy = 0;
+          let squash = 1;
+          if (t < 2.2) {
+            dy = 0;
+          } else if (t < 3.1) {
+            const ft = t - 2.2;
+            dy = -(ft * ft * 14);
+          } else {
+            dy = -14;
+            squash = 0;
+          }
+          _vecA.set(drop.x, drop.y + dy, drop.z);
+          _quat.identity();
+          if (squash > 0) {
+            _mat4.compose(_vecA, _quat, _scaleOne);
+          } else {
+            _mat4.compose(_vecA.set(0, -999, 0), _quat, _scaleZero);
+          }
+          trackWorld.icicleInstanced.setMatrixAt(drop.meshIndex, _mat4);
+          icicleChanged = true;
+        }
+        if (icicleChanged) trackWorld.icicleInstanced.instanceMatrix.needsUpdate = true;
+      }
 
       const replayClip = propsRef.current.replayActive ? propsRef.current.replayHighlight : null;
       if (replayClip && !replayWasActive) {

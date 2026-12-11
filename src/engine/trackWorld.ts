@@ -133,6 +133,8 @@ export interface TrackWorld {
   alpineEvergreenChaletMatrices: THREE.Matrix4[];
   crystalTunnelMatrices: THREE.Matrix4[];
   crystalTunnelGateMatrices: THREE.Matrix4[];
+  icicleDrops: Array<{ x: number; y: number; z: number; meshIndex: number; phase: number }>;
+  icicleInstanced: THREE.InstancedMesh | null;
   spectatorMatrices: THREE.Matrix4[];
   snowFoxMatrix: THREE.Matrix4;
   alpineChaletMatrices: THREE.Matrix4[];
@@ -908,19 +910,8 @@ export function buildTrackWorld(
         scaleScenicMatrix(makeScenicMatrix(3180, 1, 2.2, -1.1), 0.95),
       ]
     : [];
-  const grabCaveEntranceMatrices = isExpedition
-    ? [
-        makeTrackCenteredMatrix(2250, -0.2, 1, Math.PI),
-        makeTrackCenteredMatrix(2575, -0.2, 0.9, Math.PI),
-      ]
-    : [];
-  const grabRockArchMatrices = isExpedition
-    ? [
-        makeTrackCenteredMatrix(2345, -0.5, 0.78),
-        makeTrackCenteredMatrix(2470, -0.5, 0.72),
-        makeTrackCenteredMatrix(3060, -0.35),
-      ]
-    : [];
+  const grabCaveEntranceMatrices = isExpedition ? [] : [];
+  const grabRockArchMatrices = isExpedition ? [makeTrackCenteredMatrix(3060, -0.35)] : [];
   const grabIcebergMatrices = isExpedition
     ? [
         scaleScenicMatrix(makeScenicMatrix(1730, 1, 1.5, -1.5), 0.9),
@@ -936,13 +927,92 @@ export function buildTrackWorld(
     : [];
   const crystalTunnelMatrices: THREE.Matrix4[] = [];
   const crystalTunnelGateMatrices: THREE.Matrix4[] = [];
+  const icicleDrops: Array<{ x: number; y: number; z: number; meshIndex: number; phase: number }> = [];
+  let icicleInstanced: THREE.InstancedMesh | null = null;
   if (isExpedition) {
-    const tunnelYaw = trackTangentYaw(2430);
-    for (let z = 2258; z <= 2602; z += 38) {
-      const matrix = new THREE.Matrix4().makeRotationY(tunnelYaw);
-      matrix.setPosition(trackCenterX(z, curve), trackElevationY(z, curve) - 2.6, z);
-      crystalTunnelMatrices.push(matrix);
+    crystalTunnelGateMatrices.push(makeTrackCenteredMatrix(2234, -1.5, 1, trackTangentYaw(2234)));
+    crystalTunnelGateMatrices.push(makeTrackCenteredMatrix(2620, -1.5, 1, trackTangentYaw(2620)));
+
+    const tubeZ0 = 2230;
+    const tubeZ1 = 2628;
+    const ringStep = 5;
+    const radialSegs = 22;
+    const halfW = 10.8;
+    const archH = 9.8;
+    const tubePositions: number[] = [];
+    const tubeUvs: number[] = [];
+    const tubeIndices: number[] = [];
+    const ringCount = Math.floor((tubeZ1 - tubeZ0) / ringStep) + 1;
+    for (let r = 0; r < ringCount; r++) {
+      const z = tubeZ0 + r * ringStep;
+      const tcx = trackCenterX(z, curve);
+      const tcy = trackElevationY(z, curve);
+      for (let s = 0; s <= radialSegs; s++) {
+        const theta = (s / radialSegs) * Math.PI;
+        const lx = Math.cos(theta) * halfW;
+        const hy = Math.sin(theta) * archH;
+        tubePositions.push(tcx + lx, tcy + hy - 0.45, z);
+        tubeUvs.push((s / radialSegs) * 4, z / 14);
+      }
     }
+    for (let r = 0; r < ringCount - 1; r++) {
+      for (let s = 0; s < radialSegs; s++) {
+        const a = r * (radialSegs + 1) + s;
+        const b = a + radialSegs + 1;
+        tubeIndices.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+    const tubeGeo = new THREE.BufferGeometry();
+    tubeGeo.setAttribute('position', new THREE.Float32BufferAttribute(tubePositions, 3));
+    tubeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(tubeUvs, 2));
+    tubeGeo.setIndex(tubeIndices);
+    tubeGeo.computeVertexNormals();
+    const tubeMat = new THREE.MeshPhysicalMaterial({
+      map: glacialAlbedoTex,
+      normalMap: glacialNormalTex,
+      color: 0x8fc8ee,
+      roughness: 0.24,
+      metalness: 0.06,
+      clearcoat: 0.55,
+      emissive: 0x10486e,
+      emissiveIntensity: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+    tubeMesh.receiveShadow = true;
+    tubeMesh.frustumCulled = false;
+    group.add(tubeMesh);
+    disposables.push(tubeGeo, tubeMat);
+
+    const icicleGeo = new THREE.ConeGeometry(0.26, 1.9, 6);
+    icicleGeo.rotateX(Math.PI);
+    const icicleMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcfefff,
+      emissive: 0x4fb2e8,
+      emissiveIntensity: 0.35,
+      roughness: 0.12,
+      clearcoat: 0.9,
+    });
+    const icicleCount = 14;
+    icicleInstanced = new THREE.InstancedMesh(icicleGeo, icicleMat, icicleCount);
+    icicleInstanced.frustumCulled = false;
+    const icicleRng = createRng(hashSeed(`${seedStr}_icicles`));
+    const dummyIci = new THREE.Object3D();
+    for (let i = 0; i < icicleCount; i++) {
+      const z = 2262 + i * 24 + icicleRng() * 10;
+      const lateral = (icicleRng() - 0.5) * 9;
+      const ceilFrac = Math.max(0.25, 1 - (lateral / halfW) * (lateral / halfW));
+      const topY =
+        trackElevationY(z, curve) + Math.sqrt(ceilFrac) * archH - 1.3;
+      const x = trackCenterX(z, curve) + lateral;
+      dummyIci.position.set(x, topY, z);
+      dummyIci.rotation.set(0, 0, 0);
+      dummyIci.updateMatrix();
+      icicleInstanced.setMatrixAt(i, dummyIci.matrix);
+      icicleDrops.push({ x, y: topY, z, meshIndex: i, phase: icicleRng() });
+    }
+    group.add(icicleInstanced);
+    disposables.push(icicleGeo, icicleMat);
   }
 
   const grabSnowDriftMatrices = isExpedition
@@ -2084,6 +2154,8 @@ export function buildTrackWorld(
     alpineEvergreenChaletMatrices,
     crystalTunnelMatrices,
     crystalTunnelGateMatrices,
+    icicleDrops,
+    icicleInstanced,
     spectatorMatrices,
     snowFoxMatrix,
     alpineChaletMatrices,

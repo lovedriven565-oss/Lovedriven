@@ -1034,7 +1034,8 @@ const trackWorldExpeditionSource = readFileSync(new URL('../src/engine/trackWorl
 assert.equal(
   trackWorldExpeditionSource.includes('grabGlacierMatrices') &&
     trackWorldExpeditionSource.includes('grabCaveEntranceMatrices') &&
-    trackWorldExpeditionSource.includes('makeTrackCenteredMatrix(2345, -0.5, 0.78)') &&
+    trackWorldExpeditionSource.includes('icicleDrops') &&
+    trackWorldExpeditionSource.includes('tubePositions') &&
     trackWorldExpeditionSource.includes('grabMountainRangeMatrices'),
   true,
   'expedition terrain exposes glacier, ice cave, and mountain vista placements'
