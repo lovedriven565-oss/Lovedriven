@@ -449,7 +449,7 @@ export function getDailyGoal(seed: string): DailyGoalDefinition {
     },
     {
       type: 'overtakes',
-      title: 'Обгони 2 призраков в слипстриме',
+      title: 'Обгони 2 призрака в слипстриме',
       target: 2,
       rewardFrost: 160,
       rewardCrystals: 1,
@@ -813,7 +813,7 @@ export function createInitialQuests(): QuestItem[] {
     },
     {
       id: 'q_overtake',
-      title: 'Обгони 3 призраков в слипстриме',
+      title: 'Обгони 3 призрака в слипстриме',
       target: 3,
       progress: 0,
       rewardFrost: 240,

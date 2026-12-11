@@ -528,6 +528,7 @@ export default function App() {
         } catch {
           // Ignore storage failures
         }
+        profileServerReadyRef.current = true;
         setProfileServerResolved(true);
         return;
       }

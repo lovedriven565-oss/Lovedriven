@@ -1364,7 +1364,7 @@ export function buildTrackWorld(
       -TRACK_HALF_WIDTH + 2.2,
       TRACK_HALF_WIDTH - 2.2
     );
-    [52, 36].forEach((warningOffset) => {
+    [68, 42].forEach((warningOffset) => {
       hazardChevronCandidates.push({
         z: z - warningOffset,
         localX: safeLocalX,

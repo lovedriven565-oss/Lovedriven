@@ -31,11 +31,11 @@ function getCoachTips(summary: RunSummary): string[] {
   }
 
   if (rutRatio < 0.055) {
-    tips.push('Голубая колея даёт и разгон, и nitro. В каньоне входи в неё раньше, даже если ради этого придётся пропустить монету сбоку.');
+    tips.push('Голубая колея даёт и разгон, и нитро. В каньоне входи в неё раньше, даже если ради этого придётся пропустить монету сбоку.');
   } else if (summary.tricksDone === 0) {
     tips.push('На прямом трамплине жми трюк один раз и смотри в точку приземления; чистое одиночное сальто быстрее, чем пропущенный разгон.');
   } else if (summary.peakCombo < 3) {
-    tips.push('Комбо растёт от связки на одной прямой: колея, ворота, затем near-miss. Не разрывай серию резким поиском монет.');
+    tips.push('Комбо растёт от связки на одной прямой: колея, ворота, затем объезд впритирку. Не разрывай серию резким поиском монет.');
   } else if (summary.nearMissCount >= 4) {
     tips.push('Риск уже работает на тебя. Следующий шаг — не добавлять ещё больше риска, а держать ту же линию стабильнее от заезда к заезду.');
   }
@@ -107,7 +107,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
 
   const attributedGhost = { ...summary.recordedGhost, creatorId: playerId };
   const fallbackChallengeUrl = buildChallengeShareUrl(attributedGhost);
-  const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Жми на ссылку и попробуй обогнать моего призрака в Telegram.`;
+  const shareText = `Я пролетел «${trackName}» за ${summary.finishTime.toFixed(2)}с (${summary.maxSpeedKmh} км/ч)! Переходи по ссылке и попробуй обогнать моего призрака в Telegram.`;
 
   const resolveBestChallengeUrl = async () => {
     const shortId = await saveShortChallenge(attributedGhost);

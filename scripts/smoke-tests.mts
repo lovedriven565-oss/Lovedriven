@@ -528,7 +528,7 @@ assert.equal(
 );
 assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
-    trackWorldSource.includes('[52, 36].forEach') &&
+    trackWorldSource.includes('[68, 42].forEach') &&
     trackWorldSource.includes('blockedByRock') &&
     trackWorldSource.includes('candidate.direction * 1.65'),
   true,
@@ -750,6 +750,12 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes("localStorage.setItem(STORAGE_CLOUD_UNKNOWN_KEY, '1');") &&
+    appSource.includes('profileServerReadyRef.current = true;\n        setProfileServerResolved(true);\n        return;'),
+  true,
+  'a temporary profile-server outage at launch does not disable cloud saves for the whole session'
+);
+assert.equal(
   multiplayerClientSource.includes('estimateServerNow') &&
     multiplayerClientSource.includes('parsed.serverNow + rttMs / 2 - now') &&
     serverSource.includes("sendJson(ws, { type: 'pong', t: msg.t, serverNow: Date.now() });") &&
@@ -758,6 +764,11 @@ assert.equal(
     appSource.includes('synchronizedRaceClock'),
   true,
   'online races synchronize countdowns against websocket server time instead of message arrival order'
+);
+assert.equal(
+  trackWorldSource.includes('[68, 42].forEach((warningOffset)'),
+  true,
+  'hazard telegraphs appear early enough for a real mobile reaction window at 200 km/h'
 );
 assert.equal(
   trackWorldSource.includes('centerReadability') && trackWorldSource.includes('normalScale: new THREE.Vector2(0.36, 0.36)') && trackWorldSource.includes('bar.rotation.y = side * 0.58'),
