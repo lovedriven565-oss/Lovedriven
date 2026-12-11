@@ -909,6 +909,10 @@ export default function App() {
     setRacePaused(false);
     setFinishRewardNotice(null);
     if (isOnlineRaceActive) {
+      multiplayerClient.leaveRoom();
+      onlineRivalsRef.current = [];
+      setRoomState(null);
+      setLiveRaceSeed(null);
       setIsOnlineRaceActive(false);
       setActiveTab('duel');
     }

@@ -307,6 +307,16 @@ assert.equal(
   true,
   'first-launch autorace does not force itself again after an interrupted run'
 );
+const abortRaceSection = appSource.slice(
+  appSource.indexOf('const handleAbortRace'),
+  appSource.indexOf('const handleToggleMute')
+);
+assert.equal(
+  abortRaceSection.includes('multiplayerClient.leaveRoom();') &&
+    abortRaceSection.indexOf('multiplayerClient.leaveRoom();') < abortRaceSection.indexOf('setIsOnlineRaceActive(false);'),
+  true,
+  'confirmed online exit notifies the room before local state is cleared'
+);
 assert.equal(
   postRunSource.includes('№{summary.rankPosition} из {summary.totalRacers}') &&
     postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
