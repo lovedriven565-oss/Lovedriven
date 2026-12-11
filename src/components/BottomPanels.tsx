@@ -743,11 +743,11 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-900 rounded-lg border border-white/10">
+          <div className="sheet-scroll flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-slate-900 p-1">
             <button
               type="button"
               onClick={() => setLeagueSubTab('leaders')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+              className={`px-2.5 min-[420px]:px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
                 leagueSubTab === 'leaders' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -756,7 +756,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             <button
               type="button"
               onClick={() => setLeagueSubTab('quests')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+              className={`px-2.5 min-[420px]:px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
                 leagueSubTab === 'quests' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -765,7 +765,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             <button
               type="button"
               onClick={() => setLeagueSubTab('village')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+              className={`px-2.5 min-[420px]:px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
                 leagueSubTab === 'village' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -775,7 +775,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               <button
                 type="button"
                 onClick={() => setLeagueSubTab('shop')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
+                className={`px-2.5 min-[420px]:px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors ${
                   leagueSubTab === 'shop' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
                 }`}
               >
