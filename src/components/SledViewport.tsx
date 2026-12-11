@@ -441,7 +441,7 @@ function createSkyDome(skyMode: 0 | 1 | 2 | 3 | 4): {
   };
 }
 
-export const SledViewport: React.FC<SledViewportProps> = ({
+const SledViewportComponent: React.FC<SledViewportProps> = ({
   phase,
   paused,
   runKey,
@@ -3636,3 +3636,5 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
     </div>
   );
 };
+
+export const SledViewport = React.memo(SledViewportComponent);

@@ -768,6 +768,17 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  sledViewportSource.includes('export const SledViewport = React.memo(SledViewportComponent);'),
+  true,
+  'the imperative 3D viewport is memoized so 20Hz HUD telemetry does not re-render the canvas shell'
+);
+assert.equal(
+  proceduralTexturesSource.includes('rockNoiseSeed') &&
+    proceduralTexturesSource.includes('rgba(30, 41, 59, 0.2)'),
+  true,
+  'rock strata use deterministic lower-contrast granite instead of zebra stripes on close hazards'
+);
+assert.equal(
   appSource.includes('soundEngine.setMuted(profile.muted)'),
   true,
   'saved mute preference is applied before the first race instead of only after toggling mute again'

@@ -249,17 +249,27 @@ export function createRockAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
   ctx.fillStyle = '#475569';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 45; i++) {
-    const y = Math.random() * size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 41, 59, 0.38)' : 'rgba(148, 163, 184, 0.24)';
-    ctx.fillRect(0, y, size, 3 + Math.random() * 8);
+  let rockNoiseSeed = 0x6d2b79f5;
+  const rockRand = () => {
+    rockNoiseSeed |= 0;
+    rockNoiseSeed = (rockNoiseSeed + 0x6d2b79f5) | 0;
+    let t = rockNoiseSeed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  for (let i = 0; i < 38; i++) {
+    const y = rockRand() * size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 41, 59, 0.2)' : 'rgba(148, 163, 184, 0.13)';
+    ctx.fillRect(0, y, size, 2 + rockRand() * 6);
   }
 
-  for (let i = 0; i < 700; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(203, 213, 225, 0.22)' : 'rgba(15, 23, 42, 0.28)';
-    ctx.fillRect(x, y, 2 + Math.random() * 4, 2 + Math.random() * 4);
+  for (let i = 0; i < 850; i++) {
+    const x = rockRand() * size;
+    const y = rockRand() * size;
+    ctx.fillStyle = rockRand() > 0.5 ? 'rgba(203, 213, 225, 0.18)' : 'rgba(15, 23, 42, 0.2)';
+    ctx.fillRect(x, y, 1.5 + rockRand() * 3.5, 1.5 + rockRand() * 3.5);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
