@@ -685,6 +685,30 @@ assert.equal(
 );
 
 assert.equal(
+  sledViewportSource.includes('incomingWaveWarningTimer') &&
+    sledViewportSource.includes('ДЕРЖИ ЛИНИЮ') &&
+    !sledViewportSource.includes('sim.vx += (Math.random() > 0.5 ? 1 : -1) * 7.0'),
+  true,
+  'incoming frost waves are telegraphed and deterministic instead of instantly knocking the player sideways'
+);
+
+assert.equal(
+  sledViewportSource.includes("setBanner('+1 КРИСТАЛЛ', 0.95)") &&
+    sledViewportSource.includes('КРИСТАЛЛ: ЗАРЯД ВОЛНЫ'),
+  true,
+  'rare crystal pickups explain their value instead of relying on sound alone'
+);
+
+assert.equal(
+  serverSource.includes('FROST_WAVE_MIN_INTERVAL_MS = 8000') &&
+    workerSource.includes('FROST_WAVE_MIN_INTERVAL_MS = 8000') &&
+    serverSource.includes('waveCooldownReady') &&
+    workerSource.includes('waveCooldownReady'),
+  true,
+  'Node and Cloudflare rooms rate-limit frost waves instead of trusting client-side charge'
+);
+
+assert.equal(
   postRunSource.includes('Зачёт дуэли идёт…') &&
     postRunSource.includes('место не финальное') &&
     postRunSource.includes('Не финишировал'),

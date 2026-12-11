@@ -1528,6 +1528,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       wasFever: false,
       waveCharge: 30,
       incomingWaveTimer: 0,
+      incomingWaveWarningTimer: 0,
+      incomingWaveDirection: 0,
       lastWaveSeq: 0,
       netTelemetryTimer: 0,
       maxSpeedKmh: 0,
@@ -1728,6 +1730,8 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.wasFever = false;
       sim.waveCharge = 35;
       sim.incomingWaveTimer = 0;
+      sim.incomingWaveWarningTimer = 0;
+      sim.incomingWaveDirection = 0;
       sim.lastWaveSeq = propsRef.current.incomingWaveEvent?.seq || 0;
       sim.netTelemetryTimer = 0;
       sim.maxSpeedKmh = 0;
@@ -2399,12 +2403,11 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           const waveEvt = propsRef.current.incomingWaveEvent;
           if (waveEvt && waveEvt.seq > sim.lastWaveSeq) {
             sim.lastWaveSeq = waveEvt.seq;
-            sim.incomingWaveTimer = 1.25;
-            sim.camShake = 0.32;
-            sim.vx += (Math.random() > 0.5 ? 1 : -1) * 7.0;
-            soundEngine.playFrostWave();
-            hapticNotify('warning');
-            setBanner(`ЛЕДЯНАЯ ВОЛНА ОТ ${waveEvt.fromName}!`, 1.5);
+            sim.incomingWaveWarningTimer = 0.95;
+            sim.incomingWaveDirection = Math.sin(sim.z * 0.37 + waveEvt.seq * 1.91) >= 0 ? 1 : -1;
+            soundEngine.playNearMiss();
+            hapticImpact('light');
+            setBanner(`ЛЕДЯНАЯ ВОЛНА ОТ ${waveEvt.fromName} — ДЕРЖИ ЛИНИЮ!`, 1.0);
           }
 
           let inSlipstream = false;
@@ -2589,6 +2592,17 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           if (sim.landingBoostTimer > 0) sim.landingBoostTimer = Math.max(0, sim.landingBoostTimer - dt);
           if (sim.crashStunTimer > 0) sim.crashStunTimer = Math.max(0, sim.crashStunTimer - dt);
           if (sim.edgeBumpCooldown > 0) sim.edgeBumpCooldown = Math.max(0, sim.edgeBumpCooldown - dt);
+          if (sim.incomingWaveWarningTimer > 0) {
+            sim.incomingWaveWarningTimer = Math.max(0, sim.incomingWaveWarningTimer - dt);
+            if (sim.incomingWaveWarningTimer === 0) {
+              sim.incomingWaveTimer = 1.25;
+              sim.camShake = 0.32;
+              sim.vx += sim.incomingWaveDirection * 7.0;
+              soundEngine.playFrostWave();
+              hapticNotify('warning');
+              setBanner('ВОЛНА НАКРЫЛА — ДЕРЖИ КАНТ!', 1.35);
+            }
+          }
           if (sim.incomingWaveTimer > 0) sim.incomingWaveTimer = Math.max(0, sim.incomingWaveTimer - dt);
           sim.camShake = THREE.MathUtils.damp(sim.camShake, 0, 8, dt);
           sim.camBounceY = THREE.MathUtils.damp(sim.camBounceY, 0, 10, dt);
@@ -2962,7 +2976,12 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 soundEngine.playCoin(sim.comboCount);
               } else {
                 trackWorld.crystalInstanced.setMatrixAt(c.meshIndex, _mat4);
-                sim.crystalsEarned += 1;
+                if (propsRef.current.isOnlineDuel) {
+                  setBanner('КРИСТАЛЛ: ЗАРЯД ВОЛНЫ', 0.95);
+                } else {
+                  sim.crystalsEarned += 1;
+                  setBanner('+1 КРИСТАЛЛ', 0.95);
+                }
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 24);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 35);
                 soundEngine.playCrystal();
@@ -3199,7 +3218,10 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
               feverMode: sim.comboCount >= 5,
               waveCharge: Math.round(sim.waveCharge),
               isOnlineDuel: propsRef.current.isOnlineDuel,
-              incomingWaveFlash: sim.incomingWaveTimer > 0 ? Math.min(1, sim.incomingWaveTimer) : 0,
+              incomingWaveFlash: Math.max(
+                sim.incomingWaveTimer > 0 ? Math.min(1, sim.incomingWaveTimer) : 0,
+                sim.incomingWaveWarningTimer > 0 ? sim.incomingWaveWarningTimer * 0.55 : 0
+              ),
               countdown: Math.max(0, Math.ceil(sim.countdownTimer)),
               bannerEvent: sim.bannerEvent,
               foxLine: sim.foxLine,

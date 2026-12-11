@@ -46,6 +46,7 @@ interface RoomPlayer {
   lastTelemetryAt?: number;
   lastTelemetryZ?: number;
   invalidTelemetry?: boolean;
+  lastFrostWaveAt?: number;
   emote: string | null;
   emoteAt: number;
 }
@@ -72,6 +73,8 @@ const RACE_COUNTDOWN_SECONDS = 2.6;
 const FINISH_NETWORK_GRACE_SECONDS = 0.75;
 const MIN_FINISH_SECONDS = 20;
 const MAX_TELEMETRY_SPEED_MPS = 100;
+const FROST_WAVE_MIN_INTERVAL_MS = 8000;
+const FROST_WAVE_MIN_ACTIVE_SECONDS = 5;
 const MIN_FINISH_TELEMETRY_SAMPLES = 10;
 const TRACK_LENGTHS: Record<TrackModeId, number> = {
   glacier: 3900,
@@ -537,6 +540,7 @@ function tryStartRoomRace(room: Room) {
     p.lastTelemetryAt = startedAt + RACE_COUNTDOWN_SECONDS * 1000;
     p.lastTelemetryZ = 0;
     p.invalidTelemetry = false;
+    p.lastFrostWaveAt = undefined;
     p.emote = null;
   });
 
@@ -1033,11 +1037,17 @@ async function startServer() {
         if (room.status !== 'racing') return;
         const kind = String(msg.kind || '');
         if (kind === 'frost_wave') {
-          broadcastRoom(
-            room,
-            { type: 'race:incoming_wave', fromId: sender.id, fromName: sender.name },
-            clientId
-          );
+          const now = Date.now();
+          const activeSeconds = room.raceStartedAt ? (now - room.raceStartedAt) / 1000 - RACE_COUNTDOWN_SECONDS : 0;
+          const waveCooldownReady = !sender.lastFrostWaveAt || now - sender.lastFrostWaveAt >= FROST_WAVE_MIN_INTERVAL_MS;
+          if (activeSeconds >= FROST_WAVE_MIN_ACTIVE_SECONDS && waveCooldownReady) {
+            sender.lastFrostWaveAt = now;
+            broadcastRoom(
+              room,
+              { type: 'race:incoming_wave', fromId: sender.id, fromName: sender.name },
+              clientId
+            );
+          }
         } else if (kind === 'emote') {
           const emoji = String(msg.value || '🔥').slice(0, 6);
           sender.emote = emoji;
