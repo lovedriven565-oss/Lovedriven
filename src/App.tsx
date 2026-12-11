@@ -423,10 +423,8 @@ export default function App() {
     void reportReferralOpen(identity.id, referrerId, identity.name, identity.handle);
   }, [challengedGhost?.creatorId, identity.id, identity.name, identity.handle]);
 
-  const shareQuestIncomplete = profile.quests.some((quest) => quest.type === 'share' && quest.progress < quest.target);
-
   useEffect(() => {
-    if (!shareQuestIncomplete) return;
+    if (!profileServerResolved) return;
     let cancelled = false;
     const sync = async () => {
       if (!cancelled) await syncReferralQuest();
@@ -437,7 +435,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [syncReferralQuest, shareQuestIncomplete]);
+  }, [syncReferralQuest, profileServerResolved]);
 
   useEffect(() => {
     initTelegramApp();

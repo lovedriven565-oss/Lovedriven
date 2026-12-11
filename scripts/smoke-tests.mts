@@ -760,7 +760,8 @@ assert.equal(
     serverSource.includes('playerName') &&
     workerSource.includes('normalizeReferralOpenRecord') &&
     appSource.includes('loadReferralStatus') &&
-    appSource.includes('verified: true,'),
+    appSource.includes('verified: true,') &&
+    !appSource.includes('shareQuestIncomplete'),
   true,
   'verified referral opens materialize in the squad instead of only incrementing the share quest'
 );
