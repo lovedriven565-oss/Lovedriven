@@ -1785,7 +1785,7 @@ export function buildTrackWorld(
   if (trackId === 'expedition') {
     for (let z = 2260; z <= 2605 && crystalIdx < maxCrystals; z += 26) {
       const cx = trackCenterX(z, curve);
-      const localX = Math.sin(z * 0.11) * 5.2;
+      const localX = Math.sin(z * 0.11) * 3.9;
       const wx = cx + localX;
       const groundY =
         trackElevationY(z, curve) + Math.pow(Math.abs(localX) / TRACK_HALF_WIDTH, 2.4) * 1.95;

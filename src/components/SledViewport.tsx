@@ -2829,7 +2829,10 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           if (sim.crashStunTimer > 0) {
             targetSpeed *= 0.48;
           }
-          if (Math.abs(sim.localX) > TRACK_HALF_WIDTH - 1.5) {
+          const inCrystalTunnel =
+            trackId === 'expedition' && sim.z >= 2240 && sim.z <= 2615;
+          const effectiveHalfWidth = inCrystalTunnel ? 6.4 : PLAYABLE_HALF_WIDTH;
+          if (Math.abs(sim.localX) > effectiveHalfWidth - 1.5) {
             targetSpeed *= 0.78;
           }
 
@@ -2855,10 +2858,10 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
             trackWorld.terrainYOffsetAt(sim.z, sim.localX);
           const touchesEdgeSurface = !sim.airborne || sim.y <= edgeSurfaceY + EDGE_CONTACT_HEIGHT;
 
-          if (Math.abs(sim.localX) > PLAYABLE_HALF_WIDTH && touchesEdgeSurface) {
+          if (Math.abs(sim.localX) > effectiveHalfWidth && touchesEdgeSurface) {
             const edgeSide = sim.localX >= 0 ? 1 : -1;
             const impactSpeed = Math.abs(sim.vx);
-            sim.localX = edgeSide * PLAYABLE_HALF_WIDTH;
+            sim.localX = edgeSide * effectiveHalfWidth;
             sim.vx = -edgeSide * Math.max(impactSpeed * 0.62, 7.5);
 
             const collisionZonePhase = computeZoneProgress(
