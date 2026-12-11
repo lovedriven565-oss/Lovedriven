@@ -46,6 +46,24 @@ assert.ok(
   'training ghost leaderboard times stay plausible for a real 3900m descent'
 );
 const glacierClubGhosts = buildClubGhosts('smoke_seed', 'glacier');
+assert.equal(
+  trainingLeaderboard.length,
+  glacierClubGhosts.length,
+  'the training leaderboard contains exactly the ghosts the player actually races'
+);
+
+{
+  const auroraProfile = createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' });
+  auroraProfile.selectedTrack = 'aurora';
+  const auroraRows = buildDailyLeaderboard(auroraProfile);
+  const auroraGhosts = buildClubGhosts('smoke_seed', 'aurora');
+  assert.equal(auroraRows.length, auroraGhosts.length, 'track leaderboards follow the selected track roster');
+  assert.equal(
+    Math.abs((auroraRows.find((entry) => entry.name === auroraGhosts[0].racerName)?.bestTime ?? 0) - auroraGhosts[0].finishTime) < 0.02,
+    true,
+    'track leaderboard pacing follows the selected track ghost times'
+  );
+}
 for (const ghost of glacierClubGhosts) {
   const row = trainingLeaderboard.find((entry) => entry.name === ghost.racerName);
   assert.ok(row, `${ghost.racerName} appears in the training leaderboard`);
@@ -352,6 +370,12 @@ assert.equal(
   'highlight replay appears before narrative celebration cards in the results flow'
 );
 
+assert.equal(
+  postRunSource.indexOf('grid grid-cols-2 gap-2.5 text-xs') < postRunSource.indexOf('Смотреть лучший трюк в 3D'),
+  true,
+  'core race statistics appear before replay and narrative reward cards in results'
+);
+
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
 assert.equal(
   raceHudSource.includes('telemetry.flipsDoneThisJump < 2') &&
@@ -446,6 +470,14 @@ assert.equal(
   true,
   'the sled visually yaws into lateral velocity instead of sliding sideways like a texture'
 );
+
+assert.equal(
+  sledViewportSource.includes('const rivalYaw') &&
+    sledViewportSource.includes('const ghostYaw') &&
+    sledViewportSource.includes('smoothVx'),
+  true,
+  'ghosts and live rivals also yaw into their lines instead of sideways-sliding'
+);
 assert.equal(
   sledViewportSource.includes('const accelMps2 = sim.nitroTimer > 0 ? 36 : onIceRut || sim.padBoostTimer > 0 ? 28 : 22') &&
     sledViewportSource.includes('sim.speed = Math.min(targetSpeed, sim.speed + accelMps2 * dt)'),
@@ -512,11 +544,23 @@ assert.equal(
 
 const bottomPanelsSource = readFileSync(new URL('../src/components/BottomPanels.tsx', import.meta.url), 'utf8');
 assert.equal(
+  sledViewportSource.includes('Math.min(5, propsRef.current.squadCount) * 0.1') &&
+    bottomPanelsSource.includes('максимум за 5 друзей'),
+  true,
+  'the squad invite bonus is explained and capped instead of scaling without bound'
+);
+
+assert.equal(
   bottomPanelsSource.includes('placeholder="Код друга (ICE42)"') &&
     bottomPanelsSource.includes('`${cost} FROST`') &&
     bottomPanelsSource.includes('hidden min-[420px]:inline"> · {SLED_SKINS[entry.skinId].name}</span>'),
   true,
   'menu panels keep duel entry, upgrade currency, and league rows legible on compact screens'
+);
+assert.equal(
+  bottomPanelsSource.includes('grid grid-cols-2 gap-2') && bottomPanelsSource.includes('Создать комнату'),
+  true,
+  'duel creation actions stay two-up on compact screens so join-by-code remains visible'
 );
 assert.equal(
   bottomPanelsSource.includes('challengeMatchesTrack') && bottomPanelsSource.includes('К трассе'),

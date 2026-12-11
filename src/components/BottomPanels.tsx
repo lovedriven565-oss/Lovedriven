@@ -517,11 +517,11 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             <p className="text-xs text-slate-400">
               Создай приватную комнату для друга из Telegram или встань в общую очередь.
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onCreateRoom}
-                className="min-h-[44px] flex-1 px-4 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-bold text-xs whitespace-nowrap"
+                className="min-h-[44px] px-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-display font-bold text-xs whitespace-nowrap"
               >
                 Создать комнату
               </button>
@@ -530,7 +530,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 <button
                   type="button"
                   onClick={onLeaveQueue}
-                  className="min-h-[44px] px-4 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-semibold text-xs flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
                 >
                   <Radio className="w-3.5 h-3.5" />
                   Поиск... (Отмена)
@@ -539,7 +539,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 <button
                   type="button"
                   onClick={onJoinQueue}
-                  className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs whitespace-nowrap"
                 >
                   Быстрый поиск
                 </button>
@@ -1116,6 +1116,21 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           {copiedInvite ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           {copiedInvite ? 'Скопировано' : 'Ссылка'}
         </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl bg-slate-900/80 border border-white/10 px-3 py-2.5">
+          <div className="font-mono-num text-sm font-bold text-amber-400">+10%</div>
+          <div className="mt-0.5 text-[10px] leading-snug text-slate-400">FROST за каждого друга</div>
+        </div>
+        <div className="rounded-xl bg-slate-900/80 border border-white/10 px-3 py-2.5">
+          <div className="font-mono-num text-sm font-bold text-emerald-300">до +50%</div>
+          <div className="mt-0.5 text-[10px] leading-snug text-slate-400">максимум за 5 друзей</div>
+        </div>
+        <div className="rounded-xl bg-slate-900/80 border border-white/10 px-3 py-2.5">
+          <div className="font-mono-num text-sm font-bold text-sky-300">Соло</div>
+          <div className="mt-0.5 text-[10px] leading-snug text-slate-400">в дуэлях не начисляется</div>
+        </div>
       </div>
 
       {/* Squad Roster */}

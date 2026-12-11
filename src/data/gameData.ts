@@ -1082,51 +1082,22 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
 }
 
 export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[] {
-  const entries: LeaderboardEntry[] = [
-    {
-      id: 'lb_1',
-      name: 'Макс Ледокол',
-      handle: 'тренировочный призрак',
-      bestTime: 55.2,
-      skinId: 'olympic_gold',
-    },
-    {
-      id: 'lb_2',
-      name: 'Кира Вьюга',
-      handle: 'тренировочный призрак',
-      bestTime: 59.85,
-      skinId: 'arctic_carbon',
-    },
-    {
-      id: 'lb_3',
-      name: 'Тёма Скользкий',
-      handle: 'тренировочный призрак',
-      bestTime: 62.4,
-      skinId: 'classic_wood',
-    },
-    {
-      id: 'lb_4',
-      name: 'Дэн Карвинг',
-      handle: 'тренировочный призрак',
-      bestTime: 65.25,
-      skinId: 'classic_wood',
-    },
-    {
-      id: 'lb_5',
-      name: 'Алина Пик',
-      handle: 'тренировочный призрак',
-      bestTime: 78.75,
-      skinId: 'arctic_carbon',
-    },
-  ];
+  const trackId = profile.selectedTrack || 'glacier';
+  const entries: LeaderboardEntry[] = buildClubGhosts('training_leaderboard', trackId).map((ghost) => ({
+    id: ghost.id,
+    name: ghost.racerName,
+    handle: 'тренировочный призрак',
+    bestTime: ghost.finishTime,
+    skinId: ghost.skinId,
+  }));
 
-  const glacierBest = profile.verifiedBestTimes?.glacier ?? profile.verifiedBestTime;
-  if (glacierBest !== null) {
+  const trackBest = profile.verifiedBestTimes?.[trackId] ?? (trackId === 'glacier' ? profile.verifiedBestTime : null);
+  if (trackBest !== null) {
     entries.push({
       id: profile.id,
       name: profile.name,
       handle: profile.handle,
-      bestTime: glacierBest,
+      bestTime: trackBest,
       skinId: profile.selectedSkin,
       isPlayer: true,
     });

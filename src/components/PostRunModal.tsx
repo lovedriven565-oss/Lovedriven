@@ -181,6 +181,48 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         )}
 
+        <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
+            <div className="text-slate-400">Макс. скорость</div>
+            <div className="font-mono-num text-base font-bold text-white mt-0.5">
+              {summary.maxSpeedKmh} км/ч
+            </div>
+          </div>
+          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
+            <div className="text-slate-400">Пик комбо и колея</div>
+            <div className="font-mono-num text-base font-bold text-sky-300 mt-0.5">
+              ×{summary.peakCombo} · {summary.iceRutMeters} м
+            </div>
+          </div>
+          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
+            <div className="text-slate-400">Обгоны и трюки</div>
+            <div className="font-mono-num text-base font-bold text-white mt-0.5">
+              {formatRuCount(summary.overtakes, 'обгон', 'обгона', 'обгонов')} · {formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')}
+            </div>
+            <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
+              {formatRuCount(summary.crashCount, 'удар', 'удара', 'ударов')} · {summary.nearMissCount} впритирку
+            </div>
+          </div>
+          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
+            <div className="text-slate-400">{summary.isOnlineDuel ? 'Награды дружеской дуэли' : 'Заработано в Лиге'}</div>
+            <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
+              +{summary.isOnlineDuel ? 0 : summary.frostTotal} FROST
+            </div>
+            {summary.isOnlineDuel ? (
+              <div className="text-[11px] text-sky-300 mt-0.5">
+                Валюта и рекорды начисляются в одиночных заездах Лиги
+              </div>
+            ) : (
+              summary.frostSquadBonus > 0 && (
+                <div className="text-[11px] text-emerald-400 font-mono-num">
+                  вкл. +{summary.frostSquadBonus} от упряжки
+                </div>
+              )
+            )}
+          </div>
+        </div>
+
+
         {summary.highlight && onReplayHighlight && (
           <button
             type="button"
@@ -314,47 +356,6 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             ))}
           </div>
         )}
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">Макс. скорость</div>
-            <div className="font-mono-num text-base font-bold text-white mt-0.5">
-              {summary.maxSpeedKmh} км/ч
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">Пик комбо и колея</div>
-            <div className="font-mono-num text-base font-bold text-sky-300 mt-0.5">
-              ×{summary.peakCombo} · {summary.iceRutMeters} м
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">Обгоны и трюки</div>
-            <div className="font-mono-num text-base font-bold text-white mt-0.5">
-              {formatRuCount(summary.overtakes, 'обгон', 'обгона', 'обгонов')} · {formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')}
-            </div>
-            <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
-              {formatRuCount(summary.crashCount, 'удар', 'удара', 'ударов')} · {summary.nearMissCount} впритирку
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3">
-            <div className="text-slate-400">{summary.isOnlineDuel ? 'Награды дружеской дуэли' : 'Заработано в Лиге'}</div>
-            <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
-              +{summary.isOnlineDuel ? 0 : summary.frostTotal} FROST
-            </div>
-            {summary.isOnlineDuel ? (
-              <div className="text-[11px] text-sky-300 mt-0.5">
-                Валюта и рекорды начисляются в одиночных заездах Лиги
-              </div>
-            ) : (
-              summary.frostSquadBonus > 0 && (
-                <div className="text-[11px] text-emerald-400 font-mono-num">
-                  вкл. +{summary.frostSquadBonus} от упряжки
-                </div>
-              )
-            )}
-          </div>
-        </div>
 
         <div className="mt-4 rounded-xl bg-slate-900/90 border border-white/10 p-3.5">
           <div className="flex items-center justify-between gap-3">

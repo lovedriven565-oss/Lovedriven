@@ -1159,6 +1159,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       smoothY: number;
       smoothRoll: number;
       smoothFlip: number;
+      smoothVx: number;
     }> = [];
 
     let masterLineMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
@@ -1240,6 +1241,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             smoothY: cy,
             smoothRoll: 0,
             smoothFlip: 0,
+            smoothVx: 0,
           };
         });
         return;
@@ -2412,6 +2414,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 r.smoothZ = THREE.MathUtils.damp(r.smoothZ, net.z, 12, dt);
                 r.smoothX = THREE.MathUtils.damp(r.smoothX, net.x, 12, dt);
                 r.smoothY = THREE.MathUtils.damp(r.smoothY, net.y, 12, dt);
+                r.smoothVx = THREE.MathUtils.damp(r.smoothVx, net.vx, 12, dt);
                 r.smoothRoll = THREE.MathUtils.damp(r.smoothRoll, net.roll, 12, dt);
                 r.smoothFlip = net.flipProgress;
                 r.rig.setEmote(net.emote || null);
@@ -2428,8 +2431,13 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 Math.pow(Math.abs(r.smoothX) / TRACK_HALF_WIDTH, 2.4) * 1.95;
               const drawY = Math.max(rGroundY, r.smoothY);
 
+              const rivalYaw = THREE.MathUtils.clamp(
+                Math.atan2(r.smoothVx, Math.max(12, (net?.speedKmh ?? 45) / 3.6)),
+                -0.32,
+                0.32
+              );
               r.rig.rig.root.position.set(rWorldX, drawY + 0.03, r.smoothZ);
-              r.rig.rig.root.rotation.set(cfg.slope, 0, r.smoothRoll);
+              r.rig.rig.root.rotation.set(cfg.slope, rivalYaw, r.smoothRoll);
               r.rig.rig.bodyGroup.rotation.set(r.smoothFlip * Math.PI * 2, 0, 0);
               r.rig.rig.scarfSegments.forEach((seg, idx) => {
                 seg.position.x = Math.sin(elapsedGlobal * 18 + idx * 0.9) * (0.06 + idx * 0.05);
@@ -2473,8 +2481,15 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 trackElevationY(sample.z, trackWorld.curve) +
                 Math.pow(Math.abs(sample.x) / TRACK_HALF_WIDTH, 2.4) * 1.95;
 
+              const futureSample = sampleGhostAtTime(g.ghost, sim.elapsedTime + 0.12);
+              const ghostForwardSpeed = Math.max(12, (futureSample.z - sample.z) / 0.12);
+              const ghostYaw = THREE.MathUtils.clamp(
+                Math.atan2((futureSample.x - sample.x) / 0.12, ghostForwardSpeed),
+                -0.32,
+                0.32
+              );
               g.rig.root.position.set(gWorldX, gGroundY + 0.04, sample.z);
-              g.rig.root.rotation.set(cfg.slope, 0, sample.roll);
+              g.rig.root.rotation.set(cfg.slope, ghostYaw, sample.roll);
 
               const dz = sample.z - sim.z;
               labelCandidates.push({
@@ -3222,7 +3237,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 starsPassBonus *
                 duelMult
             );
-            const squadMult = propsRef.current.squadCount * 0.1;
+            const squadMult = Math.min(5, propsRef.current.squadCount) * 0.1;
             const frostSquadBonus = Math.round(frostBase * squadMult);
 
             const beatChallenged = ghostRigs.find(
