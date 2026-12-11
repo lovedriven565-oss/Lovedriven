@@ -245,6 +245,17 @@ assert.equal(decoded.finishTime, 58.2);
 assert.equal(decoded.trackId, 'glacier');
 assert.ok(decoded.samples.length >= 8, 'challenge token keeps enough samples');
 
+const tamperedChallengeToken = Buffer.from(JSON.stringify({
+  n: 'Bad actor',
+  h: '@bad',
+  k: 'missing_skin',
+  f: 5820,
+  d: 'smoke_seed',
+  m: 'glacier',
+  p: [0, 0, 9999, 0, 100, 10, 0, 0],
+})).toString('base64url');
+assert.equal(decodeChallengeToken(tamperedChallengeToken), null, 'out-of-range challenge payloads are rejected');
+
 const glbSource = readFileSync(new URL('../src/engine/glbAssets.ts', import.meta.url), 'utf8');
 assert.equal(glbSource.includes("import { GLTFLoader }"), false, 'GLTFLoader is lazy-loaded');
 assert.equal(glbSource.includes("import { MeshoptDecoder }"), false, 'MeshoptDecoder is lazy-loaded');
@@ -657,6 +668,7 @@ assert.equal(
   'Cloudflare live duels preserve disconnected racers for reconnects without blocking remaining finishers'
 );
 const multiplayerClientSource = readFileSync(new URL('../src/services/multiplayerClient.ts', import.meta.url), 'utf8');
+const telegramSource = readFileSync(new URL('../src/utils/telegram.ts', import.meta.url), 'utf8');
 assert.equal(
   multiplayerClientSource.includes('desiredRoomDirty') &&
     multiplayerClientSource.includes('resumePayload') &&
@@ -754,6 +766,13 @@ assert.equal(
     sledViewportSource.includes('if (isSteerLeft || isSteerRight || isAction || isWave) e.preventDefault();'),
   true,
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
+);
+assert.equal(
+  telegramSource.includes('raw.p.length > 220') &&
+    telegramSource.includes('Math.abs(sample.x) > 25') &&
+    telegramSource.includes("raw.k === 'classic_wood'"),
+  true,
+  'tampered fallback challenge tokens are range-validated before entering the 3D scene'
 );
 assert.equal(
   serverSource.includes('с другого устройства') &&

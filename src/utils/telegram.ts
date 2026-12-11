@@ -281,23 +281,52 @@ function isValidChallengeSeed(seed: unknown): seed is string {
 export function decodeChallengeToken(token: string): GhostRun | null {
   try {
     const raw = JSON.parse(fromBase64Url(token));
-    if (!raw || !Array.isArray(raw.p) || raw.p.length < 8 || !isValidChallengeSeed(raw.d)) return null;
+    if (
+      !raw ||
+      !Array.isArray(raw.p) ||
+      raw.p.length < 8 ||
+      raw.p.length > 220 ||
+      !isValidChallengeSeed(raw.d)
+    ) {
+      return null;
+    }
+    const finishTime = Number(raw.f) / 100;
+    if (!Number.isFinite(finishTime) || finishTime < 15 || finishTime > 180) return null;
     const samples: GhostSample[] = [];
     for (let i = 0; i + 3 < raw.p.length; i += 4) {
-      samples.push({
+      const sample = {
         t: raw.p[i] / 100,
         z: raw.p[i + 1] / 10,
         x: raw.p[i + 2] / 100,
         roll: raw.p[i + 3] / 100,
-      });
+      };
+      if (
+        !Number.isFinite(sample.t) ||
+        !Number.isFinite(sample.z) ||
+        !Number.isFinite(sample.x) ||
+        !Number.isFinite(sample.roll) ||
+        sample.t < 0 ||
+        sample.t > 180 ||
+        sample.z < -5 ||
+        sample.z > 4600 ||
+        Math.abs(sample.x) > 25 ||
+        Math.abs(sample.roll) > 12
+      ) {
+        return null;
+      }
+      samples.push(sample);
     }
+    const skinId: SledSkinId =
+      raw.k === 'classic_wood' || raw.k === 'arctic_carbon' || raw.k === 'olympic_gold' || raw.k === 'cyber_skiff'
+        ? raw.k
+        : 'arctic_carbon';
     return {
       id: `challenge_${raw.f}`,
-      racerName: String(raw.n || 'Соперник'),
-      handle: String(raw.h || '@challenger'),
+      racerName: String(raw.n || 'Соперник').slice(0, 32),
+      handle: String(raw.h || '@challenger').slice(0, 40),
       creatorId: typeof raw.c === 'string' && raw.c.trim() ? raw.c.slice(0, 40) : undefined,
-      skinId: (raw.k as SledSkinId) || 'arctic_carbon',
-      finishTime: Number(raw.f) / 100,
+      skinId,
+      finishTime,
       seed: raw.d,
       trackId:
         raw.m === 'aurora' || raw.m === 'peak' || raw.m === 'canyon' || raw.m === 'village'
