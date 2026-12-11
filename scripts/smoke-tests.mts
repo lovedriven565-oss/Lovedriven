@@ -768,6 +768,13 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes('serverWarning={onlineFinishError}') &&
+    postRunSource.includes('Финиш не попал в зачёт дуэли') &&
+    appSource.includes("{toast && phase !== 'finished' && ("),
+  true,
+  'server finish rejection is explained inside results without floating over the modal'
+);
+assert.equal(
   telegramSource.includes('raw.p.length > 220') &&
     telegramSource.includes('Math.abs(sample.x) > 25') &&
     telegramSource.includes("raw.k === 'classic_wood'"),

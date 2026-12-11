@@ -56,6 +56,7 @@ interface PostRunModalProps {
   historyIncludesCurrent: boolean;
   roomResults: RoomResultEntry[] | null;
   roomSettled: boolean;
+  serverWarning?: string | null;
   playerId: string;
   isFirstFinish: boolean;
   newlyRestoredNodes?: VillageRestorationNode[];
@@ -72,6 +73,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   historyIncludesCurrent,
   roomResults,
   roomSettled,
+  serverWarning = null,
   playerId,
   isFirstFinish,
   newlyRestoredNodes = [],
@@ -321,6 +323,15 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        )}
+
+        {summary.isOnlineDuel && serverWarning && serverFinishTime === null && (
+          <div className="mt-4 rounded-xl border border-rose-300/35 bg-rose-500/12 px-3.5 py-3">
+            <div className="text-[11px] font-semibold text-rose-200">Финиш не попал в зачёт дуэли</div>
+            <div className="mt-1 text-xs leading-snug text-rose-50/90">
+              {serverWarning}. Локальное время оставлено на экране, но сервер не смог подтвердить его телеметрией после обрыва связи.
             </div>
           </div>
         )}

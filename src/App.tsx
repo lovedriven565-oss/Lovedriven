@@ -324,6 +324,7 @@ export default function App() {
   const [liveRaceSeed, setLiveRaceSeed] = useState<string | null>(null);
   const [onlineRecoverySnapshot, setOnlineRecoverySnapshot] = useState<OnlineRaceRecoverySnapshot | null>(null);
   const [roomResults, setRoomResults] = useState<RoomResultEntry[] | null>(null);
+  const [onlineFinishError, setOnlineFinishError] = useState<string | null>(null);
   const [incomingWaveEvent, setIncomingWaveEvent] = useState<{ seq: number; fromName: string } | null>(null);
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
   const [tutorialStep, setTutorialStep] = useState<TutorialStep | null>(null);
@@ -703,6 +704,7 @@ export default function App() {
         setSummary(null);
         setFinishRewardNotice(null);
         setRoomResults(null);
+        setOnlineFinishError(null);
         setRacePaused(false);
         onlineRivalsRef.current = [];
         const estimatedServerNow = multiplayerClient.estimateServerNow();
@@ -765,6 +767,9 @@ export default function App() {
 
       if (msg.type === 'error') {
         setInQueue(false);
+        if (msg.message.includes('Финиш не подтверждён')) {
+          setOnlineFinishError(msg.message);
+        }
         showToast(msg.message);
       }
     });
@@ -1704,6 +1709,7 @@ export default function App() {
           historyIncludesCurrent={diaryIncludesCurrent}
           roomResults={roomResults}
           roomSettled={Boolean(roomResults && roomState?.status !== 'racing')}
+          serverWarning={onlineFinishError}
           playerId={profile.id}
           isFirstFinish={firstFinishCelebration}
           newlyRestoredNodes={newlyRestoredNodes}
