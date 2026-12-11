@@ -756,6 +756,11 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes('progress: q.progress + runSummary.ghostSlipstreamOvertakes'),
+  true,
+  'the slipstream contract counts real slipstream overtakes rather than ordinary passes'
+);
+assert.equal(
   bottomPanelsSource.includes('>Улучшить</span>') && bottomPanelsSource.includes('aria-label={isMax'),
   true,
   'garage upgrade buttons explain the action instead of showing only a price'

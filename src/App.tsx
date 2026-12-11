@@ -1098,7 +1098,7 @@ export default function App() {
             return { ...q, progress: q.progress + runSummary.tricksDone };
           }
           if (q.type === 'overtakes') {
-            return { ...q, progress: q.progress + runSummary.overtakes };
+            return { ...q, progress: q.progress + runSummary.ghostSlipstreamOvertakes };
           }
           return q;
         });
