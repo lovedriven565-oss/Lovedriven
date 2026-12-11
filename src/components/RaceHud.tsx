@@ -69,8 +69,12 @@ export const RaceHud: React.FC<RaceHudProps> = ({
               {telemetry.elapsedTime.toFixed(2)}с
             </span>
             <span className="text-[10px] min-[420px]:text-xs font-semibold text-sky-400 whitespace-nowrap">
-              <span className="min-[420px]:hidden">{telemetry.rankPosition}/{telemetry.totalRacers}</span>
-              <span className="hidden min-[420px]:inline">{telemetry.rankPosition}/{telemetry.totalRacers} место</span>
+              <span className="min-[420px]:hidden">
+                {telemetry.countdown > 0 ? `—/${telemetry.totalRacers}` : `${telemetry.rankPosition}/${telemetry.totalRacers}`}
+              </span>
+              <span className="hidden min-[420px]:inline">
+                {telemetry.countdown > 0 ? `—/${telemetry.totalRacers}` : `${telemetry.rankPosition}/${telemetry.totalRacers} место`}
+              </span>
             </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono-num">
