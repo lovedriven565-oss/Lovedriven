@@ -279,15 +279,19 @@ export const RaceHud: React.FC<RaceHudProps> = ({
 
           {telemetry.isOnlineDuel && telemetry.countdown === 0 && (
             <div className="pointer-events-auto flex items-center gap-1.5">
-              {['🔥', '❄️', '⚡'].map((emoji) => (
+              {[
+                { emoji: '🔥', Icon: Flame, tone: 'text-orange-300' },
+                { emoji: '❄️', Icon: Snowflake, tone: 'text-cyan-300' },
+                { emoji: '⚡', Icon: Zap, tone: 'text-amber-300' },
+              ].map(({ emoji, Icon, tone }) => (
                 <button
                   key={emoji}
                   type="button"
                   onClick={() => onSendEmote(emoji)}
-                  className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-950/85 border border-white/10 text-base hover:bg-slate-800 active:scale-90 transition-transform"
+                  className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-950/85 border border-white/10 hover:bg-slate-800 active:scale-90 transition-transform flex items-center justify-center"
                   aria-label={`Отправить реакцию ${emoji}`}
                 >
-                  {emoji}
+                  <Icon className={`h-4 w-4 ${tone}`} aria-hidden="true" />
                 </button>
               ))}
             </div>

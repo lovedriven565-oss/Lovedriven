@@ -401,7 +401,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 >
                   <div className="text-xs font-bold truncate">{t.name}</div>
                   <div className="text-[11px] font-mono-num text-amber-400 mt-0.5">
-                    дружеский заезд
+                    {t.difficultyLabel} · {(t.length / 1000).toFixed(1)} км
                   </div>
                 </button>
               );
