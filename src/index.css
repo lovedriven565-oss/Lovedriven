@@ -17,7 +17,7 @@
     overflow: hidden;
     font-family: var(--font-sans);
     background-color: #060b16;
-    touch-action: none;
+    touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
@@ -38,6 +38,10 @@
 }
 
 /* Custom thin dark scrollbar inside sheets */
+.sheet-scroll {
+  touch-action: pan-x pan-y;
+}
+
 .sheet-scroll::-webkit-scrollbar {
   width: 4px;
 }

@@ -293,6 +293,11 @@ assert.equal(
   true,
   'tutorial chip follows Telegram top safe-area inset'
 );
+assert.equal(
+  indexCss.includes('touch-action: manipulation') && indexCss.includes('.sheet-scroll {\n  touch-action: pan-x pan-y;'),
+  true,
+  'menu, league, and results sheets remain scrollable by touch while the race canvas owns touch input'
+);
 
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const postRunSource = readFileSync(new URL('../src/components/PostRunModal.tsx', import.meta.url), 'utf8');
