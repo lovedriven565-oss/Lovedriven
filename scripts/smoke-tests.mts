@@ -756,6 +756,13 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  serverSource.includes('с другого устройства') &&
+    workerSource.includes('с другого устройства') &&
+    multiplayerClientSource.includes('this.disconnect();'),
+  true,
+  'same-profile room takeover notifies the old socket so clients do not reconnect-fight forever'
+);
+assert.equal(
   appSource.includes('profile.bestGhosts?.[profile.selectedTrack], ...activeGhosts'),
   true,
   'master line uses the fastest recorded run rather than only the latest run'

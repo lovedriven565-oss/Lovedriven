@@ -965,6 +965,10 @@ async function startServer() {
           const [previousClientId, existing] = sameProfileEntry;
           if (existing.ws !== ws) {
             try {
+              sendJson(existing.ws, {
+                type: 'error',
+                message: 'Этот профиль уже участвует в дуэли с другого устройства',
+              });
               existing.ws.close();
             } catch {
               // The previous socket may already be gone.

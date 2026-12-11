@@ -225,7 +225,9 @@ class MultiplayerClient {
         }
         if (parsed.type === 'error' && this.desiredRoom) {
           if (parsed.message.includes('Этот профиль уже участвует')) {
+            this.desiredRoom = null;
             this.desiredRoomDirty = false;
+            this.disconnect();
           } else if (
             parsed.message.includes('не найдена') ||
             parsed.message.includes('уже заполнена') ||

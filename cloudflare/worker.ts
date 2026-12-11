@@ -1077,6 +1077,10 @@ export class MatchmakerDO {
             const [previousClientId, existing] = sameProfileEntry;
             if (existing.ws !== server) {
               try {
+                sendJson(existing.ws, {
+                  type: 'error',
+                  message: 'Этот профиль уже участвует в дуэли с другого устройства',
+                });
                 existing.ws.close();
               } catch {
                 // The previous socket may already be gone.
@@ -1314,6 +1318,10 @@ export class IceChuteRoomDO {
             const [previousClientId, existing] = sameProfileEntry;
             if (existing.ws !== server) {
               try {
+                sendJson(existing.ws, {
+                  type: 'error',
+                  message: 'Этот профиль уже участвует в дуэли с другого устройства',
+                });
                 existing.ws.close();
               } catch {
                 // The previous socket may already be gone.
