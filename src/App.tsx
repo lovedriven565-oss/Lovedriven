@@ -34,7 +34,7 @@ import {
   normalizeDailyGoalState,
   type VillageRestorationNode,
 } from './data/gameData';
-import { multiplayerClient } from './services/multiplayerClient';
+import { getRecoverableRoomCode, multiplayerClient } from './services/multiplayerClient';
 import { loadReferralCount, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
 import {
   ActiveTab,
@@ -48,7 +48,7 @@ import {
   UpgradeLevels,
   VillageNodeId,
 } from './types/game';
-import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
+import { LiveRivalTelemetry, OnlineRaceRecoverySnapshot, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
 import { advanceTutorialStep, shouldHideCompletedTutorial, type TutorialStep } from './utils/tutorial';
 import { formatRuCount, pluralizeRu } from './utils/format';
@@ -258,6 +258,8 @@ export default function App() {
   const [dailySeed, setDailySeed] = useState(() => getTodaySeed());
   const identity = useMemo(() => getTelegramUserIdentity(), []);
   const deepLink = useMemo(() => parseLaunchDeepLink(), []);
+  const recoveredRoomCode = useMemo(() => getRecoverableRoomCode(), []);
+  const launchRoomCode = deepLink.roomCode || recoveredRoomCode;
 
   const [challengedGhost, setChallengedGhost] = useState<GhostRun | null>(() =>
     deepLink.challengeToken ? decodeChallengeToken(deepLink.challengeToken) : null
@@ -298,7 +300,7 @@ export default function App() {
     const timer = window.setInterval(syncDailySeed, 30_000);
     return () => window.clearInterval(timer);
   }, [phase]);
-  const [activeTab, setActiveTab] = useState<ActiveTab>(deepLink.roomCode ? 'duel' : 'race');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(launchRoomCode ? 'duel' : 'race');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(() =>
     buildInitialTelemetry(profile.selectedTrack)
@@ -319,6 +321,7 @@ export default function App() {
   const [inQueue, setInQueue] = useState(false);
   const [isOnlineRaceActive, setIsOnlineRaceActive] = useState(false);
   const [liveRaceSeed, setLiveRaceSeed] = useState<string | null>(null);
+  const [onlineRecoverySnapshot, setOnlineRecoverySnapshot] = useState<OnlineRaceRecoverySnapshot | null>(null);
   const [roomResults, setRoomResults] = useState<RoomResultEntry[] | null>(null);
   const [incomingWaveEvent, setIncomingWaveEvent] = useState<{ seq: number; fromName: string } | null>(null);
   const [rivalEmote, setRivalEmote] = useState<{ fromName: string; emoji: string } | null>(null);
@@ -663,6 +666,7 @@ export default function App() {
         setRoomResults(null);
         setRacePaused(false);
         onlineRivalsRef.current = [];
+        setOnlineRecoverySnapshot(null);
         setLiveRaceSeed(msg.raceSeed);
         setIsOnlineRaceActive(true);
         setProfile((prev) => ({ ...prev, selectedTrack: msg.trackId }));
@@ -707,7 +711,7 @@ export default function App() {
       }
     });
 
-    if (activeTab === 'duel' || deepLink.roomCode || roomState || isOnlineRaceActive) {
+    if (activeTab === 'duel' || launchRoomCode || roomState || isOnlineRaceActive) {
       multiplayerClient.connect();
     }
 
@@ -715,22 +719,62 @@ export default function App() {
       unsubStatus();
       unsubMsg();
     };
-  }, [activeTab, deepLink.roomCode, roomState, isOnlineRaceActive, showToast]);
+  }, [activeTab, launchRoomCode, roomState, isOnlineRaceActive, showToast]);
 
-  // Auto-join room from Telegram startapp=room_CODE or ?room=CODE
+  // Auto-join room from Telegram startapp=room_CODE, ?room=CODE, or a live room interrupted by reload.
   const autoJoinedRef = useRef(false);
+  const resumedOnlineRoomRef = useRef<string | null>(null);
   useEffect(() => {
-    if (deepLink.roomCode && !autoJoinedRef.current) {
+    if (launchRoomCode && !autoJoinedRef.current) {
       autoJoinedRef.current = true;
       multiplayerClient.connect();
-      multiplayerClient.joinRoom(deepLink.roomCode, {
+      multiplayerClient.joinRoom(launchRoomCode, {
         id: profile.id,
         name: profile.name,
         handle: profile.handle,
         skinId: profile.selectedSkin,
       });
     }
-  }, [deepLink.roomCode, profile.id, profile.name, profile.handle, profile.selectedSkin]);
+  }, [launchRoomCode, profile.id, profile.name, profile.handle, profile.selectedSkin]);
+
+  useEffect(() => {
+    if (!roomState || roomState.status !== 'racing' || !roomState.raceSeed || isOnlineRaceActive || phase === 'racing') {
+      return;
+    }
+    const me = roomState.players.find((player) => player.id === profile.id);
+    if (!me || me.finishTime !== null) return;
+    const resumeKey = `${roomState.code}:${roomState.raceSeed}`;
+    if (resumedOnlineRoomRef.current === resumeKey) return;
+    resumedOnlineRoomRef.current = resumeKey;
+
+    const raceClockSeconds =
+      roomState.raceStartedAt && roomState.serverNow
+        ? Math.max(0, (roomState.serverNow - roomState.raceStartedAt) / 1000)
+        : 0;
+    setOnlineRecoverySnapshot({
+      z: me.z ?? 0,
+      x: me.x ?? 0,
+      vx: me.vx ?? 0,
+      roll: me.roll ?? 0,
+      speedKmh: me.speedKmh ?? 0,
+      raceClockSeconds,
+    });
+    setSummary(null);
+    setFinishRewardNotice(null);
+    setRoomResults(null);
+    setRacePaused(false);
+    onlineRivalsRef.current = [];
+    setLiveRaceSeed(roomState.raceSeed);
+    setIsOnlineRaceActive(true);
+    setProfile((prev) => ({ ...prev, selectedTrack: roomState.trackId }));
+    setTutorialStep(null);
+    tutorialDoneAtRef.current = null;
+    tutorialBaselineRef.current = { iceRutMeters: 0, tricksDone: 0, nitroActivations: 0 };
+    setTelemetry(buildInitialTelemetry(roomState.trackId, true));
+    setRunKey((key) => key + 1);
+    setPhase('racing');
+    showToast('Связь восстановлена: продолжаем заезд с последней точки');
+  }, [roomState, isOnlineRaceActive, phase, profile.id, showToast]);
 
   useEffect(() => {
     if (!summary?.isOnlineDuel || !roomResults) return;
@@ -871,7 +915,7 @@ export default function App() {
       !profileServerResolved ||
       phase !== 'menu' ||
       profile.totalRuns > 0 ||
-      deepLink.roomCode ||
+      launchRoomCode ||
       (deepLink.challengeShortId && !challengeDeepLinkResolved)
     ) {
       return;
@@ -886,7 +930,7 @@ export default function App() {
   }, [
     challengeDeepLinkResolved,
     deepLink.challengeShortId,
-    deepLink.roomCode,
+    launchRoomCode,
     handleStartRace,
     phase,
     profile.totalRuns,
@@ -943,6 +987,7 @@ export default function App() {
       onlineRivalsRef.current = [];
       setRoomState(null);
       setLiveRaceSeed(null);
+      setOnlineRecoverySnapshot(null);
       setIsOnlineRaceActive(false);
       setActiveTab('duel');
     }
@@ -961,6 +1006,7 @@ export default function App() {
   const handleFinishRace = useCallback(
     (runSummary: RunSummary) => {
       setSummary(runSummary);
+      setOnlineRecoverySnapshot(null);
       setFinishRewardNotice(null);
       setHighlightReplayActive(false);
       setFirstFinishCelebration(latestProfileRef.current.totalRuns === 0 && !runSummary.isOnlineDuel);
@@ -1276,6 +1322,7 @@ export default function App() {
     setRoomState(null);
     setIsOnlineRaceActive(false);
     setLiveRaceSeed(null);
+    setOnlineRecoverySnapshot(null);
   }, []);
 
   const handleJoinQueue = useCallback(() => {
@@ -1348,6 +1395,7 @@ export default function App() {
         ghosts={activeGhosts}
         masterLineGhost={masterLineGhost}
         isOnlineDuel={isOnlineRaceActive}
+        onlineRecoverySnapshot={onlineRecoverySnapshot}
         onlineRoster={onlineRoster}
         onlineRivalsRef={onlineRivalsRef}
         incomingWaveEvent={incomingWaveEvent}

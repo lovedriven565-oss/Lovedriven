@@ -428,6 +428,8 @@ function serializeRoom(room: Room) {
     trackId: room.trackId,
     status: room.status,
     raceSeed: room.raceSeed,
+    raceStartedAt: room.raceStartedAt,
+    serverNow: Date.now(),
     hostId: room.hostId,
     players: Array.from(room.players.values()).map((p) => ({
       id: p.id,
@@ -440,6 +442,14 @@ function serializeRoom(room: Room) {
       finishTime: p.finishTime,
       maxSpeedKmh: p.maxSpeedKmh,
       tricksDone: p.tricksDone,
+      z: p.z,
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      roll: p.roll,
+      flipProgress: p.flipProgress,
+      nitroActive: p.nitroActive,
+      speedKmh: p.speedKmh,
     })),
   };
 }

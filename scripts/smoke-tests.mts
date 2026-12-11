@@ -434,7 +434,7 @@ assert.equal(
   sledViewportSource.includes('countdownMix * 2.0') &&
     sledViewportSource.includes('countdownMix * 0.9') &&
     sledViewportSource.includes("if (curPhase === 'racing' && !gameplayPaused && !sim.finished)") &&
-    sledViewportSource.includes('camera.position.set(startCx + 0.55, startY + 3.9, -8.25)'),
+    sledViewportSource.includes('camera.position.set(startCx + 0.55, startY + 3.9, sim.z - 8.25)'),
   true,
   'camera snaps to the start grid, then dollies in while countdown is visible'
 );
@@ -736,6 +736,18 @@ assert.equal(
     workerSource.includes("this.broadcastRoomState(roomCode);\n              this.broadcastAll({\n                type: 'race:start'"),
   true,
   'race start publishes a racing room state before the start signal so clients can detect departures and recovery'
+);
+
+assert.equal(
+  multiplayerClientSource.includes('ROOM_RECOVERY_KEY') &&
+    multiplayerClientSource.includes("parsed.room.status === 'racing'") &&
+    appSource.includes('getRecoverableRoomCode') &&
+    appSource.includes('onlineRecoverySnapshot') &&
+    sledViewportSource.includes('raceClockSeconds') &&
+    serverSource.includes('raceStartedAt: room.raceStartedAt') &&
+    workerSource.includes('raceStartedAt: room.raceStartedAt'),
+  true,
+  'a live online race can be rejoined after a page reload from the last server-confirmed position'
 );
 
 assert.equal(

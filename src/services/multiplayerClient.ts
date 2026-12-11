@@ -11,6 +11,48 @@ type DesiredRoom = {
   player: { id: string; name: string; handle: string; skinId: SledSkinId };
 };
 
+
+const ROOM_RECOVERY_KEY = 'ice_chute_room_recovery_v1';
+const ROOM_RECOVERY_MAX_AGE_MS = 120_000;
+
+function writeRoomRecovery(code: string) {
+  try {
+    window.localStorage.setItem(ROOM_RECOVERY_KEY, JSON.stringify({ code, at: Date.now() }));
+  } catch {
+    // Recovery is best-effort only.
+  }
+}
+
+function clearRoomRecovery(code?: string) {
+  try {
+    const raw = window.localStorage.getItem(ROOM_RECOVERY_KEY);
+    if (!raw) return;
+    if (code) {
+      const parsed = JSON.parse(raw) as { code?: string };
+      if (parsed.code !== code) return;
+    }
+    window.localStorage.removeItem(ROOM_RECOVERY_KEY);
+  } catch {
+    // Recovery is best-effort only.
+  }
+}
+
+export function getRecoverableRoomCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ROOM_RECOVERY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { code?: string; at?: number };
+    if (!parsed.code || !parsed.at || Date.now() - parsed.at > ROOM_RECOVERY_MAX_AGE_MS) {
+      window.localStorage.removeItem(ROOM_RECOVERY_KEY);
+      return null;
+    }
+    return parsed.code;
+  } catch {
+    return null;
+  }
+}
+
 function resolveWsUrl(): string {
   const envUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
   if (envUrl) return envUrl;
@@ -142,9 +184,16 @@ class MultiplayerClient {
       this.lastServerMessageAt = Date.now();
       try {
         const parsed = JSON.parse(String(evt.data)) as ServerWsMessage;
-        if (parsed.type === 'room:state' && this.desiredRoom) {
-          this.desiredRoom.code = parsed.room.code;
-          this.desiredRoomDirty = false;
+        if (parsed.type === 'room:state') {
+          if (parsed.room.status === 'racing') {
+            writeRoomRecovery(parsed.room.code);
+          } else {
+            clearRoomRecovery(parsed.room.code);
+          }
+          if (this.desiredRoom) {
+            this.desiredRoom.code = parsed.room.code;
+            this.desiredRoomDirty = false;
+          }
         }
         if (parsed.type === 'error' && this.desiredRoom) {
           if (parsed.message.includes('Этот профиль уже участвует')) {
@@ -154,9 +203,13 @@ class MultiplayerClient {
             parsed.message.includes('уже заполнена') ||
             parsed.message.includes('уже идёт')
           ) {
+            clearRoomRecovery(this.desiredRoom.code || undefined);
             this.desiredRoom = null;
             this.desiredRoomDirty = false;
           }
+        }
+        if (parsed.type === 'room:results') {
+          clearRoomRecovery(parsed.code);
         }
         this.listeners.forEach((cb) => cb(parsed));
       } catch {
@@ -175,6 +228,7 @@ class MultiplayerClient {
 
   public disconnect() {
     this.manualClose = true;
+    clearRoomRecovery(this.desiredRoom?.code || undefined);
     this.desiredRoom = null;
     this.desiredRoomDirty = false;
     if (this.reconnectTimer !== null) {
@@ -238,6 +292,7 @@ class MultiplayerClient {
   }
 
   public leaveRoom() {
+    clearRoomRecovery(this.desiredRoom?.code || undefined);
     this.desiredRoom = null;
     this.desiredRoomDirty = false;
     this.send({ type: 'room:leave' });

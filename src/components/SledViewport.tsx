@@ -38,7 +38,7 @@ import {
   VillageNodeId,
   ZonePhase,
 } from '../types/game';
-import { LiveRivalTelemetry } from '../types/multiplayer';
+import { LiveRivalTelemetry, OnlineRaceRecoverySnapshot } from '../types/multiplayer';
 import { soundEngine } from '../utils/sound';
 import { hapticImpact, hapticNotify } from '../utils/telegram';
 
@@ -60,6 +60,7 @@ interface SledViewportProps {
   ghosts: GhostRun[];
   masterLineGhost: GhostRun | null;
   isOnlineDuel: boolean;
+  onlineRecoverySnapshot?: OnlineRaceRecoverySnapshot | null;
   onlineRoster: OnlineRivalRosterItem[];
   onlineRivalsRef: React.MutableRefObject<LiveRivalTelemetry[]>;
   incomingWaveEvent: { seq: number; fromName: string } | null;
@@ -452,6 +453,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
   ghosts,
   masterLineGhost,
   isOnlineDuel,
+  onlineRecoverySnapshot,
   onlineRoster,
   onlineRivalsRef,
   incomingWaveEvent,
@@ -483,6 +485,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     ghosts,
     masterLineGhost,
     isOnlineDuel,
+    onlineRecoverySnapshot,
     onlineRoster,
     onlineRivalsRef,
     incomingWaveEvent,
@@ -510,6 +513,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     ghosts,
     masterLineGhost,
     isOnlineDuel,
+    onlineRecoverySnapshot,
     onlineRoster,
     onlineRivalsRef,
     incomingWaveEvent,
@@ -1684,11 +1688,24 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       leftTrail.geo.attributes.position.needsUpdate = true;
       rightTrail.geo.attributes.position.needsUpdate = true;
 
-      sim.z = 0;
-      sim.localX = 0;
-      sim.vx = 0;
-      sim.speed = 0;
-      sim.y = trackElevationY(0, trackWorld.curve);
+      const recovery = propsRef.current.onlineRecoverySnapshot;
+      const hasRecovery =
+        propsRef.current.isOnlineDuel &&
+        recovery &&
+        Number.isFinite(recovery.z) &&
+        Number.isFinite(recovery.raceClockSeconds);
+      const recoveryZ = hasRecovery ? THREE.MathUtils.clamp(recovery.z, 0, Math.max(0, trackWorld.trackLength - 5)) : 0;
+      const recoveryLocalX = hasRecovery ? THREE.MathUtils.clamp(recovery.x, -PLAYABLE_HALF_WIDTH, PLAYABLE_HALF_WIDTH) : 0;
+      const recoveryClock = hasRecovery ? THREE.MathUtils.clamp(recovery.raceClockSeconds, 0, 180) : 0;
+      const recoveryGroundY =
+        trackElevationY(recoveryZ, trackWorld.curve) +
+        Math.pow(Math.abs(recoveryLocalX) / TRACK_HALF_WIDTH, 2.4) * 1.95;
+
+      sim.z = recoveryZ;
+      sim.localX = recoveryLocalX;
+      sim.vx = hasRecovery ? THREE.MathUtils.clamp(recovery.vx, -18, 18) : 0;
+      sim.speed = hasRecovery ? THREE.MathUtils.clamp(recovery.speedKmh / 3.6, 0, 80) : 0;
+      sim.y = recoveryGroundY;
       sim.vy = 0;
       sim.airborne = false;
       sim.airTime = 0;
@@ -1696,11 +1713,11 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.flipProgress = 0;
       sim.flipsTarget = 0;
       sim.flipsDoneThisJump = 0;
-      sim.roll = 0;
+      sim.roll = hasRecovery ? THREE.MathUtils.clamp(recovery.roll, -0.85, 0.85) : 0;
       sim.camBankRoll = 0;
       sim.visualYaw = 0;
-      sim.elapsedTime = 0;
-      sim.countdownTimer = RACE_COUNTDOWN_SECONDS;
+      sim.elapsedTime = Math.max(0, recoveryClock - RACE_COUNTDOWN_SECONDS);
+      sim.countdownTimer = Math.max(0, RACE_COUNTDOWN_SECONDS - recoveryClock);
       sim.lastBeepSec = 3;
       sim.nitroCharge = 45;
       sim.nitroTimer = 0;
@@ -1744,9 +1761,9 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.foxLineTimer = 0;
       sim.foxLineSeq = 0;
       sim.foxLinePriority = 0;
-      sim.samples = [{ t: 0, z: 0, x: 0, roll: 0 }];
-      sim.nextSampleTime = 0.25;
-      sim.nextRhythmCueTime = 7.6;
+      sim.samples = [{ t: sim.elapsedTime, z: sim.z, x: sim.localX, roll: sim.roll }];
+      sim.nextSampleTime = sim.elapsedTime + 0.25;
+      sim.nextRhythmCueTime = hasRecovery ? sim.elapsedTime + 7.6 : 7.6;
       sim.rhythmCueCount = 0;
       sim.finished = false;
       sim.hudTimer = 0;
@@ -1755,17 +1772,24 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.slipstreamAssistGhostId = null;
       sim.wasOnIceRut = false;
       sim.currentZonePhase = 'plateau';
-      gameplayElapsed = 0;
+      gameplayElapsed = recoveryClock;
       pendingPerfectLanding = false;
       raceStepAccumulator = 0;
-      onlineRaceClock = 0;
+      onlineRaceClock = recoveryClock;
+      if (sim.countdownTimer <= 0) {
+        lockRunAssetsForGo();
+      }
       captureRenderPose();
 
-      const startCx = trackCenterX(0, trackWorld.curve);
-      const startY = trackElevationY(0, trackWorld.curve);
-      camera.position.set(startCx + 0.55, startY + 3.9, -8.25);
-      const startAheadY = trackElevationY(20, trackWorld.curve);
-      camera.lookAt(trackCenterX(20, trackWorld.curve) * 0.28 + startCx * 0.72, startAheadY + 1.45, 20);
+      const startCx = trackCenterX(sim.z, trackWorld.curve);
+      const startY = trackElevationY(sim.z, trackWorld.curve);
+      camera.position.set(startCx + 0.55, startY + 3.9, sim.z - 8.25);
+      const startAheadY = trackElevationY(sim.z + 20, trackWorld.curve);
+      camera.lookAt(
+        trackCenterX(sim.z + 20, trackWorld.curve) * 0.28 + startCx * 0.72,
+        startAheadY + 1.45,
+        sim.z + 20
+      );
       camera.fov = 60;
       camera.updateProjectionMatrix();
 

@@ -11,6 +11,23 @@ export interface RoomPlayerInfo {
   finishTime: number | null;
   maxSpeedKmh: number;
   tricksDone: number;
+  z?: number;
+  x?: number;
+  y?: number;
+  vx?: number;
+  roll?: number;
+  flipProgress?: number;
+  nitroActive?: boolean;
+  speedKmh?: number;
+}
+
+export interface OnlineRaceRecoverySnapshot {
+  z: number;
+  x: number;
+  vx: number;
+  roll: number;
+  speedKmh: number;
+  raceClockSeconds: number;
 }
 
 export interface RoomStatePayload {
@@ -18,6 +35,8 @@ export interface RoomStatePayload {
   trackId: TrackModeId;
   status: 'lobby' | 'racing' | 'results';
   raceSeed: string | null;
+  raceStartedAt?: number | null;
+  serverNow?: number;
   hostId: string;
   players: RoomPlayerInfo[];
 }
