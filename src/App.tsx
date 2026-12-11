@@ -435,6 +435,10 @@ export default function App() {
   }, [challengedGhost?.creatorId, identity.id, identity.name, identity.handle]);
 
   useEffect(() => {
+    soundEngine.setMuted(profile.muted);
+  }, [profile.muted]);
+
+  useEffect(() => {
     if (!profileServerResolved) return;
     let cancelled = false;
     const sync = async () => {

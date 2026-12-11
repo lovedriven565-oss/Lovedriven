@@ -768,6 +768,11 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes('soundEngine.setMuted(profile.muted)'),
+  true,
+  'saved mute preference is applied before the first race instead of only after toggling mute again'
+);
+assert.equal(
   appSource.includes('serverWarning={onlineFinishError}') &&
     postRunSource.includes('Финиш не попал в зачёт дуэли') &&
     appSource.includes("{toast && phase !== 'finished' && ("),
