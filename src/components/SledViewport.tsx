@@ -1494,6 +1494,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       flipsDoneThisJump: 0,
       roll: 0,
       camBankRoll: 0,
+      visualYaw: 0,
       elapsedTime: 0,
       countdownTimer: 2.6,
       lastBeepSec: 3,
@@ -1685,6 +1686,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       sim.flipsDoneThisJump = 0;
       sim.roll = 0;
       sim.camBankRoll = 0;
+      sim.visualYaw = 0;
       sim.elapsedTime = 0;
       sim.countdownTimer = RACE_COUNTDOWN_SECONDS;
       sim.lastBeepSec = 3;
@@ -3362,8 +3364,14 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
         const slopeBehind = trackElevationY(renderZ - 2, trackWorld.curve);
         const terrainPitch = Math.atan2(slopeBehind - slopeAhead, 4);
         const airPitch = sim.airborne ? -renderVy * 0.025 : 0;
+        const velocityYaw = THREE.MathUtils.clamp(
+          Math.atan2(renderVx, Math.max(12, renderSpeed)),
+          -0.32,
+          0.32
+        );
+        sim.visualYaw = THREE.MathUtils.damp(sim.visualYaw, velocityYaw, 10, renderDt);
         sledRig.root.position.set(renderWorldX, renderY + 0.02, renderZ);
-        sledRig.root.rotation.set(terrainPitch + airPitch, 0, renderRoll);
+        sledRig.root.rotation.set(terrainPitch + airPitch, sim.visualYaw, renderRoll);
         sledRig.bodyGroup.rotation.set(renderFlip * Math.PI * 2, 0, 0);
 
         const countdownMix = THREE.MathUtils.clamp(sim.countdownTimer / RACE_COUNTDOWN_SECONDS, 0, 1);
@@ -3384,7 +3392,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
         const shakeX = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const desiredCamPos = _vecA.set(
-          renderWorldX - renderVx * 0.04 + countdownMix * 0.55 + shakeX,
+          renderWorldX + countdownMix * 0.55 + shakeX,
           renderY + camUp + renderAirLift * 0.42 + shakeY,
           renderZ - camBack
         );
@@ -3392,7 +3400,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
 
         const aheadY = trackElevationY(renderZ + 20, trackWorld.curve);
         const lookTarget = _vecB.set(
-          trackCenterX(renderZ + 20, trackWorld.curve) * 0.14 + renderWorldX * 0.86,
+          trackCenterX(renderZ + 20, trackWorld.curve) * 0.08 + renderWorldX * 0.92,
           aheadY + 1.45 + renderAirLift * 0.78,
           renderZ + 20
         );

@@ -434,10 +434,17 @@ assert.equal(
   'menu orbit stays on the scenic downhill side instead of rotating into empty plateau views'
 );
 assert.equal(
-  sledViewportSource.includes('renderWorldX - renderVx * 0.04') &&
-    sledViewportSource.includes('trackCenterX(renderZ + 20, trackWorld.curve) * 0.14 + renderWorldX * 0.86'),
+  sledViewportSource.includes('renderWorldX + countdownMix * 0.55 + shakeX') &&
+    sledViewportSource.includes('trackCenterX(renderZ + 20, trackWorld.curve) * 0.08 + renderWorldX * 0.92'),
   true,
   'race camera keeps the player centered while preserving downhill context'
+);
+
+assert.equal(
+  sledViewportSource.includes('const velocityYaw') &&
+    sledViewportSource.includes('sledRig.root.rotation.set(terrainPitch + airPitch, sim.visualYaw, renderRoll)'),
+  true,
+  'the sled visually yaws into lateral velocity instead of sliding sideways like a texture'
 );
 assert.equal(
   sledViewportSource.includes('const accelMps2 = sim.nitroTimer > 0 ? 36 : onIceRut || sim.padBoostTimer > 0 ? 28 : 22') &&
