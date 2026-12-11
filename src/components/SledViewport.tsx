@@ -926,10 +926,11 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       -1,
       (mat) => {
         if (mat.map) {
-          mat.emissive = new THREE.Color(0x1e5f8a);
+          mat.emissive = new THREE.Color(0x2a7fbf);
           mat.emissiveMap = mat.map;
-          mat.emissiveIntensity = 0.38;
-          mat.color.multiplyScalar(0.82);
+          mat.emissiveIntensity = 0.55;
+          mat.color.multiplyScalar(0.5);
+          mat.roughness = 0.35;
         }
       }
     );

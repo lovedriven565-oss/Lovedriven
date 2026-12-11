@@ -5,7 +5,7 @@ import path from 'node:path';
 
 interface AssetRule {
   targetTriangles: number;
-  textureSize: 256 | 512;
+  textureSize: 256 | 512 | 1024;
   stripPbr: boolean;
   note: string;
 }
@@ -56,8 +56,8 @@ const ASSET_RULES: Record<string, AssetRule> = {
     note: 'Meshy crystal tunnel hero: keep interior crystal texture detail',
   },
   expedition_crystal_tunnel_gate: {
-    targetTriangles: 7000,
-    textureSize: 512,
+    targetTriangles: 14000,
+    textureSize: 1024,
     stripPbr: false,
     note: 'Meshy tunnel entrance/exit transition arch',
   },
