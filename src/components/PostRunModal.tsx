@@ -55,6 +55,7 @@ interface PostRunModalProps {
   raceHistory: number[];
   historyIncludesCurrent: boolean;
   roomResults: RoomResultEntry[] | null;
+  roomSettled: boolean;
   playerId: string;
   isFirstFinish: boolean;
   newlyRestoredNodes?: VillageRestorationNode[];
@@ -70,6 +71,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   raceHistory,
   historyIncludesCurrent,
   roomResults,
+  roomSettled,
   playerId,
   isFirstFinish,
   newlyRestoredNodes = [],
@@ -82,6 +84,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   const [copied, setCopied] = useState(false);
   const trackName = TRACK_CONFIGS[summary.trackId].name;
   const ownRoomResult = summary.isOnlineDuel ? roomResults?.find((r) => r.id === playerId) : null;
+  const awaitingRoomFinish = summary.isOnlineDuel && !roomSettled;
   const serverFinishTime = ownRoomResult?.finishTime ?? null;
   const displayFinishTime = serverFinishTime ?? summary.finishTime;
   const serverAdjusted = serverFinishTime !== null && Math.abs(serverFinishTime - summary.finishTime) > 0.005;
@@ -158,10 +161,10 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             <div className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-400 whitespace-nowrap">
               <Trophy className="w-4 h-4" />
               <span className="min-[420px]:hidden">
-                №{summary.rankPosition} из {summary.totalRacers}
+                {awaitingRoomFinish ? 'Зачёт идёт…' : `№${summary.rankPosition} из ${summary.totalRacers}`}
               </span>
               <span className="hidden min-[420px]:inline">
-                {summary.rankPosition} место из {summary.totalRacers}
+                {awaitingRoomFinish ? 'Зачёт дуэли идёт…' : `${summary.rankPosition} место из ${summary.totalRacers}`}
               </span>
             </div>
             {summary.beatFriendName && (
@@ -281,10 +284,18 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
         )}
 
         {/* Live Online Room Standings */}
+        {summary.isOnlineDuel && !roomResults && (
+          <div className="mt-4 rounded-xl border border-sky-400/25 bg-sky-500/10 px-3.5 py-3">
+            <div className="text-[11px] font-semibold text-sky-300">Финиш зафиксирован</div>
+            <div className="mt-1 text-xs leading-snug text-slate-200">
+              Ждём соперника: итоговое место появится здесь, когда дуэль завершится.
+            </div>
+          </div>
+        )}
         {summary.isOnlineDuel && roomResults && roomResults.length > 0 && (
           <div className="mt-4 rounded-xl bg-slate-900/95 border border-sky-400/25 overflow-hidden divide-y divide-white/10">
             <div className="px-3.5 py-2 text-[11px] font-semibold text-sky-300 bg-sky-500/10">
-              Дружеская дуэль · без официального рейтинга
+              {roomSettled ? 'Дружеская дуэль · без официального рейтинга' : 'Дуэль ещё идёт · место не финальное'}
             </div>
             {roomResults.map((r) => (
               <div
@@ -297,7 +308,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                   #{r.rank} · {r.name} <span className="text-slate-500 font-normal">{r.handle}</span>
                 </span>
                 <span className="font-mono-num text-amber-400 shrink-0">
-                  {r.finishTime !== null ? `${r.finishTime.toFixed(2)}с` : 'Едет...'}
+                  {r.finishTime !== null ? `${r.finishTime.toFixed(2)}с` : roomSettled ? 'Не финишировал' : 'Едет...'}
                 </span>
               </div>
             ))}

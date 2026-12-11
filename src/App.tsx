@@ -1590,6 +1590,7 @@ export default function App() {
           raceHistory={summaryTrackHistory}
           historyIncludesCurrent={diaryIncludesCurrent}
           roomResults={roomResults}
+          roomSettled={Boolean(roomResults && roomState?.status !== 'racing')}
           playerId={profile.id}
           isFirstFinish={firstFinishCelebration}
           newlyRestoredNodes={newlyRestoredNodes}

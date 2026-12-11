@@ -341,7 +341,7 @@ assert.equal(
   'remaining online racer is told when an opponent leaves instead of silently racing a ghost'
 );
 assert.equal(
-  postRunSource.includes('№{summary.rankPosition} из {summary.totalRacers}') &&
+  postRunSource.includes('`№${summary.rankPosition} из ${summary.totalRacers}`') &&
     postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
   true,
   'post-run compact stats avoid awkward abbreviations and use Russian plural forms'
@@ -617,6 +617,14 @@ assert.equal(
     raceHudSource.includes('Нет связи'),
   true,
   'online racers see a compact reconnection state instead of wondering why rivals stopped'
+);
+
+assert.equal(
+  postRunSource.includes('Зачёт дуэли идёт…') &&
+    postRunSource.includes('место не финальное') &&
+    postRunSource.includes('Не финишировал'),
+  true,
+  'online results distinguish provisional standings from final duel results'
 );
 const workerResultsBroadcasts = workerSource.split("type: 'room:results'").length - 1;
 assert.equal(workerResultsBroadcasts <= 2, true, 'room results are not broadcast twice by the Cloudflare matchmaker');
