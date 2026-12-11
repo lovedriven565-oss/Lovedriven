@@ -612,6 +612,18 @@ export default function App() {
     const unsubMsg = multiplayerClient.subscribe((msg) => {
       if (msg.type === 'room:state') {
         setInQueue(false);
+        if (isOnlineRaceActive && roomState?.status === 'racing' && msg.room.status === 'racing') {
+          const departedCount = roomState.players.filter(
+            (player) => !msg.room.players.some((nextPlayer) => nextPlayer.id === player.id)
+          ).length;
+          if (departedCount > 0) {
+            showToast(
+              departedCount === 1
+                ? 'Соперник вышел из дуэли — твой финиш сохранится'
+                : 'Соперники вышли из дуэли — твой финиш сохранится'
+            );
+          }
+        }
         setRoomState(msg.room);
         setProfile((prev) =>
           prev.selectedTrack === msg.room.trackId ? prev : { ...prev, selectedTrack: msg.room.trackId }

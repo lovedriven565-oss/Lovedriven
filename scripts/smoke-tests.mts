@@ -329,6 +329,11 @@ assert.equal(
   'confirmed online exit notifies the room before local state is cleared'
 );
 assert.equal(
+  appSource.includes('Соперник вышел из дуэли — твой финиш сохранится'),
+  true,
+  'remaining online racer is told when an opponent leaves instead of silently racing a ghost'
+);
+assert.equal(
   postRunSource.includes('№{summary.rankPosition} из {summary.totalRacers}') &&
     postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
   true,
