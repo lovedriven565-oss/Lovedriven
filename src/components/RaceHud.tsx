@@ -176,7 +176,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             )}
             {telemetry.distance > 45 && telemetry.onIceRut && (
               <span className="rounded-md bg-sky-500/90 px-2 py-0.5 text-slate-950 shadow-md">
-                Колея ×2
+                Колея · разгон
               </span>
             )}
             {telemetry.distance > 45 && telemetry.inSlipstream && (
