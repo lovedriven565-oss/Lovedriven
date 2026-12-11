@@ -47,6 +47,14 @@ import {
 } from '../utils/telegram';
 import { formatRuCount } from '../utils/format';
 
+const TRACK_ACCENTS: Record<TrackModeId, string> = {
+  glacier: 'linear-gradient(90deg, #fbbf24 0%, #7dd3fc 52%, #e0f2fe 100%)',
+  aurora: 'linear-gradient(90deg, #14b8a6 0%, #8b5cf6 58%, #38bdf8 100%)',
+  peak: 'linear-gradient(90deg, #fb7185 0%, #f97316 55%, #facc15 100%)',
+  canyon: 'linear-gradient(90deg, #0891b2 0%, #2563eb 55%, #67e8f9 100%)',
+  village: 'linear-gradient(90deg, #f59e0b 0%, #22c55e 52%, #fde68a 100%)',
+};
+
 interface BottomPanelsProps {
   activeTab: ActiveTab;
   profile: PlayerProfile;
@@ -189,12 +197,13 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTrack(t.id)}
-                className={`min-w-[132px] sm:min-w-0 snap-start shrink-0 text-left rounded-xl p-2.5 border transition-colors ${
+                className={`relative overflow-hidden min-w-[132px] sm:min-w-0 snap-start shrink-0 text-left rounded-xl p-2.5 border transition-colors ${
                   selected
                     ? 'bg-sky-400/15 border-sky-400 text-white'
                     : 'bg-slate-900/80 border-white/10 text-slate-300 hover:border-white/25'
                 }`}
               >
+                <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: TRACK_ACCENTS[t.id] }} />
                 <div className="text-xs font-bold truncate">{t.name}</div>
                 <div className="text-[11px] text-amber-400 font-mono-num mt-0.5 truncate">
                   ×{t.frostMultiplier.toFixed(2)} FROST
@@ -406,12 +415,13 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   type="button"
                   disabled={!isHost}
                   onClick={() => onSetRoomTrack(t.id)}
-                  className={`min-w-[128px] sm:min-w-0 snap-start shrink-0 text-left rounded-xl p-2.5 border transition-colors ${
+                  className={`relative overflow-hidden min-w-[128px] sm:min-w-0 snap-start shrink-0 text-left rounded-xl p-2.5 border transition-colors ${
                     selected
                       ? 'bg-sky-400/15 border-sky-400 text-white'
                       : 'bg-slate-900/75 border-white/10 text-slate-400'
                   } ${isHost ? 'hover:border-white/25' : 'cursor-default'}`}
                 >
+                  <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: TRACK_ACCENTS[t.id] }} />
                   <div className="text-xs font-bold truncate">{t.name}</div>
                   <div className="text-[11px] font-mono-num text-amber-400 mt-0.5">
                     {t.difficultyLabel} · {(t.length / 1000).toFixed(1)} км
