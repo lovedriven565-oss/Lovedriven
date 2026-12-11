@@ -253,7 +253,6 @@ export interface PlayerProfile {
   upgrades: UpgradeLevels;
   quests: QuestItem[];
   squad: SquadMember[];
-  ticketsLeft: number;
   muted: boolean;
   restoredVillageNodes: VillageNodeId[];
   dailyGoal: DailyGoalState;

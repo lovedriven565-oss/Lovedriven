@@ -778,6 +778,11 @@ async function startServer() {
 
       const type = String(msg.type || '');
 
+      if (type === 'ping') {
+        sendJson(ws, { type: 'pong', t: msg.t });
+        return;
+      }
+
       if (type === 'room:create') {
         removeFromQueue(clientId);
         leaveCurrentRoom(clientId);

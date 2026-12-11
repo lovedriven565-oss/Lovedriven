@@ -709,6 +709,21 @@ assert.equal(
 );
 
 assert.equal(
+  multiplayerClientSource.includes('startHeartbeat') &&
+    multiplayerClientSource.includes('silenceMs > 12_000') &&
+    serverSource.includes("type === 'ping'") &&
+    workerSource.includes("type === 'ping'"),
+  true,
+  'online clients detect silent websocket drops with an application heartbeat'
+);
+
+assert.equal(
+  !appSource.includes('ticketsLeft: Math.max') && !bottomPanelsSource.includes('Пакет 10 Турнирных Билетов'),
+  true,
+  'the unused race-ticket economy does not silently decrement or advertise a dead monetization hook'
+);
+
+assert.equal(
   postRunSource.includes('Зачёт дуэли идёт…') &&
     postRunSource.includes('место не финальное') &&
     postRunSource.includes('Не финишировал'),

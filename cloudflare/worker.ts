@@ -930,6 +930,11 @@ export class MatchmakerDO {
 
         const type = String(msg.type || '');
 
+        if (type === 'ping') {
+          sendJson(server, { type: 'pong', t: msg.t });
+          return;
+        }
+
         if (type === 'room:create') {
           this.removeFromQueue(clientId);
           this.leaveCurrentRoom(clientId);
@@ -1204,6 +1209,11 @@ export class IceChuteRoomDO {
       try {
         const msg = JSON.parse(String(evt.data)) as Record<string, unknown>;
         const type = String(msg.type || '');
+
+        if (type === 'ping') {
+          sendJson(server, { type: 'pong', t: msg.t });
+          return;
+        }
 
         if (type === 'room:join' || type === 'room:create') {
           const player = sanitizePlayer(msg.player, clientId);

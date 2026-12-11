@@ -54,6 +54,7 @@ export interface RoomResultEntry {
 
 export type ServerWsMessage =
   | { type: 'connected'; clientId: string; queueSize: number }
+  | { type: 'pong'; t?: number }
   | { type: 'queue:waiting'; queueSize: number; trackId: TrackModeId }
   | { type: 'room:state'; room: RoomStatePayload }
   | { type: 'race:start'; code: string; trackId: TrackModeId; raceSeed: string; players: RoomPlayerInfo[] }

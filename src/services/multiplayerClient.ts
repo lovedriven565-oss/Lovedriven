@@ -36,6 +36,8 @@ class MultiplayerClient {
   private statusListeners = new Set<StatusListener>();
   private pendingQueue: string[] = [];
   private reconnectTimer: number | null = null;
+  private heartbeatTimer: number | null = null;
+  private lastServerMessageAt = 0;
   private manualClose = false;
   private desiredRoom: DesiredRoom | null = null;
   private desiredRoomDirty = false;
@@ -64,6 +66,52 @@ class MultiplayerClient {
     };
   }
 
+  private clearHeartbeat() {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private handleSocketClose(socket: WebSocket) {
+    if (this.ws !== socket) return;
+    this.ws = null;
+    this.clearHeartbeat();
+    if (this.desiredRoom) this.desiredRoomDirty = true;
+    this.setStatus('disconnected');
+    if (!this.manualClose && this.listeners.size > 0) {
+      if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = window.setTimeout(() => {
+        this.connect();
+      }, 2000);
+    }
+  }
+
+  private startHeartbeat(socket: WebSocket) {
+    this.clearHeartbeat();
+    this.lastServerMessageAt = Date.now();
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+      const silenceMs = Date.now() - this.lastServerMessageAt;
+      if (silenceMs > 12_000) {
+        this.handleSocketClose(socket);
+        try {
+          socket.close();
+        } catch {
+          // The socket is already being discarded.
+        }
+        return;
+      }
+      if (silenceMs > 4_500) {
+        try {
+          socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+        } catch {
+          this.handleSocketClose(socket);
+        }
+      }
+    }, 2000);
+  }
+
   public connect() {
     if (typeof window === 'undefined') return;
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
@@ -77,6 +125,7 @@ class MultiplayerClient {
 
     socket.onopen = () => {
       this.setStatus('connected');
+      this.startHeartbeat(socket);
       if (this.desiredRoomDirty) {
         const resumePayload = this.desiredRoomPayload();
         if (resumePayload) {
@@ -90,6 +139,7 @@ class MultiplayerClient {
     };
 
     socket.onmessage = (evt) => {
+      this.lastServerMessageAt = Date.now();
       try {
         const parsed = JSON.parse(String(evt.data)) as ServerWsMessage;
         if (parsed.type === 'room:state' && this.desiredRoom) {
@@ -115,17 +165,7 @@ class MultiplayerClient {
     };
 
     socket.onclose = () => {
-      if (this.ws === socket) {
-        this.ws = null;
-      }
-      if (this.desiredRoom) this.desiredRoomDirty = true;
-      this.setStatus('disconnected');
-      if (!this.manualClose && this.listeners.size > 0) {
-        if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = window.setTimeout(() => {
-          this.connect();
-        }, 2000);
-      }
+      this.handleSocketClose(socket);
     };
 
     socket.onerror = () => {
@@ -141,6 +181,7 @@ class MultiplayerClient {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    this.clearHeartbeat();
     if (this.ws) {
       this.ws.close();
       this.ws = null;

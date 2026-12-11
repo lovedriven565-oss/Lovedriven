@@ -145,6 +145,7 @@ function compactGhostForProfile(ghost: GhostRun): GhostRun {
 type LegacyGhostProfileFields = {
   bestGhost?: GhostRun | null;
   latestGhost?: GhostRun | null;
+  ticketsLeft?: number;
 };
 
 function normalizeBestGhosts(
@@ -206,6 +207,7 @@ function normalizeProfileSnapshot(
   const {
     bestGhost: legacyBestGhost,
     latestGhost: legacyLatestGhost,
+    ticketsLeft: _legacyTicketsLeft,
     ...parsedWithoutLegacyGhosts
   } = legacyFields;
   const storedMasterGhosts = Object.values(parsed.masterGhosts || {});
@@ -1094,7 +1096,6 @@ export default function App() {
           bestGhosts,
           masterGhosts,
           totalRuns: prev.totalRuns + 1,
-          ticketsLeft: Math.max(0, prev.ticketsLeft - (runSummary.isOnlineDuel ? 0 : 1)),
           quests: updatedQuests,
           restoredVillageNodes,
           dailyGoal: dailyGoalAdvance.state,
@@ -1219,7 +1220,7 @@ export default function App() {
   }, [dailySeed, profileServerResolved, showToast]);
 
   const handleBuyStarsPack = useCallback(
-    (_packId: 'pass' | 'frost_box' | 'tickets') => {
+    (_packId: 'pass' | 'frost_box') => {
       soundEngine.unlock();
       hapticNotify('warning');
       showToast('Покупки Stars отключены до серверного подтверждения оплаты');

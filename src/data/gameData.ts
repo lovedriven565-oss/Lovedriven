@@ -1073,7 +1073,6 @@ export function createDefaultProfile(identity: { id: string; name: string; handl
     },
     quests: createInitialQuests(),
     squad: [],
-    ticketsLeft: 5,
     muted: false,
     restoredVillageNodes: [],
     dailyGoal: { date: '', progress: 0, completed: false },

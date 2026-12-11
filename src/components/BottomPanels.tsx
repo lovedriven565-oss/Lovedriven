@@ -73,7 +73,7 @@ interface BottomPanelsProps {
   onUpgrade: (stat: keyof UpgradeLevels) => void;
   onClaimQuest: (questId: string) => void;
   onClaimDailyGift: () => void;
-  onBuyStarsPack: (packId: 'pass' | 'frost_box' | 'tickets') => void;
+  onBuyStarsPack: (packId: 'pass' | 'frost_box') => void;
   onShareAction: () => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
@@ -1026,25 +1026,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               </button>
             </div>
 
-            <div className="rounded-xl bg-slate-900/90 border border-white/10 p-3.5 flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Zap className="w-4 h-4 text-sky-400" />
-                  Пакет 10 Турнирных Билетов
-                </div>
-                <p className="text-xs text-slate-300 mt-1">
-                  Дополнительные попытки появятся после серверного подтверждения оплаты Stars.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled
-                onClick={() => onBuyStarsPack('tickets')}
-                className="min-h-[40px] w-full rounded-lg bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap"
-              >
-                Скоро · 25 ★
-              </button>
-            </div>
           </div>
         )}
       </div>
