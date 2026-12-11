@@ -163,17 +163,17 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           )}
 
           <div className="flex flex-col items-start gap-1 text-[10px] font-semibold min-[420px]:text-xs">
-            {telemetry.feverMode && (
+            {telemetry.distance > 45 && telemetry.feverMode && (
               <span className="rounded-md bg-amber-400 px-2 py-0.5 font-bold text-slate-950 shadow-md">
                 Драйв ×5
               </span>
             )}
-            {telemetry.onIceRut && (
+            {telemetry.distance > 45 && telemetry.onIceRut && (
               <span className="rounded-md bg-sky-500/90 px-2 py-0.5 text-slate-950 shadow-md">
                 Колея ×2
               </span>
             )}
-            {telemetry.inSlipstream && (
+            {telemetry.distance > 45 && telemetry.inSlipstream && (
               <span className="max-w-full truncate rounded-md bg-amber-400/95 px-2 py-0.5 text-slate-950 shadow-md">
                 Слипстрим: {telemetry.slipstreamTargetName}
               </span>
