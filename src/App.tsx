@@ -884,7 +884,7 @@ export default function App() {
     // Synthetic club lines are not collision-validated; only real recorded runs can teach the racing line.
     const recordedGhosts = Array.from(
       new Map(
-        [profile.masterGhosts?.[profile.selectedTrack], ...activeGhosts]
+        [profile.masterGhosts?.[profile.selectedTrack], profile.bestGhosts?.[profile.selectedTrack], ...activeGhosts]
           .filter((ghost): ghost is GhostRun => Boolean(ghost))
           .map((ghost) => [ghost.id, ghost])
       ).values()
@@ -906,6 +906,7 @@ export default function App() {
     activeTrackSeed,
     profile.selectedTrack,
     profile.masterGhosts,
+    profile.bestGhosts,
   ]);
 
   const onlineRoster = useMemo(() => {

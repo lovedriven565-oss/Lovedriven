@@ -756,6 +756,11 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  appSource.includes('profile.bestGhosts?.[profile.selectedTrack], ...activeGhosts'),
+  true,
+  'master line uses the fastest recorded run rather than only the latest run'
+);
+assert.equal(
   sledViewportSource.includes('setWebglFailed(true)') && sledViewportSource.includes('3D недоступен'),
   true,
   'WebGL startup failure shows a recovery message instead of a black screen'
