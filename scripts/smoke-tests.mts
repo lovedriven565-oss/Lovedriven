@@ -346,7 +346,9 @@ assert.equal(
   'adaptive quality upgrades are deferred outside active racing and countdown load does not trigger downgrades'
 );
 assert.equal(
-  sledViewportSource.includes('menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.78'),
+  sledViewportSource.includes('menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.22') &&
+    sledViewportSource.includes('const menuAheadZ = sceneZ + 26') &&
+    sledViewportSource.includes('trackElevationY(menuAheadZ, trackWorld.curve) + 1.2'),
   true,
   'menu orbit stays on the scenic downhill side instead of rotating into empty plateau views'
 );

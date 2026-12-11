@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   Flag,
+  Gem,
   Swords,
   Trophy,
   Users,
@@ -50,7 +51,7 @@ import {
 import { LiveRivalTelemetry, RoomResultEntry, RoomStatePayload } from './types/multiplayer';
 import { soundEngine } from './utils/sound';
 import { advanceTutorialStep, shouldHideCompletedTutorial, type TutorialStep } from './utils/tutorial';
-import { formatRuCount } from './utils/format';
+import { formatRuCount, pluralizeRu } from './utils/format';
 import {
   decodeChallengeToken,
   fetchShortChallenge,
@@ -95,7 +96,7 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     bannerEvent: null,
     foxLine: null,
     rankPosition: 1,
-    totalRacers: 4,
+    totalRacers: isOnlineDuel ? 2 : 5,
     gapMeters: 0,
     playerX: 0,
     zonePhase: 'plateau',
@@ -1056,16 +1057,11 @@ export default function App() {
           `Цель дня выполнена: +${dailyGoalAdvance.goal.rewardFrost} FROST и +${formatRuCount(dailyGoalAdvance.goal.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}`
         );
       }
-      if (newlyRestoredNodes.length > 0) {
-        successMessages.push(
-          newlyRestoredNodes.length === 1
-            ? `Деревня восстановлена: ${newlyRestoredNodes[0].title}`
-            : `Деревня оживает: +${formatRuCount(newlyRestoredNodes.length, 'улучшение', 'улучшения', 'улучшений')}`
-        );
-      }
-      if (successMessages.length > 0) {
+      if (successMessages.length > 0 || newlyRestoredNodes.length > 0) {
         soundEngine.playCrystal();
         hapticNotify('success');
+      }
+      if (successMessages.length > 0) {
         setFinishRewardNotice(successMessages.join(' · '));
       }
     },
@@ -1346,8 +1342,15 @@ export default function App() {
                 <span className="text-slate-600" aria-hidden="true">
                   ·
                 </span>
-                <span className="font-bold text-sky-300 whitespace-nowrap">
-                  {profile.crystalsBalance} крист.
+                <span
+                  className="inline-flex items-center gap-1 font-bold text-sky-300 whitespace-nowrap"
+                  aria-label={formatRuCount(profile.crystalsBalance, 'кристалл', 'кристалла', 'кристаллов')}
+                >
+                  <Gem className="h-3.5 w-3.5" aria-hidden="true" />
+                  {profile.crystalsBalance}
+                  <span className="hidden min-[420px]:inline">
+                    {pluralizeRu(profile.crystalsBalance, 'кристалл', 'кристалла', 'кристаллов')}
+                  </span>
                 </span>
                 {currentTrackBest !== null && (
                   <>

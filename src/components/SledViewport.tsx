@@ -2233,14 +2233,19 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           camera.position.lerp(desiredFinishCam, 1 - Math.exp(-3.2 * dt));
           camera.lookAt(cx, cy + 0.82, sceneZ - 5.6);
         } else {
-          const camDist = 5.3;
-          const menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.78;
+          const camDist = 7.0;
+          const menuOrbitAngle = Math.PI + Math.sin(sim.orbitAngle) * 0.22;
           camera.position.set(
             cx + Math.sin(menuOrbitAngle) * camDist,
-            cy + 2.2,
+            cy + 3.8,
             sceneZ + Math.cos(menuOrbitAngle) * camDist
           );
-          camera.lookAt(cx, cy + 0.82, sceneZ + 1.6);
+          const menuAheadZ = sceneZ + 26;
+          camera.lookAt(
+            trackCenterX(menuAheadZ, trackWorld.curve),
+            trackElevationY(menuAheadZ, trackWorld.curve) + 1.2,
+            menuAheadZ
+          );
         }
         const targetSceneFov = replaySample
           ? 58 + THREE.MathUtils.clamp(replaySample.speed / 68, 0, 1) * 8 + (replaySample.nitro ? 5 : 0)

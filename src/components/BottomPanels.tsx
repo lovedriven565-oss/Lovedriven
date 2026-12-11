@@ -582,10 +582,6 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               <Wrench className="w-4 h-4 text-sky-400" />
               Тюнинг саней
             </h3>
-            <span className="text-right text-xs font-mono-num font-semibold text-amber-400">
-              {profile.frostBalance} FROST
-              <span className="block text-sky-300">{formatRuCount(profile.crystalsBalance, 'кристалл', 'кристалла', 'кристаллов')}</span>
-            </span>
           </div>
           <p className="text-xs text-slate-400 mb-2.5">
             В дуэлях сила сравнивается: решают линия, трюки и слипстрим, а не кошелёк.

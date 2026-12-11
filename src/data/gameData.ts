@@ -747,6 +747,15 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
       rutFollow: 0.55,
       phaseOffset: 2.6,
     },
+    {
+      id: 'ghost_club_4',
+      name: 'Алина Пик',
+      handle: '@alina_peak',
+      skinId: 'arctic_carbon',
+      finishTime: Number((48.5 * timeScale).toFixed(2)),
+      rutFollow: 0.38,
+      phaseOffset: 3.8,
+    },
   ];
 
   return specs.map((sp) => {
@@ -1104,7 +1113,7 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       id: 'lb_5',
       name: 'Алина Пик',
       handle: 'тренировочный призрак',
-      bestTime: 68.15,
+      bestTime: 72.75,
       skinId: 'arctic_carbon',
     },
   ];
