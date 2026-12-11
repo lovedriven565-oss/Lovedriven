@@ -297,6 +297,11 @@ assert.equal(
 );
 assert.equal(postRunSource.includes('rewardNotice'), true, 'finish rewards render inside the results flow');
 assert.equal(
+  postRunSource.includes('flex-col overflow-hidden') && !postRunSource.includes('sticky bottom-0'),
+  true,
+  'post-run actions stay visible in a real footer instead of covering scrollable rewards'
+);
+assert.equal(
   appSource.includes('flex flex-col min-[420px]:flex-row') && appSource.includes('text-[9px] leading-none'),
   true,
   'bottom navigation keeps readable labels at 360px'

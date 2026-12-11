@@ -140,8 +140,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
 
   return (
     <div className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-slate-950/75 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-[#0b1528] border border-white/15 p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto sheet-scroll">
-        <div className="flex items-start justify-between gap-3">
+      <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b1528] shadow-2xl">
+        <div className="sheet-scroll min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
               {summary.isOnlineDuel && <Swords className="w-3.5 h-3.5" />}
@@ -444,7 +445,9 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         </div>
 
-        <div className="sticky bottom-0 z-20 -mx-5 mt-5 space-y-2.5 border-t border-white/10 bg-[#0b1528]/96 px-5 pb-1 pt-2.5 backdrop-blur sm:-mx-6 sm:px-6">
+        </div>
+
+        <div className="z-20 space-y-2.5 border-t border-white/10 bg-[#0b1528]/96 px-5 pb-3 pt-2.5 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={handleShareTelegram}
