@@ -739,6 +739,12 @@ assert.equal(
 );
 
 assert.equal(
+  sledViewportSource.includes('ВОЛНА ПРОШЛА ПОД САНЯМИ!') &&
+    sledViewportSource.includes('if (sim.airborne) {'),
+  true,
+  'a well-timed jump is valid counterplay against an incoming frost wave'
+);
+assert.equal(
   multiplayerClientSource.includes('ROOM_RECOVERY_KEY') &&
     multiplayerClientSource.includes("parsed.room.status === 'racing'") &&
     appSource.includes('getRecoverableRoomCode') &&

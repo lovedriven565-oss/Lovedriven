@@ -2619,12 +2619,18 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
           if (sim.incomingWaveWarningTimer > 0) {
             sim.incomingWaveWarningTimer = Math.max(0, sim.incomingWaveWarningTimer - dt);
             if (sim.incomingWaveWarningTimer === 0) {
-              sim.incomingWaveTimer = 1.25;
-              sim.camShake = 0.32;
-              sim.vx += sim.incomingWaveDirection * 7.0;
-              soundEngine.playFrostWave();
-              hapticNotify('warning');
-              setBanner('ВОЛНА НАКРЫЛА — ДЕРЖИ КАНТ!', 1.35);
+              if (sim.airborne) {
+                soundEngine.playNearMiss();
+                hapticImpact('light');
+                setBanner('ВОЛНА ПРОШЛА ПОД САНЯМИ!', 1.1);
+              } else {
+                sim.incomingWaveTimer = 1.25;
+                sim.camShake = 0.32;
+                sim.vx += sim.incomingWaveDirection * 7.0;
+                soundEngine.playFrostWave();
+                hapticNotify('warning');
+                setBanner('ВОЛНА НАКРЫЛА — ДЕРЖИ КАНТ!', 1.35);
+              }
             }
           }
           if (sim.incomingWaveTimer > 0) sim.incomingWaveTimer = Math.max(0, sim.incomingWaveTimer - dt);
