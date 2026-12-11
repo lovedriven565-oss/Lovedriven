@@ -388,7 +388,7 @@ export default function App() {
           id: entry.id,
           name: entry.name || existing?.name || `Друг упряжки ${index + 1}`,
           handle: entry.handle || existing?.handle || 'друг из Telegram',
-          bestTime: existing?.bestTime ?? null,
+          bestTime: entry.bestTime ?? existing?.bestTime ?? null,
           earnedForYou: existing?.earnedForYou ?? 0,
           joinedToday: entry.openedAt > 0 && new Date(entry.openedAt).toISOString().slice(0, 10) === today,
           verified: true,

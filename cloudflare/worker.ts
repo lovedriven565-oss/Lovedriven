@@ -819,15 +819,53 @@ export class MatchmakerDO {
     }
   }
 
-  private async referralEntries(referrerId: string): Promise<Array<{ id: string } & ReferralOpenRecord>> {
+  private async referralProfileSummary(playerId: string): Promise<{ name: string | null; handle: string | null; bestTime: number | null }> {
+    try {
+      const id = this.env.PROFILES.idFromName(playerId);
+      const stub = this.env.PROFILES.get(id);
+      const res = await stub.fetch('https://profiles.internal/api/profile/get', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId }),
+      });
+      if (!res.ok) return { name: null, handle: null, bestTime: null };
+      const data = (await res.json()) as { profile?: Record<string, unknown> | null };
+      const profile = data.profile;
+      if (!profile) return { name: null, handle: null, bestTime: null };
+      const verifiedBestTime = Number(profile.verifiedBestTime);
+      const legacyBestTime = Number(profile.bestTime);
+      return {
+        name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 64) : null,
+        handle: typeof profile.handle === 'string' && profile.handle.trim() ? profile.handle.trim().slice(0, 64) : null,
+        bestTime: Number.isFinite(verifiedBestTime) && verifiedBestTime > 0
+          ? verifiedBestTime
+          : Number.isFinite(legacyBestTime) && legacyBestTime > 0
+            ? legacyBestTime
+            : null,
+      };
+    } catch {
+      return { name: null, handle: null, bestTime: null };
+    }
+  }
+
+  private async referralEntries(referrerId: string): Promise<Array<{ id: string; bestTime: number | null } & ReferralOpenRecord>> {
     const record = await this.state.storage.get<{ referees?: Record<string, StoredReferralOpen> }>(`ref_${referrerId}`);
-    return Object.entries(record?.referees || {})
+    const entries = Object.entries(record?.referees || {})
       .map(([id, stored]) => {
         const normalized = normalizeReferralOpenRecord(stored);
         return normalized ? { id, ...normalized } : null;
       })
       .filter((entry): entry is { id: string } & ReferralOpenRecord => entry !== null)
       .slice(0, 50);
+    return Promise.all(entries.map(async (entry) => {
+      const summary = await this.referralProfileSummary(entry.id);
+      return {
+        ...entry,
+        name: summary.name || entry.name,
+        handle: summary.handle || entry.handle,
+        bestTime: summary.bestTime,
+      };
+    }));
   }
 
   private async challengeCreatorId(shortId: string): Promise<string | null> {

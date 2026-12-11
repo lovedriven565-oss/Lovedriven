@@ -330,6 +330,22 @@ function sanitizeProfilePayload(raw: unknown, playerId: string): Record<string, 
   return profile;
 }
 
+function storedProfileSummary(playerId: string): { name: string | null; handle: string | null; bestTime: number | null } {
+  const profile = storedProfiles.get(playerId)?.profile;
+  if (!profile) return { name: null, handle: null, bestTime: null };
+  const verifiedBestTime = Number(profile.verifiedBestTime);
+  const legacyBestTime = Number(profile.bestTime);
+  return {
+    name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 64) : null,
+    handle: typeof profile.handle === 'string' && profile.handle.trim() ? profile.handle.trim().slice(0, 64) : null,
+    bestTime: Number.isFinite(verifiedBestTime) && verifiedBestTime > 0
+      ? verifiedBestTime
+      : Number.isFinite(legacyBestTime) && legacyBestTime > 0
+        ? legacyBestTime
+        : null,
+  };
+}
+
 function isValidChallengeGhost(ghost: unknown): ghost is Record<string, unknown> {
   if (!ghost || typeof ghost !== 'object' || Array.isArray(ghost)) return false;
   if (JSON.stringify(ghost).length > CHALLENGE_MAX_BYTES) return false;
@@ -777,12 +793,16 @@ async function startServer() {
       return;
     }
     const referees = Array.from((referralOpens.get(playerId) || new Map<string, ReferralOpenRecord>()).entries())
-      .map(([id, record]) => ({
-        id,
-        openedAt: record.openedAt,
-        name: record.name,
-        handle: record.handle,
-      }))
+      .map(([id, record]) => {
+        const summary = storedProfileSummary(id);
+        return {
+          id,
+          openedAt: record.openedAt,
+          name: summary.name || record.name,
+          handle: summary.handle || record.handle,
+          bestTime: summary.bestTime,
+        };
+      })
       .slice(0, 50);
     res.json({ count: referralOpens.get(playerId)?.size || 0, referees });
   });

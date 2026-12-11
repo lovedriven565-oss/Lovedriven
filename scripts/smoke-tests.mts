@@ -776,6 +776,7 @@ assert.equal(
   serverSource.includes('referees') &&
     serverSource.includes('playerName') &&
     workerSource.includes('normalizeReferralOpenRecord') &&
+    workerSource.includes('referralProfileSummary') &&
     appSource.includes('loadReferralStatus') &&
     appSource.includes('verified: true,') &&
     !appSource.includes('shareQuestIncomplete'),

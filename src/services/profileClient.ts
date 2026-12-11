@@ -96,6 +96,7 @@ export interface ReferralStatusEntry {
   openedAt: number;
   name: string | null;
   handle: string | null;
+  bestTime?: number | null;
 }
 
 export async function reportReferralOpen(
