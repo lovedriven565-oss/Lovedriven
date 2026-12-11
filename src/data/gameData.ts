@@ -640,8 +640,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     bonusLabel: 'Стандарт',
     speedBonus: 0,
     personality: 'Спокойный старожил трасс: не торопится, но держит линию бережно.',
-    trailColor: 0xf59e0b,
-    trailLabel: 'тёплый кедровый след',
+    trailColor: 0xbae6fd,
+    trailLabel: 'свежий резанный след',
   },
   arctic_carbon: {
     id: 'arctic_carbon',
