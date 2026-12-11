@@ -558,7 +558,7 @@ assert.equal(
 
 assert.equal(
   bottomPanelsSource.includes('placeholder="Код друга (ICE42)"') &&
-    bottomPanelsSource.includes('`${cost} FROST`') &&
+    bottomPanelsSource.includes('{cost} FROST</span>') &&
     bottomPanelsSource.includes('hidden min-[420px]:inline"> · {SLED_SKINS[entry.skinId].name}</span>'),
   true,
   'menu panels keep duel entry, upgrade currency, and league rows legible on compact screens'
@@ -754,6 +754,11 @@ assert.equal(
     sledViewportSource.includes('if (isSteerLeft || isSteerRight || isAction || isWave) e.preventDefault();'),
   true,
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
+);
+assert.equal(
+  bottomPanelsSource.includes('>Улучшить</span>') && bottomPanelsSource.includes('aria-label={isMax'),
+  true,
+  'garage upgrade buttons explain the action instead of showing only a price'
 );
 assert.equal(
   serverSource.includes('CHALLENGE_STORE_PATH') &&

@@ -633,7 +633,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                     type="button"
                     disabled={isMax || !canAfford}
                     onClick={() => onUpgrade(u.key)}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold font-mono-num whitespace-nowrap shrink-0 transition-colors ${
+                    aria-label={isMax ? `${u.title}: максимальный уровень` : `Улучшить ${u.title} за ${cost} FROST`}
+                    className={`min-h-[42px] px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                       isMax
                         ? 'bg-slate-800 text-slate-500'
                         : canAfford
@@ -641,7 +642,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                           : 'bg-slate-800 text-slate-400'
                     }`}
                   >
-                    {isMax ? 'МАКС' : `${cost} FROST`}
+                    {isMax ? (
+                      'МАКС'
+                    ) : (
+                      <span className="flex flex-col items-center leading-tight">
+                        <span>Улучшить</span>
+                        <span className="font-mono-num text-[10px] opacity-80">{cost} FROST</span>
+                      </span>
+                    )}
                   </button>
                 </div>
               );
