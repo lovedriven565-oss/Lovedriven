@@ -2322,7 +2322,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           const distFromRut = Math.abs(sim.localX - rutOffset);
           const onIceRut = !sim.airborne && distFromRut <= 2.2;
 
-          if (onIceRut) {
+          if (onIceRut && sim.z > 45) {
             sim.iceRutStreakSec += dt;
             if (sim.iceRutStreakSec >= 2.2) {
               sim.iceRutStreakSec = 0;
@@ -2503,7 +2503,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             if (sim.slipstreamAssistTimer === 0) sim.slipstreamAssistGhostId = null;
           }
 
-          if (inSlipstream && !sim.wasInSlipstream) {
+          if (inSlipstream && !sim.wasInSlipstream && sim.z > 45) {
             sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.025);
             setFoxLine(FOX_HOST_LINES.slipstream, 2.8, 1);
             soundEngine.playSlipstream();

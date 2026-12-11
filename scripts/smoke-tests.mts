@@ -342,6 +342,12 @@ assert.equal(
 
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
 assert.equal(
+  sledViewportSource.includes('if (onIceRut && sim.z > 45)') &&
+    sledViewportSource.includes('if (inSlipstream && !sim.wasInSlipstream && sim.z > 45)'),
+  true,
+  'launch assist does not pay combo rewards or shout feedback before the race settles'
+);
+assert.equal(
   sledViewportSource.includes('const FIXED_RACE_STEP = 1 / 60') &&
     sledViewportSource.includes('raceStepAccumulator') &&
     sledViewportSource.includes('const renderAlpha = THREE.MathUtils.clamp'),
