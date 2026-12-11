@@ -592,13 +592,8 @@ export class MatchmakerDO {
       remaining[0].isHost = true;
     }
 
-    if (room.status === 'racing' && remaining.length < 2) {
-      room.status = 'lobby';
-      remaining.forEach((p) => {
-        p.ready = false;
-        p.finishTime = null;
-      });
-    }
+    // If one racer leaves a live duel, let the remaining rider finish and receive
+    // server-confirmed results instead of silently invalidating their run.
 
     this.broadcastRoomState(room);
   }
@@ -983,7 +978,7 @@ export class MatchmakerDO {
           const trackId = sanitizeTrack(msg.trackId);
 
           const matchIdx = this.queue.findIndex(
-            (q) => q.clientId !== clientId && q.ws.readyState === 1
+            (q) => q.clientId !== clientId && q.ws.readyState === 1 && q.trackId === trackId
           );
           if (matchIdx !== -1) {
             const opponent = this.queue.splice(matchIdx, 1)[0];
@@ -1154,6 +1149,14 @@ export class IceChuteRoomDO {
           const player = sanitizePlayer(msg.player, clientId);
           if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
             sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
+            return;
+          }
+          if (this.status === 'racing') {
+            sendJson(server, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
+            return;
+          }
+          if (!this.sessions.has(clientId) && this.sessions.size >= 4) {
+            sendJson(server, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
             return;
           }
           if (!this.hostId) this.hostId = player.id;

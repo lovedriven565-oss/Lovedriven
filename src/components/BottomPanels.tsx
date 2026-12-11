@@ -157,7 +157,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           >
             {challengedGhost ? (
               <>
-                <span className="min-[420px]:hidden">Вызов</span>
+                <span className="min-[420px]:hidden">Принять</span>
                 <span className="hidden min-[420px]:inline">Принять вызов</span>
               </>
             ) : (
@@ -573,7 +573,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-400 mb-2.5">
-            В дуэлях сила сравнивается: решают линия, трюки и слипстрим, а не кошелёк.
+            В дуэлях тюнинг уравновешен: решают линия, трюки и слипстрим, а не кошелёк.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">

@@ -828,8 +828,16 @@ export default function App() {
 
   const firstAutoStartRef = useRef(false);
   useEffect(() => {
+    const firstAutoStartKey = `ice_chute_first_auto_start_${profile.id}`;
+    let firstAutoStartSeen = false;
+    try {
+      firstAutoStartSeen = window.localStorage.getItem(firstAutoStartKey) === '1';
+    } catch {
+      firstAutoStartSeen = false;
+    }
     if (
       firstAutoStartRef.current ||
+      firstAutoStartSeen ||
       !profileServerResolved ||
       phase !== 'menu' ||
       profile.totalRuns > 0 ||
@@ -839,6 +847,11 @@ export default function App() {
       return;
     }
     firstAutoStartRef.current = true;
+    try {
+      window.localStorage.setItem(firstAutoStartKey, '1');
+    } catch {
+      // Autostart still works if WebView storage is unavailable.
+    }
     handleStartRace();
   }, [
     challengeDeepLinkResolved,
@@ -847,6 +860,7 @@ export default function App() {
     handleStartRace,
     phase,
     profile.totalRuns,
+    profile.id,
     profileServerResolved,
   ]);
 

@@ -302,6 +302,12 @@ assert.equal(
   'bottom navigation keeps readable labels at 360px'
 );
 assert.equal(
+  appSource.includes('ice_chute_first_auto_start_${profile.id}') &&
+    appSource.includes("window.localStorage.setItem(firstAutoStartKey, '1')"),
+  true,
+  'first-launch autorace does not force itself again after an interrupted run'
+);
+assert.equal(
   postRunSource.includes('№{summary.rankPosition} из {summary.totalRacers}') &&
     postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
   true,
@@ -465,6 +471,21 @@ assert.equal(
   leaveRoomSection.includes("room.status = 'lobby'"),
   false,
   'a live duel remains finishable for the remaining rider if the opponent leaves'
+);
+const workerSource = readFileSync(new URL('../cloudflare/worker.ts', import.meta.url), 'utf8');
+assert.equal(
+  workerSource.includes('q.trackId === trackId'),
+  true,
+  'Cloudflare quick matchmaking only pairs players waiting for the same track'
+);
+const workerLeaveRoomSection = workerSource.slice(
+  workerSource.indexOf('private leaveCurrentRoom'),
+  workerSource.indexOf('private tryStartRoomRace')
+);
+assert.equal(
+  workerLeaveRoomSection.includes("room.status = 'lobby'"),
+  false,
+  'Cloudflare Durable Object backend keeps live-duel finish parity with the Node server'
 );
 
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
