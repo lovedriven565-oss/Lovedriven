@@ -116,6 +116,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
     const dailyGoalState = getDailyGoalStateForDate(profile.dailyGoal, dailySeed);
     const dailyGift = getDailyGiftPreview(profile.dailyGift, dailySeed);
     const masteryBadges = profile.masteryBadges?.[profile.selectedTrack] ?? [];
+    const challengeTrackId = challengedGhost?.trackId || 'glacier';
+    const challengeMatchesTrack = Boolean(challengedGhost && challengeTrackId === profile.selectedTrack);
 
     return (
       <div className="space-y-3 max-h-[38vh] overflow-y-auto sheet-scroll pr-1">
@@ -126,19 +128,30 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 Призрак друга из чата
               </div>
               <div className="text-sm font-semibold leading-snug text-white">
-                {challengedGhost.racerName} · «{TRACK_CONFIGS[challengedGhost.trackId || 'glacier'].name}»
+                {challengedGhost.racerName} · «{TRACK_CONFIGS[challengeTrackId].name}»
               </div>
               <div className="text-[11px] leading-snug text-orange-100/75 mt-0.5">
                 {challengedGhost.finishTime.toFixed(2)}с · обгони линию и забери реванш
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClearChallenge}
-              className="min-h-[36px] px-3 rounded-lg bg-slate-900 text-xs font-medium text-slate-300 hover:text-white whitespace-nowrap shrink-0"
-            >
-              Сбросить
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {!challengeMatchesTrack && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTrack(challengeTrackId)}
+                  className="min-h-[36px] px-3 rounded-lg bg-orange-400 text-xs font-bold text-slate-950 hover:bg-orange-300 whitespace-nowrap"
+                >
+                  К трассе
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClearChallenge}
+                className="min-h-[36px] px-3 rounded-lg bg-slate-900 text-xs font-medium text-slate-300 hover:text-white whitespace-nowrap"
+              >
+                Сбросить
+              </button>
+            </div>
           </div>
         )}
 
@@ -155,7 +168,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             onClick={onStartRace}
             className="min-h-[54px] px-5 sm:px-6 py-3 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base transition-transform whitespace-nowrap shadow-lg shrink-0"
           >
-            {challengedGhost ? (
+            {challengeMatchesTrack ? (
               <>
                 <span className="min-[420px]:hidden">Принять</span>
                 <span className="hidden min-[420px]:inline">Принять вызов</span>

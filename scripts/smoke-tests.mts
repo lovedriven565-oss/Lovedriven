@@ -445,6 +445,11 @@ assert.equal(
   'menu panels keep duel entry, upgrade currency, and league rows legible on compact screens'
 );
 assert.equal(
+  bottomPanelsSource.includes('challengeMatchesTrack') && bottomPanelsSource.includes('К трассе'),
+  true,
+  'friend challenges explain track mismatch instead of mislabeling a normal race as accepting the challenge'
+);
+assert.equal(
   SLED_SKINS.olympic_gold.priceCrystals === 24 &&
     SLED_SKINS.cyber_skiff.priceCrystals === 48 &&
     bottomPanelsSource.includes("formatRuCount(crystalCost, 'кристалл', 'кристалла', 'кристаллов')"),
