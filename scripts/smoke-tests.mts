@@ -366,6 +366,12 @@ assert.equal(
   'race camera keeps the player centered while preserving downhill context'
 );
 assert.equal(
+  sledViewportSource.includes('const accelMps2 = sim.nitroTimer > 0 ? 36 : onIceRut || sim.padBoostTimer > 0 ? 28 : 22') &&
+    sledViewportSource.includes('sim.speed = Math.min(targetSpeed, sim.speed + accelMps2 * dt)'),
+  true,
+  'launch acceleration ramps physically instead of snapping to top speed after GO'
+);
+assert.equal(
   sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
     sledViewportSource.includes('sprayMat.size = 0.22 + speedNorm * 0.11') &&
     sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),

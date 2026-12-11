@@ -2584,8 +2584,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             targetSpeed *= 0.78;
           }
 
-          const accelRate = sim.nitroTimer > 0 ? 5.6 : onIceRut || sim.padBoostTimer > 0 ? 4.8 : 2.8;
-          sim.speed = THREE.MathUtils.damp(sim.speed, targetSpeed, accelRate, dt);
+          if (targetSpeed > sim.speed) {
+            const accelMps2 = sim.nitroTimer > 0 ? 36 : onIceRut || sim.padBoostTimer > 0 ? 28 : 22;
+            sim.speed = Math.min(targetSpeed, sim.speed + accelMps2 * dt);
+          } else {
+            sim.speed = THREE.MathUtils.damp(sim.speed, targetSpeed, 5.2, dt);
+          }
           sim.z += sim.speed * dt;
 
           const speedKmh = Math.round(sim.speed * 3.6);
