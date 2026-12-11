@@ -472,11 +472,17 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </p>
           </div>
 
-          <span className="text-[11px] font-mono-num text-slate-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-slate-950/70 px-2.5 py-1 text-[11px] font-mono-num text-slate-300 whitespace-nowrap">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                wsStatus === 'connected' ? 'bg-emerald-400' : wsStatus === 'connecting' ? 'bg-amber-400' : 'bg-slate-500'
+              }`}
+              aria-hidden="true"
+            />
             {wsStatus === 'connected'
               ? 'Онлайн'
               : wsStatus === 'connecting'
-                ? 'Подключение...'
+                ? 'Подключение'
                 : 'Офлайн'}
           </span>
         </div>
@@ -816,9 +822,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-white">{q.title}</div>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-400 font-mono-num">
-                      <span>
-                        {Math.min(q.progress, q.target)} / {q.target}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400 font-mono-num">
+                      <span className="whitespace-nowrap">
+                        {Math.min(q.progress, q.target)}/{q.target}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="text-amber-400">+{q.rewardFrost} FROST</span>

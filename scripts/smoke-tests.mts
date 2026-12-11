@@ -42,7 +42,7 @@ for (const skin of Object.values(SLED_SKINS)) {
 
 const trainingLeaderboard = buildDailyLeaderboard(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }));
 assert.ok(
-  trainingLeaderboard.every((entry) => entry.bestTime >= 50 && entry.bestTime <= 75),
+  trainingLeaderboard.every((entry) => entry.bestTime >= 50 && entry.bestTime <= 80),
   'training ghost leaderboard times stay plausible for a real 3900m descent'
 );
 const glacierClubGhosts = buildClubGhosts('smoke_seed', 'glacier');
@@ -243,6 +243,13 @@ assert.equal(
   'wave and action buttons explicitly re-enable pointer input'
 );
 assert.equal(raceHudSource.includes('tg-tutorial-chip-top'), true, 'tutorial chip uses safe-area-aware positioning');
+assert.equal(
+  raceHudSource.includes("aria-label={telemetry.isOnlineDuel ? 'Выйти из дуэли' : 'Пауза заезда'}") &&
+    raceHudSource.includes('telemetry.isOnlineDuel ? () => setConfirmExit(true) : onPauseRace') &&
+    raceHudSource.includes('Соперник продолжит спуск без тебя.'),
+  true,
+  'solo race exit control opens pause instead of silently abandoning the run'
+);
 assert.equal(
   raceHudSource.includes('const inputsLocked = paused || telemetry.countdown > 0') &&
     raceHudSource.includes('Жди старт') &&

@@ -1507,6 +1507,12 @@ export default function App() {
             hapticImpact('medium');
             setRacePaused(false);
           }}
+          onPauseRace={() => {
+            if (isOnlineRaceActive) return;
+            soundEngine.suspend();
+            hapticSelection();
+            setRacePaused(true);
+          }}
           onTriggerAction={() => triggerActionRef.current?.()}
           onTriggerWave={() => triggerWaveRef.current?.()}
           onSendEmote={(emoji) => multiplayerClient.sendEvent('emote', emoji)}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { Flame, Pause, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { LiveTelemetry } from '../types/game';
 import type { TutorialStep } from '../utils/tutorial';
 
@@ -12,6 +12,7 @@ interface RaceHudProps {
   rivalEmote: { fromName: string; emoji: string } | null;
   onToggleMute: () => void;
   onResumeRace: () => void;
+  onPauseRace: () => void;
   onTriggerAction: () => void;
   onTriggerWave: () => void;
   onSendEmote: (emoji: string) => void;
@@ -27,11 +28,13 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   rivalEmote,
   onToggleMute,
   onResumeRace,
+  onPauseRace,
   onTriggerAction,
   onTriggerWave,
   onSendEmote,
   onAbortRace,
 }) => {
+  const [confirmExit, setConfirmExit] = React.useState(false);
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
   const inputsLocked = paused || telemetry.countdown > 0;
   const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
@@ -131,11 +134,11 @@ export const RaceHud: React.FC<RaceHudProps> = ({
 
           <button
             type="button"
-            onClick={onAbortRace}
-            aria-label="Выйти из заезда"
+            onClick={telemetry.isOnlineDuel ? () => setConfirmExit(true) : onPauseRace}
+            aria-label={telemetry.isOnlineDuel ? 'Выйти из дуэли' : 'Пауза заезда'}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-950/85 border border-white/10 text-slate-200 hover:bg-slate-900 active:scale-95 transition-transform"
           >
-            <X className="w-5 h-5" />
+            {telemetry.isOnlineDuel ? <X className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
           </button>
         </div>
       </div>
@@ -181,7 +184,28 @@ export const RaceHud: React.FC<RaceHudProps> = ({
 
       {/* Center: Countdown, Pause or first-run tutorial */}
       <div className="flex flex-col items-center justify-center text-center">
-        {paused ? (
+        {confirmExit ? (
+          <div className="pointer-events-auto rounded-3xl bg-slate-950/92 border border-orange-300/35 px-6 py-5 shadow-2xl">
+            <div className="text-xs font-semibold tracking-wide text-orange-300">Покинуть дуэль?</div>
+            <div className="mt-1 text-sm font-semibold text-white">Соперник продолжит спуск без тебя.</div>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmExit(false)}
+                className="min-h-[44px] rounded-xl bg-sky-400 px-4 font-display text-sm font-extrabold text-slate-950"
+              >
+                Остаться
+              </button>
+              <button
+                type="button"
+                onClick={onAbortRace}
+                className="min-h-[44px] rounded-xl bg-slate-900 border border-white/10 px-4 text-sm font-semibold text-slate-200"
+              >
+                Выйти
+              </button>
+            </div>
+          </div>
+        ) : paused ? (
           <div className="pointer-events-auto rounded-3xl bg-slate-950/92 border border-sky-300/35 px-7 py-6 shadow-2xl">
             <div className="text-xs font-semibold text-sky-300 tracking-wide">Пауза спуска</div>
             <div className="font-display text-3xl font-extrabold text-white mt-1">Сани ждут</div>

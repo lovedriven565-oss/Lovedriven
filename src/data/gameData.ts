@@ -682,7 +682,7 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
   },
   cyber_skiff: {
     id: 'cyber_skiff',
-    name: 'Ледяной Валькирия',
+    name: 'Ледяная Валькирия',
     subtitle: 'Титан + ледовые полозья',
     priceFrost: 2200,
     priceCrystals: 48,
@@ -698,7 +698,7 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     speedBonus: 0,
     personality: 'Смелая северная птица: обожает сальто, волну и холодный боковой ветер.',
     trailColor: 0x67e8f9,
-    trailLabel: 'неоновый валькирийский след',
+    trailLabel: 'неоновый след Валькирии',
   },
 };
 
@@ -752,7 +752,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
       name: 'Алина Пик',
       handle: '@alina_peak',
       skinId: 'arctic_carbon',
-      finishTime: Number((48.5 * timeScale).toFixed(2)),
+      finishTime: Number((52.5 * timeScale).toFixed(2)),
       rutFollow: 0.38,
       phaseOffset: 3.8,
     },
@@ -1113,7 +1113,7 @@ export function buildDailyLeaderboard(profile: PlayerProfile): LeaderboardEntry[
       id: 'lb_5',
       name: 'Алина Пик',
       handle: 'тренировочный призрак',
-      bestTime: 72.75,
+      bestTime: 78.75,
       skinId: 'arctic_carbon',
     },
   ];
