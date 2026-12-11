@@ -1876,6 +1876,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       leftKey: false,
       rightKey: false,
       pointerActive: false,
+      activePointerId: null as number | null,
       anchorPointerX: 0,
       dragSteer: 0,
     };
@@ -1932,16 +1933,23 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const isSteerLeft = e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф';
+      const isSteerRight = e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В';
+      const isAction = e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W';
+      const isWave = e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У';
+      if (isSteerLeft || isSteerRight || isAction || isWave) e.preventDefault();
+      if (isSteerLeft) {
         input.leftKey = true;
       }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+      if (isSteerRight) {
         input.rightKey = true;
       }
-      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+      if (isAction) {
         handleTriggerAction();
       }
-      if (e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У') {
+      if (isWave) {
         handleTriggerWave();
       }
     };
@@ -1958,13 +1966,15 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
     const canvasEl = renderer.domElement;
     const onPointerDown = (e: PointerEvent) => {
       soundEngine.unlock();
+      if (input.activePointerId !== null) return;
+      input.activePointerId = e.pointerId;
       input.pointerActive = true;
       input.anchorPointerX = e.clientX;
       input.dragSteer = 0;
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!input.pointerActive) return;
+      if (!input.pointerActive || e.pointerId !== input.activePointerId) return;
       const offset = e.clientX - input.anchorPointerX;
       if (Math.abs(offset) > 105) {
         input.anchorPointerX = e.clientX - Math.sign(offset) * 105;
@@ -1972,7 +1982,9 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       input.dragSteer = THREE.MathUtils.clamp(-offset / 78, -1.1, 1.1);
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId !== input.activePointerId) return;
+      input.activePointerId = null;
       input.pointerActive = false;
       input.dragSteer = 0;
     };

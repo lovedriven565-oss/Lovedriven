@@ -359,7 +359,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
         onShareAction();
         shareViaTelegram(
           roomShareUrl,
-          `Залетай ко мне в живую 3D-дуэль в «Ледяной Желоб»! Код комнаты: ${roomState.code}. Погонимся в реальном времени!`
+          `Залетай ко мне в живую 3D-дуэль в «Ледяной Желоб»! Код комнаты: ${roomState.code}. Соревнуемся в реальном времени!`
         );
       };
 
@@ -1109,8 +1109,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div className="mt-0.5 text-[10px] leading-snug text-slate-400">максимум за 5 друзей</div>
         </div>
         <div className="rounded-xl bg-slate-900/80 border border-white/10 px-3 py-2.5">
-          <div className="font-mono-num text-sm font-bold text-sky-300">Соло</div>
-          <div className="mt-0.5 text-[10px] leading-snug text-slate-400">в дуэлях не начисляется</div>
+          <div className="font-mono-num text-sm font-bold text-sky-300">Честно</div>
+          <div className="mt-0.5 text-[10px] leading-snug text-slate-400">в дуэлях бонус не действует</div>
         </div>
       </div>
 

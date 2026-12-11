@@ -683,7 +683,7 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
   cyber_skiff: {
     id: 'cyber_skiff',
     name: 'Ледяная Валькирия',
-    subtitle: 'Титан + ледовые полозья',
+    subtitle: 'Титан + ледяные полозья',
     priceFrost: 2200,
     priceCrystals: 48,
     priceStars: 150,

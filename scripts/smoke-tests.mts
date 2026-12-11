@@ -739,6 +739,17 @@ assert.equal(
 );
 
 assert.equal(
+  sledViewportSource.includes('activePointerId') && sledViewportSource.includes('if (input.activePointerId !== null) return;'),
+  true,
+  'steering stays locked to the original thumb instead of jumping when a second finger touches the snow'
+);
+assert.equal(
+  sledViewportSource.includes("target?.closest('input, textarea, select, [contenteditable=\"true\"]')") &&
+    sledViewportSource.includes('if (isSteerLeft || isSteerRight || isAction || isWave) e.preventDefault();'),
+  true,
+  'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
+);
+assert.equal(
   multiplayerClientSource.includes('estimateServerNow') &&
     multiplayerClientSource.includes('parsed.serverNow + rttMs / 2 - now') &&
     serverSource.includes("sendJson(ws, { type: 'pong', t: msg.t, serverNow: Date.now() });") &&
