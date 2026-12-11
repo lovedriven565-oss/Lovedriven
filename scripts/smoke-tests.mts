@@ -756,6 +756,13 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  serverSource.includes('CHALLENGE_STORE_PATH') &&
+    serverSource.includes('loadStoredChallenges();') &&
+    serverSource.includes('persistStoredChallenges();'),
+  true,
+  'short challenge links survive Node backend restarts'
+);
+assert.equal(
   serverSource.includes('referees') &&
     serverSource.includes('playerName') &&
     workerSource.includes('normalizeReferralOpenRecord') &&

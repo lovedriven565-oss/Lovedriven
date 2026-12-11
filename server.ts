@@ -236,6 +236,35 @@ function loadStoredReferrals() {
   }
 }
 
+const CHALLENGE_STORE_PATH = process.env.CHALLENGE_STORE_PATH
+  ? path.resolve(process.env.CHALLENGE_STORE_PATH)
+  : path.resolve(os.homedir(), '.ice-chute', 'challenges.json');
+
+function loadStoredChallenges() {
+  try {
+    const raw = fs.readFileSync(CHALLENGE_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, StoredChallenge>;
+    const now = Date.now();
+    Object.entries(parsed).forEach(([id, record]) => {
+      if (!/^[a-z0-9]{4,12}$/.test(id)) return;
+      const createdAt = Number(record?.createdAt);
+      if (!Number.isFinite(createdAt) || now - createdAt > CHALLENGE_TTL_MS) return;
+      if (!record?.ghost || typeof record.ghost !== 'object' || Array.isArray(record.ghost)) return;
+      storedChallenges.set(id, { ghost: record.ghost, createdAt });
+    });
+  } catch {
+    // Missing or corrupt local dev store starts empty
+  }
+}
+
+function persistStoredChallenges() {
+  fs.mkdirSync(path.dirname(CHALLENGE_STORE_PATH), { recursive: true });
+  const payload = JSON.stringify(Object.fromEntries(storedChallenges));
+  const tmpPath = `${CHALLENGE_STORE_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, payload);
+  fs.renameSync(tmpPath, CHALLENGE_STORE_PATH);
+}
+
 function persistStoredReferrals() {
   fs.mkdirSync(path.dirname(REFERRAL_STORE_PATH), { recursive: true });
   const payload = JSON.stringify(
@@ -657,6 +686,7 @@ function computeAndBroadcastResults(room: Room) {
 async function startServer() {
   loadStoredProfiles();
   loadStoredReferrals();
+  loadStoredChallenges();
   const app = express();
   app.use(express.json({ limit: '128kb' }));
 
@@ -783,6 +813,13 @@ async function startServer() {
       const oldestKey = storedChallenges.keys().next().value;
       if (oldestKey) storedChallenges.delete(oldestKey);
     }
+    try {
+      persistStoredChallenges();
+    } catch {
+      storedChallenges.delete(id);
+      res.status(500).json({ error: 'Challenge persistence failed' });
+      return;
+    }
     res.json({ id: `c_${id}` });
   });
 
@@ -790,7 +827,14 @@ async function startServer() {
     const rawId = String(req.params.id || '').replace(/^c_/, '').toLowerCase();
     const record = storedChallenges.get(rawId);
     if (!record || Date.now() - record.createdAt > CHALLENGE_TTL_MS) {
-      if (record) storedChallenges.delete(rawId);
+      if (record) {
+        storedChallenges.delete(rawId);
+        try {
+          persistStoredChallenges();
+        } catch {
+          // Expired challenge remains unavailable even if cleanup cannot persist
+        }
+      }
       res.status(404).json({ error: 'Challenge not found' });
       return;
     }
