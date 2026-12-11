@@ -49,6 +49,29 @@ interface RoomPlayer {
   emoteAt: number;
 }
 
+interface ReferralOpenRecord {
+  openedAt: number;
+  name: string | null;
+  handle: string | null;
+}
+
+type StoredReferralOpen = number | Partial<ReferralOpenRecord> | null | undefined;
+
+function normalizeReferralOpenRecord(value: StoredReferralOpen): ReferralOpenRecord | null {
+  const openedAt =
+    typeof value === 'number'
+      ? value
+      : value && typeof value.openedAt === 'number'
+        ? value.openedAt
+        : null;
+  if (openedAt === null || !Number.isFinite(openedAt)) return null;
+  return {
+    openedAt,
+    name: value && typeof value === 'object' && typeof value.name === 'string' ? value.name.slice(0, 64) : null,
+    handle: value && typeof value === 'object' && typeof value.handle === 'string' ? value.handle.slice(0, 64) : null,
+  };
+}
+
 interface Room {
   code: string;
   trackId: TrackModeId;
@@ -796,9 +819,15 @@ export class MatchmakerDO {
     }
   }
 
-  private async referralCount(referrerId: string): Promise<number> {
-    const record = await this.state.storage.get<{ referees?: Record<string, number> }>(`ref_${referrerId}`);
-    return Object.keys(record?.referees || {}).length;
+  private async referralEntries(referrerId: string): Promise<Array<{ id: string } & ReferralOpenRecord>> {
+    const record = await this.state.storage.get<{ referees?: Record<string, StoredReferralOpen> }>(`ref_${referrerId}`);
+    return Object.entries(record?.referees || {})
+      .map(([id, stored]) => {
+        const normalized = normalizeReferralOpenRecord(stored);
+        return normalized ? { id, ...normalized } : null;
+      })
+      .filter((entry): entry is { id: string } & ReferralOpenRecord => entry !== null)
+      .slice(0, 50);
   }
 
   private async challengeCreatorId(shortId: string): Promise<string | null> {
@@ -852,7 +881,8 @@ export class MatchmakerDO {
       }
 
       if (url.pathname === '/api/referral/status') {
-        return Response.json({ count: await this.referralCount(playerId) });
+        const referees = await this.referralEntries(playerId);
+        return Response.json({ count: referees.length, referees });
       }
 
       const referrerId = await this.verifiedReferrerIdFromRequest(request, body, playerId);
@@ -860,11 +890,15 @@ export class MatchmakerDO {
         return Response.json({ error: 'Invalid referrerId' }, { status: 400 });
       }
       const key = `ref_${referrerId}`;
-      const existing = await this.state.storage.get<{ referees?: Record<string, number> }>(key);
+      const existing = await this.state.storage.get<{ referees?: Record<string, StoredReferralOpen> }>(key);
       const referees = { ...(existing?.referees || {}) };
       const recorded = referees[playerId] === undefined;
       if (recorded) {
-        referees[playerId] = Date.now();
+        referees[playerId] = {
+          openedAt: Date.now(),
+          name: typeof body.playerName === 'string' && body.playerName.trim() ? body.playerName.trim().slice(0, 64) : null,
+          handle: typeof body.playerHandle === 'string' && body.playerHandle.trim() ? body.playerHandle.trim().slice(0, 64) : null,
+        } satisfies ReferralOpenRecord;
         await this.state.storage.put(key, { referees });
       }
       return Response.json({ count: Object.keys(referees).length, recorded });

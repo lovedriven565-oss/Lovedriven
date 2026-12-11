@@ -86,7 +86,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </span>
             {telemetry.elapsedTime > 1 && (
               <span className={aheadLeader ? 'text-emerald-400 font-semibold' : 'text-orange-400 font-semibold'}>
-                {aheadLeader ? `+${telemetry.gapMeters}м` : `${telemetry.gapMeters}м`}
+                {aheadLeader ? `+${telemetry.gapMeters} м` : `−${Math.abs(telemetry.gapMeters)} м`}
               </span>
             )}
           </div>

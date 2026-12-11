@@ -1134,9 +1134,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             </div>
             <div className="text-right shrink-0">
               <div className="font-mono-num text-xs font-bold text-amber-400">
-                +{m.earnedForYou} FROST
+                +10% FROST
               </div>
-              <div className="text-[11px] text-slate-400">твой бонус</div>
+              <div className="text-[11px] text-slate-400">твой бонус за заезды</div>
             </div>
           </div>
         ))}

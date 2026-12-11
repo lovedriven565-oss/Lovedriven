@@ -1937,7 +1937,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const isSteerLeft = e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф';
       const isSteerRight = e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В';
-      const isAction = e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W';
+      const isAction = e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === 'ц' || e.key === 'Ц';
       const isWave = e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У';
       if (isSteerLeft || isSteerRight || isAction || isWave) e.preventDefault();
       if (isSteerLeft) {

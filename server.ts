@@ -146,7 +146,13 @@ const clientToRoom = new Map<string, string>();
 const clientSockets = new Map<string, WebSocket>();
 const matchmakingQueue: Array<{ clientId: string; ws: WebSocket; player: PlayerInput; trackId: TrackModeId }> = [];
 const storedChallenges = new Map<string, StoredChallenge>();
-const referralOpens = new Map<string, Map<string, number>>();
+interface ReferralOpenRecord {
+  openedAt: number;
+  name: string | null;
+  handle: string | null;
+}
+
+const referralOpens = new Map<string, Map<string, ReferralOpenRecord>>();
 const challengeWrites = new Map<string, number[]>();
 const CHALLENGE_MAX_BYTES = 16 * 1024;
 const CHALLENGE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -208,12 +214,20 @@ const REFERRAL_STORE_PATH = process.env.REFERRAL_STORE_PATH
 function loadStoredReferrals() {
   try {
     const raw = fs.readFileSync(REFERRAL_STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Record<string, Record<string, number>>;
+    const parsed = JSON.parse(raw) as Record<string, Record<string, number | Partial<ReferralOpenRecord>>>;
     Object.entries(parsed).forEach(([referrerId, referees]) => {
       if (!referees || typeof referees !== 'object' || Array.isArray(referees)) return;
-      const entries = new Map<string, number>();
-      Object.entries(referees).forEach(([playerId, openedAt]) => {
-        if (typeof openedAt === 'number' && Number.isFinite(openedAt)) entries.set(playerId, openedAt);
+      const entries = new Map<string, ReferralOpenRecord>();
+      Object.entries(referees).forEach(([playerId, stored]) => {
+        const legacyOpenedAt = typeof stored === 'number' ? stored : null;
+        const objectOpenedAt = typeof stored === 'object' && stored !== null && typeof stored.openedAt === 'number' ? stored.openedAt : null;
+        const openedAt = legacyOpenedAt ?? objectOpenedAt;
+        if (openedAt === null || !Number.isFinite(openedAt)) return;
+        entries.set(playerId, {
+          openedAt,
+          name: typeof stored === 'object' && typeof stored.name === 'string' ? stored.name.slice(0, 64) : null,
+          handle: typeof stored === 'object' && typeof stored.handle === 'string' ? stored.handle.slice(0, 64) : null,
+        });
       });
       if (entries.size > 0) referralOpens.set(referrerId, entries);
     });
@@ -704,10 +718,15 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid referrerId' });
       return;
     }
-    const opens = referralOpens.get(referrerId) || new Map<string, number>();
+    const opens = referralOpens.get(referrerId) || new Map<string, ReferralOpenRecord>();
     const recorded = !opens.has(playerId);
     if (recorded) {
-      opens.set(playerId, Date.now());
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      opens.set(playerId, {
+        openedAt: Date.now(),
+        name: typeof body.playerName === 'string' && body.playerName.trim() ? body.playerName.trim().slice(0, 64) : null,
+        handle: typeof body.playerHandle === 'string' && body.playerHandle.trim() ? body.playerHandle.trim().slice(0, 64) : null,
+      });
       referralOpens.set(referrerId, opens);
       try {
         persistStoredReferrals();
@@ -727,7 +746,15 @@ async function startServer() {
       res.status(401).json({ error: 'Telegram profile auth failed' });
       return;
     }
-    res.json({ count: referralOpens.get(playerId)?.size || 0 });
+    const referees = Array.from((referralOpens.get(playerId) || new Map<string, ReferralOpenRecord>()).entries())
+      .map(([id, record]) => ({
+        id,
+        openedAt: record.openedAt,
+        name: record.name,
+        handle: record.handle,
+      }))
+      .slice(0, 50);
+    res.json({ count: referralOpens.get(playerId)?.size || 0, referees });
   });
 
   app.post('/api/challenge', (req, res) => {

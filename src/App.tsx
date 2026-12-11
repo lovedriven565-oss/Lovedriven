@@ -35,7 +35,7 @@ import {
   type VillageRestorationNode,
 } from './data/gameData';
 import { getRecoverableRoomCode, multiplayerClient } from './services/multiplayerClient';
-import { loadReferralCount, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
+import { loadReferralStatus, loadServerProfile, reportReferralOpen, saveServerProfile } from './services/profileClient';
 import {
   ActiveTab,
   GamePhase,
@@ -367,8 +367,9 @@ export default function App() {
 
   const syncReferralQuest = useCallback(async () => {
     if (!profileServerResolved) return;
-    const count = await loadReferralCount(identity.id);
-    if (count === null) return;
+    const status = await loadReferralStatus(identity.id);
+    if (status === null) return;
+    const count = status.count;
     setProfile((prev) => {
       let changed = false;
       const quests = prev.quests.map((quest) => {
@@ -379,20 +380,48 @@ export default function App() {
         changed = true;
         return { ...quest, progress, title };
       });
-      return changed ? { ...prev, quests } : prev;
+
+      const today = getTodaySeed();
+      const remoteSquad = status.referees.slice(0, 50).map((entry, index) => {
+        const existing = prev.squad.find((member) => member.id === entry.id);
+        return {
+          id: entry.id,
+          name: entry.name || existing?.name || `Друг упряжки ${index + 1}`,
+          handle: entry.handle || existing?.handle || 'друг из Telegram',
+          bestTime: existing?.bestTime ?? null,
+          earnedForYou: existing?.earnedForYou ?? 0,
+          joinedToday: entry.openedAt > 0 && new Date(entry.openedAt).toISOString().slice(0, 10) === today,
+          verified: true,
+        };
+      });
+      while (remoteSquad.length < Math.min(count, 50)) {
+        const index = remoteSquad.length;
+        remoteSquad.push({
+          id: `verified_friend_${index + 1}`,
+          name: `Друг упряжки ${index + 1}`,
+          handle: 'друг из Telegram',
+          bestTime: null,
+          earnedForYou: 0,
+          joinedToday: false,
+          verified: true,
+        });
+      }
+      const squadChanged = JSON.stringify(prev.squad) !== JSON.stringify(remoteSquad);
+      if (!changed && !squadChanged) return prev;
+      return { ...prev, quests, squad: remoteSquad };
     });
   }, [identity.id, profileServerResolved]);
 
   useEffect(() => {
     if (!deepLink.refId || deepLink.refId === identity.id) return;
-    void reportReferralOpen(identity.id, deepLink.refId);
-  }, [deepLink.refId, identity.id]);
+    void reportReferralOpen(identity.id, deepLink.refId, identity.name, identity.handle);
+  }, [deepLink.refId, identity.id, identity.name, identity.handle]);
 
   useEffect(() => {
     const referrerId = challengedGhost?.creatorId;
     if (!referrerId || referrerId === identity.id) return;
-    void reportReferralOpen(identity.id, referrerId);
-  }, [challengedGhost?.creatorId, identity.id]);
+    void reportReferralOpen(identity.id, referrerId, identity.name, identity.handle);
+  }, [challengedGhost?.creatorId, identity.id, identity.name, identity.handle]);
 
   const shareQuestIncomplete = profile.quests.some((quest) => quest.type === 'share' && quest.progress < quest.target);
 
@@ -941,6 +970,10 @@ export default function App() {
     ) {
       return;
     }
+    if (activeTab !== 'race') {
+      firstAutoStartRef.current = true;
+      return;
+    }
     firstAutoStartRef.current = true;
     try {
       window.localStorage.setItem(firstAutoStartKey, '1');
@@ -954,6 +987,7 @@ export default function App() {
     launchRoomCode,
     handleStartRace,
     phase,
+    activeTab,
     profile.totalRuns,
     profile.id,
     profileServerResolved,

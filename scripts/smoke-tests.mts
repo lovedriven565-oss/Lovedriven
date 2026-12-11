@@ -756,6 +756,21 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  serverSource.includes('referees') &&
+    serverSource.includes('playerName') &&
+    workerSource.includes('normalizeReferralOpenRecord') &&
+    appSource.includes('loadReferralStatus') &&
+    appSource.includes('verified: true,'),
+  true,
+  'verified referral opens materialize in the squad instead of only incrementing the share quest'
+);
+assert.equal(
+  appSource.includes("if (activeTab !== 'race') {") &&
+    appSource.includes("firstAutoStartRef.current = true;\n      return;"),
+  true,
+  'first-launch autorace never yanks a user out of another menu tab they intentionally opened'
+);
+assert.equal(
   appSource.includes("localStorage.setItem(STORAGE_CLOUD_UNKNOWN_KEY, '1');") &&
     appSource.includes('profileServerReadyRef.current = true;\n        setProfileServerResolved(true);\n        return;'),
   true,

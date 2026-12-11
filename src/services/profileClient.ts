@@ -91,15 +91,33 @@ export async function saveServerProfile(profile: PlayerProfile): Promise<RemoteP
   });
 }
 
-export async function reportReferralOpen(playerId: string, referrerId: string): Promise<boolean> {
+export interface ReferralStatusEntry {
+  id: string;
+  openedAt: number;
+  name: string | null;
+  handle: string | null;
+}
+
+export async function reportReferralOpen(
+  playerId: string,
+  referrerId: string,
+  playerName?: string,
+  playerHandle?: string
+): Promise<boolean> {
   const result = await postProfileApi<{ recorded?: boolean }>('/api/referral/open', {
     playerId,
     referrerId,
+    playerName,
+    playerHandle,
   });
   return result?.recorded === true;
 }
 
-export async function loadReferralCount(playerId: string): Promise<number | null> {
-  const result = await postProfileApi<{ count?: number }>('/api/referral/status', { playerId });
-  return typeof result?.count === 'number' ? result.count : null;
+export async function loadReferralStatus(playerId: string): Promise<{ count: number; referees: ReferralStatusEntry[] } | null> {
+  const result = await postProfileApi<{ count?: number; referees?: ReferralStatusEntry[] }>('/api/referral/status', { playerId });
+  if (typeof result?.count !== 'number') return null;
+  return {
+    count: result.count,
+    referees: Array.isArray(result.referees) ? result.referees : [],
+  };
 }
