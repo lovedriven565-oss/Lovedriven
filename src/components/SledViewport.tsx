@@ -1554,6 +1554,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     let pendingPerfectLanding = false;
     const FIXED_RACE_STEP = 1 / 60;
     const MAX_RACE_FRAME_TIME = FIXED_RACE_STEP * 4;
+const MAX_ONLINE_RACE_STEPS_PER_FRAME = 8;
+const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
     const RACE_COUNTDOWN_SECONDS = 2.6;
     let raceStepAccumulator = 0;
     let onlineRaceClock = 0;
@@ -2013,7 +2015,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
       const gameplayPaused =
         propsRef.current.paused && propsRef.current.phase === 'racing' && !propsRef.current.isOnlineDuel;
-      const dt = Math.min(rawDelta, 0.05) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
+      const maxSimulationFrameTime = propsRef.current.isOnlineDuel ? MAX_ONLINE_RACE_CATCHUP_SECONDS : 0.05;
+      const dt = Math.min(rawDelta, maxSimulationFrameTime) * (hitStopActive ? 0.18 : 1) * (gameplayPaused ? 0 : 1);
       heroRiderMixer?.update(dt);
       spectatorMixers.forEach(({ mixer, placementZ }) => {
         if (placementZ - sim.z < 240) mixer.update(dt);
@@ -2267,13 +2270,29 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         }
         raceStepAccumulator = Math.min(
           raceStepAccumulator + dt,
-          MAX_RACE_FRAME_TIME
+          propsRef.current.isOnlineDuel ? MAX_ONLINE_RACE_CATCHUP_SECONDS : MAX_RACE_FRAME_TIME
         );
-        while (raceStepAccumulator >= FIXED_RACE_STEP && !sim.finished) {
+        const maxRaceStepsThisFrame = propsRef.current.isOnlineDuel
+          ? MAX_ONLINE_RACE_STEPS_PER_FRAME
+          : Math.ceil(MAX_RACE_FRAME_TIME / FIXED_RACE_STEP);
+        let raceStepsThisFrame = 0;
+        while (
+          raceStepAccumulator >= FIXED_RACE_STEP &&
+          raceStepsThisFrame < maxRaceStepsThisFrame &&
+          !sim.finished
+        ) {
+          raceStepsThisFrame += 1;
           raceStepAccumulator -= FIXED_RACE_STEP;
           captureRenderPose();
           const dt = FIXED_RACE_STEP;
           gameplayElapsed += dt;
+        const countdownWasActive = sim.countdownTimer > 0;
+        if (propsRef.current.isOnlineDuel && countdownWasActive) {
+          sim.countdownTimer = Math.min(
+            sim.countdownTimer,
+            Math.max(0, RACE_COUNTDOWN_SECONDS - onlineRaceClock)
+          );
+        }
         if (sim.countdownTimer > 0) {
           sim.countdownTimer -= dt;
           const sec = Math.ceil(sim.countdownTimer);
@@ -2282,13 +2301,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.playCountdown(false);
             hapticImpact('light');
           }
-          if (sim.countdownTimer <= 0) {
-            lockRunAssetsForGo();
-            soundEngine.playCountdown(true);
-            hapticImpact('medium');
-            setBanner('ВПЕРЁД!', 1.0);
-            setFoxLine(FOX_HOST_LINES.start, 3.2, 2);
-          }
+        }
+        if (countdownWasActive && sim.countdownTimer <= 0) {
+          lockRunAssetsForGo();
+          soundEngine.playCountdown(true);
+          hapticImpact('medium');
+          setBanner('ВПЕРЁД!', 1.0);
+          setFoxLine(FOX_HOST_LINES.start, 3.2, 2);
         }
 
         const isActive = sim.countdownTimer <= 0 && !sim.finished;

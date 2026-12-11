@@ -360,6 +360,13 @@ assert.equal(
   true,
   'airborne trick button reflects remaining flip slots instead of promising dead input'
 );
+assert.equal(
+  sledViewportSource.includes('const MAX_ONLINE_RACE_STEPS_PER_FRAME = 8;') &&
+    sledViewportSource.includes('MAX_ONLINE_RACE_CATCHUP_SECONDS') &&
+    sledViewportSource.includes('Math.max(0, RACE_COUNTDOWN_SECONDS - onlineRaceClock)'),
+  true,
+  'online races resynchronise countdown and catch up after brief tab throttling instead of soft-locking at the start'
+);
 
 assert.equal(
   sledViewportSource.includes('if (onIceRut && sim.z > 45)') &&
