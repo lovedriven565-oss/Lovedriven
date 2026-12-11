@@ -122,7 +122,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                   ×{telemetry.comboCount}
                 </span>
               )}
-              {telemetry.frostEarned > 0 && (
+              {!onlineStatus && telemetry.frostEarned > 0 && (
                 <span className="inline-flex items-center gap-0.5 text-amber-400 whitespace-nowrap">
                   +{telemetry.frostEarned}
                   <Snowflake className="h-3 w-3 min-[420px]:hidden" />

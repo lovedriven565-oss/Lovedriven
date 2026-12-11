@@ -671,6 +671,20 @@ assert.equal(
 );
 
 assert.equal(
+  raceHudSource.includes('!onlineStatus && telemetry.frostEarned > 0') &&
+    sledViewportSource.includes('if (propsRef.current.isOnlineDuel) return'),
+  true,
+  'friendly online duels do not advertise uncreditable FROST rewards during the race'
+);
+
+assert.equal(
+  sledViewportSource.includes('const frostBase = propsRef.current.isOnlineDuel') &&
+    sledViewportSource.includes('? 0'),
+  true,
+  'friendly online duel summaries carry zero currency instead of hidden uncreditable rewards'
+);
+
+assert.equal(
   postRunSource.includes('Зачёт дуэли идёт…') &&
     postRunSource.includes('место не финальное') &&
     postRunSource.includes('Не финишировал'),

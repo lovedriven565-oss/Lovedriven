@@ -1623,6 +1623,14 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       return awarded;
     };
 
+    const frostSuffix = (amount: number, style: 'plain' | 'dot' | 'paren' = 'plain') => {
+      if (propsRef.current.isOnlineDuel) return '';
+      const label = `+${amount} FROST`;
+      if (style === 'dot') return ` · ${label}`;
+      if (style === 'paren') return ` (${label})`;
+      return ` ${label}`;
+    };
+
     const recordNearMiss = (countsTowardMasteryStreak = true) => {
       sim.nearMissCount += 1;
       if (!countsTowardMasteryStreak) return;
@@ -2462,7 +2470,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 35);
                 const bonus = awardFrost(45 * sim.comboCount);
-                setBanner(`ОБГОН ДРУГА: ${r.name} +${bonus} FROST`);
+                setBanner(`ОБГОН ДРУГА: ${r.name}${frostSuffix(bonus)}`);
                 setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
                 hapticNotify('success');
@@ -2518,7 +2526,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 25);
                 const bonus = awardFrost(35 * sim.comboCount);
-                setBanner(`ОБГОН: ${g.ghost.racerName} +${bonus} FROST`);
+                setBanner(`ОБГОН: ${g.ghost.racerName}${frostSuffix(bonus)}`);
                 setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
                 hapticNotify('success');
@@ -2760,7 +2768,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 sim.camShake = 0.16;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
                 soundEngine.playLandingBoost();
-                setBanner(`ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · +${bonusFrost} FROST`);
+                setBanner(`ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ${frostSuffix(bonusFrost, 'dot')}`);
                 setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 2.8, 3);
               } else if (attemptedFlips > 0) {
                 sim.speed *= 0.82;
@@ -2815,7 +2823,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 10);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 12);
                 spawnSprayBurst(worldX, sim.y, sim.z, 12, 5.4, 3.6, sim.speed);
-                setBanner(`ВПРИТИРКУ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                setBanner(`ВПРИТИРКУ! ×${sim.comboCount}${frostSuffix(bonus, 'paren')}`, 1.0);
                 setFoxLine(FOX_HOST_LINES.nearMiss, 2.7, 1);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
@@ -2854,7 +2862,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 16);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 22);
                 spawnSprayBurst(worldX, sim.y, sim.z, 16, 6.2, 4.2, sim.speed);
-                setBanner(`ГЛЫБА ПРОНЕСЛАСЬ МИМО! +${bonus} FROST`, 1.15);
+                setBanner(`ГЛЫБА ПРОНЕСЛАСЬ МИМО!${frostSuffix(bonus)}`, 1.15);
                 setFoxLine(FOX_HOST_LINES.nearMiss, 2.7, 1);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
@@ -2888,7 +2896,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 bumpCombo();
                 const bonus = awardFrost(12 * sim.comboCount);
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
-                setBanner(`ПО САМОМУ КРАЮ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                setBanner(`ПО САМОМУ КРАЮ! ×${sim.comboCount}${frostSuffix(bonus, 'paren')}`, 1.0);
                 soundEngine.playNearMiss();
                 hapticImpact('light');
               }
@@ -2912,7 +2920,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
                 bumpCombo();
                 const bonus = awardFrost(25 * sim.comboCount);
                 sim.camShake = 0.18;
-                setBanner(`ТУРБО-РАЗГОН! ×${sim.comboCount} +${bonus} FROST`, 1.2);
+                setBanner(`ТУРБО-РАЗГОН! ×${sim.comboCount}${frostSuffix(bonus)}`, 1.2);
                 soundEngine.playBoostPad();
                 hapticImpact('heavy');
               }
@@ -2929,7 +2937,7 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
               sim.nitroCharge = Math.min(100, sim.nitroCharge + 22);
               sim.waveCharge = Math.min(100, sim.waveCharge + 18);
               sim.speed += 6.5;
-              setBanner(`ВОРОТА СКОРОСТИ ×${sim.comboCount} · +${bonus} FROST`, 1.1);
+              setBanner(`ВОРОТА СКОРОСТИ ×${sim.comboCount}${frostSuffix(bonus, 'dot')}`, 1.1);
               soundEngine.playGate(sim.comboCount);
               hapticImpact('medium');
             }
@@ -3229,14 +3237,14 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
             const finishTime = Number(sim.elapsedTime.toFixed(2));
             const rankPosition = 1 + aheadCount;
             const rankRewards = [120, 75, 45, 25, 15];
-            const duelMult = propsRef.current.isOnlineDuel && rankPosition === 1 ? 1.4 : 1;
             const starsPassBonus = propsRef.current.starsPassActive ? 1.5 : 1;
-            const frostBase = Math.round(
-              (sim.frostEarned + (rankRewards[rankPosition - 1] ?? 20)) *
-                cfg.frostMultiplier *
-                starsPassBonus *
-                duelMult
-            );
+            const frostBase = propsRef.current.isOnlineDuel
+              ? 0
+              : Math.round(
+                  (sim.frostEarned + (rankRewards[rankPosition - 1] ?? 20)) *
+                    cfg.frostMultiplier *
+                    starsPassBonus
+                );
             const squadMult = Math.min(5, propsRef.current.squadCount) * 0.1;
             const frostSquadBonus = Math.round(frostBase * squadMult);
 
