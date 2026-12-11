@@ -453,8 +453,15 @@ export default function App() {
   }, [syncReferralQuest, profileServerResolved]);
 
   useEffect(() => {
+    if (deepLink.challengeToken && !challengedGhost) {
+      showToast('Ссылка вызова повреждена — попроси друга отправить её заново');
+    }
+    // Deep-link token is read once at launch; later clearing the challenge must not re-show this error.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     initTelegramApp();
-    soundEngine.setMuted(profile.muted);
 
     if (deepLink.challengeShortId) {
       fetchShortChallenge(deepLink.challengeShortId)
@@ -465,6 +472,8 @@ export default function App() {
               setProfile((prev) => ({ ...prev, selectedTrack: ghost.trackId! }));
             }
             showToast(`Вызов загружен: ${ghost.racerName}`);
+          } else {
+            showToast('Вызов не найден или ссылка устарела');
           }
         })
         .finally(() => setChallengeDeepLinkResolved(true));

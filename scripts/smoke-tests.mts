@@ -798,6 +798,12 @@ assert.equal(
   'server finish rejection is explained inside results without floating over the modal'
 );
 assert.equal(
+  appSource.includes('Вызов не найден или ссылка устарела') &&
+    appSource.includes('Ссылка вызова повреждена'),
+  true,
+  'expired or malformed challenge links explain the failure instead of silently opening the menu'
+);
+assert.equal(
   telegramSource.includes('raw.p.length > 220') &&
     telegramSource.includes('Math.abs(sample.x) > 25') &&
     telegramSource.includes("raw.k === 'classic_wood'"),
