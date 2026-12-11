@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -533,6 +533,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
   const rebuildSledRef = useRef<((skin: SledSkinId) => void) | null>(null);
   const resetRaceRef = useRef<(() => void) | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
   const restorationKey = restoredVillageNodes.join('|');
 
   useEffect(() => {
@@ -565,10 +566,16 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const height = mount.clientHeight || window.innerHeight;
     const viewportSize = { width, height };
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = trackId === 'aurora' ? 1.24 : 1.1;
@@ -3615,6 +3622,17 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
       ref={containerRef}
       className="absolute inset-0 w-full h-full overflow-hidden touch-none cursor-grab active:cursor-grabbing"
       aria-label="3D трасса спуска на санях"
-    />
+    >
+      {webglFailed && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950 p-6 text-center">
+          <div className="max-w-xs rounded-2xl border border-sky-300/25 bg-slate-900/95 p-5 shadow-2xl">
+            <div className="font-display text-lg font-extrabold text-white">3D недоступен на этом устройстве</div>
+            <p className="mt-2 text-sm leading-snug text-slate-300">
+              Telegram или система не дали включить WebGL. Обнови приложение, закрой лишние вкладки и попробуй ещё раз.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

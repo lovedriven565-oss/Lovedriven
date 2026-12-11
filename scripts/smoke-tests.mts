@@ -756,6 +756,11 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  sledViewportSource.includes('setWebglFailed(true)') && sledViewportSource.includes('3D недоступен'),
+  true,
+  'WebGL startup failure shows a recovery message instead of a black screen'
+);
+assert.equal(
   appSource.includes('queueServerProfileSave(snapshot, retryCount + 1)') &&
     appSource.includes('JSON.stringify(latestProfileRef.current) === JSON.stringify(snapshot)'),
   true,
