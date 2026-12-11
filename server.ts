@@ -834,6 +834,9 @@ async function startServer() {
       id = makeCode(6).toLowerCase();
     }
     storedChallenges.set(id, { ghost, createdAt: Date.now() });
+    for (const [key, record] of storedChallenges.entries()) {
+      if (now - record.createdAt > CHALLENGE_TTL_MS) storedChallenges.delete(key);
+    }
     if (storedChallenges.size > 2000) {
       const oldestKey = storedChallenges.keys().next().value;
       if (oldestKey) storedChallenges.delete(oldestKey);
