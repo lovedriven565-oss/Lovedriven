@@ -276,6 +276,12 @@ assert.equal(
   'race event banners use a peripheral rail instead of blocking the centre of the track'
 );
 assert.equal(
+  raceHudSource.includes('telemetry.distance > 45 && telemetry.onIceRut') &&
+    raceHudSource.includes('telemetry.distance > 45 && telemetry.inSlipstream'),
+  true,
+  'launch zone keeps status chips quiet until the player settles into the race'
+);
+assert.equal(
   raceHudSource.includes('whitespace-nowrap') &&
     raceHudSource.includes('<span className="hidden min-[420px]:inline"> м</span>'),
   true,
