@@ -355,11 +355,11 @@ export function createIceRutTexture(maxAnisotropy: number): THREE.CanvasTexture 
 
   const grad = ctx.createLinearGradient(0, 0, w, 0);
   grad.addColorStop(0, 'rgba(14, 165, 233, 0.0)');
-  grad.addColorStop(0.14, 'rgba(56, 189, 248, 0.6)');
-  grad.addColorStop(0.3, 'rgba(186, 230, 253, 0.94)');
-  grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.98)');
-  grad.addColorStop(0.7, 'rgba(186, 230, 253, 0.94)');
-  grad.addColorStop(0.86, 'rgba(56, 189, 248, 0.6)');
+  grad.addColorStop(0.14, 'rgba(2, 132, 199, 0.82)');
+  grad.addColorStop(0.3, 'rgba(56, 189, 248, 0.92)');
+  grad.addColorStop(0.5, 'rgba(125, 211, 252, 0.94)');
+  grad.addColorStop(0.7, 'rgba(56, 189, 248, 0.92)');
+  grad.addColorStop(0.86, 'rgba(2, 132, 199, 0.82)');
   grad.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);

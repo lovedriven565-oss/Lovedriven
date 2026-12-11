@@ -262,7 +262,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                 {tutorialStep === 'steer' && '1/4 · Потяни палец влево или вправо — почувствуй кант'}
                 {tutorialStep === 'rut' && '2/4 · Теперь поймай голубую ледяную колею'}
                 {tutorialStep === 'trick' &&
-                  (telemetry.airborne ? '3/4 · В воздухе жми «Трюк 360°»' : '3/4 · Дождись трамплина и сделай трюк')}
+                  (telemetry.airborne ? '3/4 · В воздухе жми «Трюк 360°»' : '3/4 · Найди трамплин и сделай трюк')}
                 {tutorialStep === 'nitro' && '4/4 · Финальный шаг: включи Термо-Нитро'}
                 {tutorialStep === 'done' && 'Готово! Теперь держи линию и лети к финишу'}
               </div>

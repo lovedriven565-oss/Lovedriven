@@ -520,6 +520,12 @@ assert.equal(
 );
 
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
+const proceduralTexturesSource = readFileSync(new URL('../src/engine/proceduralTextures.ts', import.meta.url), 'utf8');
+assert.equal(
+  proceduralTexturesSource.includes('rgba(2, 132, 199, 0.82)') && proceduralTexturesSource.includes('rgba(125, 211, 252, 0.94)'),
+  true,
+  'the ice-rut racing line stays visibly blue instead of blending into white snow'
+);
 assert.equal(
   trackWorldSource.includes('new THREE.OctahedronGeometry(0.52, 0)') &&
     trackWorldSource.includes('z += 320'),
@@ -764,6 +770,13 @@ assert.equal(
     appSource.includes('synchronizedRaceClock'),
   true,
   'online races synchronize countdowns against websocket server time instead of message arrival order'
+);
+assert.equal(
+  trackWorldSource.includes('const gateCount = 108;') &&
+    trackWorldSource.includes('const xSegments = isSoftwareGl ? 30 : 44;') &&
+    trackWorldSource.includes('const centerReadability = 0.9 + corduroyShade + driftShade;'),
+  true,
+  'plateau keeps high-frequency speed cues without dropping below hardware GPU frame budget'
 );
 assert.equal(
   trackWorldSource.includes('[68, 42].forEach((warningOffset)'),

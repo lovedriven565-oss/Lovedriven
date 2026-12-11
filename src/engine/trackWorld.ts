@@ -175,7 +175,7 @@ export function buildTrackWorld(
 
   // 1. Continuous 3-Zone Morphing Alpine Valley Terrain Mesh
   const zSegments = isSoftwareGl ? 400 : 620;
-  const xSegments = 30;
+  const xSegments = isSoftwareGl ? 30 : 44;
   const totalWidth = 132;
   const zStart = -55;
   const zEnd = trackLength + 220;
@@ -238,9 +238,9 @@ export function buildTrackWorld(
         const tNorm = absX / TRACK_HALF_WIDTH;
         yOffset = Math.pow(tNorm, 2.4) * 1.95;
         tmpColor.copy(tmpCenter).lerp(tmpBank, tNorm * 0.36);
-        const corduroyShade = Math.sin(localX * 2.35) * 0.014;
-        const driftShade = Math.sin(z * 0.105 + localX * 0.62) * 0.018;
-        const centerReadability = 0.952 + corduroyShade + driftShade;
+        const corduroyShade = Math.sin(localX * 0.82) * 0.026;
+        const driftShade = Math.sin(z * 0.105 + localX * 0.28) * 0.034;
+        const centerReadability = 0.9 + corduroyShade + driftShade;
         tmpColor.multiplyScalar(centerReadability);
       } else {
         const cliffDist = absX - TRACK_HALF_WIDTH;
@@ -392,7 +392,7 @@ export function buildTrackWorld(
     normalMap: glacialNormalTex,
     normalScale: new THREE.Vector2(0.28, 0.28),
     emissive: trackId === 'aurora' ? 0x2dd4bf : 0x0ea5e9,
-    emissiveIntensity: trackId === 'aurora' || trackId === 'canyon' ? 0.34 : 0.16,
+    emissiveIntensity: trackId === 'aurora' || trackId === 'canyon' ? 0.34 : 0.24,
     transparent: true,
     opacity: 0.93,
     roughness: 0.06,
@@ -1075,10 +1075,10 @@ export function buildTrackWorld(
   });
 
   // 5. Slalom Gate Flags lining track shoulders (Plateau + outer guides)
-  const gateCount = 66;
+  const gateCount = 108;
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8);
   poleGeo.translate(0, 1.3, 0);
-  const flagGeo = new THREE.BoxGeometry(0.75, 0.46, 0.04);
+  const flagGeo = new THREE.BoxGeometry(0.92, 0.54, 0.04);
   flagGeo.translate(0.38, 2.25, 0);
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
