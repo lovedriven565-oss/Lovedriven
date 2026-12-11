@@ -321,6 +321,13 @@ assert.equal(
 
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
 assert.equal(
+  sledViewportSource.includes('const FIXED_RACE_STEP = 1 / 60') &&
+    sledViewportSource.includes('raceStepAccumulator') &&
+    sledViewportSource.includes('const renderAlpha = THREE.MathUtils.clamp'),
+  true,
+  'race physics uses a fixed 60 Hz step with interpolated rendering'
+);
+assert.equal(
   sledViewportSource.includes("setBanner(isDouble ? 'ВТОРОЙ ОБОРОТ! УСПЕЙ ДО СНЕГА' : 'САЛЬТО! ДОВЕРНИ ДО СНЕГА')") &&
     sledViewportSource.includes('} else if (attemptedFlips > 0) {') &&
     sledViewportSource.includes('sim.speed *= 0.82'),
@@ -474,9 +481,16 @@ assert.equal(
 );
 const workerSource = readFileSync(new URL('../cloudflare/worker.ts', import.meta.url), 'utf8');
 assert.equal(
-  workerSource.includes('q.trackId === trackId'),
+  workerSource.includes('q.trackId === trackId') && workerSource.includes('q.player.id !== player.id'),
   true,
-  'Cloudflare quick matchmaking only pairs players waiting for the same track'
+  'Cloudflare quick matchmaking pairs only same-track players and never the same profile with itself'
+);
+assert.equal(
+  serverSource.includes('q.player.id !== player.id') &&
+    serverSource.includes('Этот профиль уже участвует в комнате') &&
+    workerSource.includes('Этот профиль уже участвует в комнате'),
+  true,
+  'multiplayer rooms reject duplicate profile entries that would break roster keys and fair races'
 );
 const workerLeaveRoomSection = workerSource.slice(
   workerSource.indexOf('private leaveCurrentRoom'),

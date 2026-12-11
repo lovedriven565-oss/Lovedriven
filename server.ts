@@ -819,6 +819,10 @@ async function startServer() {
           return;
         }
         if (room.players.has(clientId)) return;
+        if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
+          sendJson(ws, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
+          return;
+        }
 
         room.players.set(clientId, {
           clientId,
@@ -859,7 +863,11 @@ async function startServer() {
         const trackId = sanitizeTrack(msg.trackId);
 
         const matchIdx = matchmakingQueue.findIndex(
-          (q) => q.clientId !== clientId && q.ws.readyState === WebSocket.OPEN && q.trackId === trackId
+          (q) =>
+            q.clientId !== clientId &&
+            q.ws.readyState === WebSocket.OPEN &&
+            q.trackId === trackId &&
+            q.player.id !== player.id
         );
 
         if (matchIdx !== -1) {

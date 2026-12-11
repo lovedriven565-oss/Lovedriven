@@ -960,6 +960,10 @@ export class MatchmakerDO {
             sendJson(server, { type: 'error', message: `Комната ${code || '—'} не найдена` });
             return;
           }
+          if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
+            sendJson(server, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
+            return;
+          }
           room.players.set(clientId, createRoomPlayer(clientId, server, player, false));
           this.clientToRoom.set(clientId, code);
           this.broadcastRoomState(room);
@@ -978,7 +982,11 @@ export class MatchmakerDO {
           const trackId = sanitizeTrack(msg.trackId);
 
           const matchIdx = this.queue.findIndex(
-            (q) => q.clientId !== clientId && q.ws.readyState === 1 && q.trackId === trackId
+            (q) =>
+              q.clientId !== clientId &&
+              q.ws.readyState === 1 &&
+              q.trackId === trackId &&
+              q.player.id !== player.id
           );
           if (matchIdx !== -1) {
             const opponent = this.queue.splice(matchIdx, 1)[0];
@@ -1157,6 +1165,10 @@ export class IceChuteRoomDO {
           }
           if (!this.sessions.has(clientId) && this.sessions.size >= 4) {
             sendJson(server, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
+            return;
+          }
+          if (Array.from(this.sessions.values()).some((p) => p.id === player.id)) {
+            sendJson(server, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
             return;
           }
           if (!this.hostId) this.hostId = player.id;
