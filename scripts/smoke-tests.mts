@@ -798,6 +798,11 @@ assert.equal(
   'server finish rejection is explained inside results without floating over the modal'
 );
 assert.equal(
+  bottomPanelsSource.includes('whitespace-nowrap text-sky-400">· +{formatRuCount'),
+  true,
+  'contract crystal rewards wrap as one unit instead of leaving an orphan separator dot'
+);
+assert.equal(
   appSource.includes('Вызов не найден или ссылка устарела') &&
     appSource.includes('Ссылка вызова повреждена'),
   true,

@@ -859,8 +859,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="text-amber-400">+{q.rewardFrost} FROST</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-sky-400">+{formatRuCount(q.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}</span>
+                      <span className="whitespace-nowrap text-sky-400">· +{formatRuCount(q.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}</span>
                     </div>
                     <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                       <div className="h-full bg-sky-400" style={{ width: `${pct}%` }} />
