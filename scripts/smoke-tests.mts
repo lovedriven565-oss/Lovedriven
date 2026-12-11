@@ -798,6 +798,12 @@ assert.equal(
   'server finish rejection is explained inside results without floating over the modal'
 );
 assert.equal(
+  TRACK_CONFIGS.canyon.difficultyLabel === 'Эксперт' &&
+    TRACK_CONFIGS.village.difficultyLabel === 'Лёгкий',
+  true,
+  'track cards use comparable difficulty labels instead of repeating biome names'
+);
+assert.equal(
   bottomPanelsSource.includes('whitespace-nowrap text-sky-400">· +{formatRuCount'),
   true,
   'contract crystal rewards wrap as one unit instead of leaving an orphan separator dot'
