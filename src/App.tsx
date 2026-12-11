@@ -83,6 +83,7 @@ function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): Live
     inSlipstream: false,
     slipstreamTargetName: null,
     airborne: false,
+    flipsDoneThisJump: 0,
     tricksDone: 0,
     overtakes: 0,
     frostEarned: 0,

@@ -38,7 +38,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
   const inputsLocked = paused || telemetry.countdown > 0;
   const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
-  const actionReady = !inputsLocked && (telemetry.airborne || canBoost);
+  const trickSlotsOpen = telemetry.airborne && telemetry.flipsDoneThisJump < 2;
+  const actionReady = !inputsLocked && (trickSlotsOpen || canBoost);
   const waveReady = !inputsLocked && telemetry.waveCharge >= 100;
   const aheadLeader = telemetry.gapMeters >= 0;
   const bannerIsPenalty = telemetry.bannerEvent
@@ -356,7 +357,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             onClick={onTriggerAction}
             disabled={!actionReady}
             className={`pointer-events-auto min-h-[64px] min-w-[92px] min-[420px]:min-w-[128px] sm:min-w-[142px] px-2.5 min-[420px]:px-4 py-3 rounded-2xl font-display font-bold text-[11px] min-[420px]:text-sm flex items-center justify-center gap-1.5 min-[420px]:gap-2 transition-transform active:scale-95 whitespace-nowrap shrink-0 border ${
-              telemetry.airborne && !inputsLocked
+              trickSlotsOpen && !inputsLocked
                 ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
                 : canBoost && !inputsLocked
                   ? 'bg-sky-400 text-slate-950 border-sky-200 shadow-lg'
@@ -371,7 +372,11 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             ) : telemetry.airborne ? (
               <>
                 <RotateCw className="w-5 h-5" />
-                Трюк 360°
+                {telemetry.flipsDoneThisJump === 0
+                  ? 'Трюк 360°'
+                  : telemetry.flipsDoneThisJump === 1
+                    ? '2-й оборот'
+                    : 'Сальто идёт'}
               </>
             ) : (
               <>

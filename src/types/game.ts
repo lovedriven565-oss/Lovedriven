@@ -134,6 +134,7 @@ export interface LiveTelemetry {
   inSlipstream: boolean;
   slipstreamTargetName: string | null;
   airborne: boolean;
+  flipsDoneThisJump: number;
   tricksDone: number;
   overtakes: number;
   frostEarned: number;

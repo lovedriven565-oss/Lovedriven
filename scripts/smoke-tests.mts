@@ -354,6 +354,14 @@ assert.equal(
 
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
 assert.equal(
+  raceHudSource.includes('telemetry.flipsDoneThisJump < 2') &&
+    raceHudSource.includes("? '2-й оборот'") &&
+    sledViewportSource.includes('flipsDoneThisJump: sim.flipsDoneThisJump'),
+  true,
+  'airborne trick button reflects remaining flip slots instead of promising dead input'
+);
+
+assert.equal(
   sledViewportSource.includes('if (onIceRut && sim.z > 45)') &&
     sledViewportSource.includes('if (inSlipstream && !sim.wasInSlipstream && sim.z > 45)'),
   true,
