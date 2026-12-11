@@ -645,6 +645,7 @@ export class MatchmakerDO {
       p.emote = null;
     });
 
+    this.broadcastRoomState(room);
     this.broadcastRoom(room, {
       type: 'race:start',
       code: room.code,
@@ -1297,6 +1298,7 @@ export class IceChuteRoomDO {
                 sp.invalidTelemetry = false;
                 sp.lastFrostWaveAt = undefined;
               });
+              this.broadcastRoomState(roomCode);
               this.broadcastAll({
                 type: 'race:start',
                 code: roomCode,

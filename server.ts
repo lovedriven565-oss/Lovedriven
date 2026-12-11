@@ -544,6 +544,7 @@ function tryStartRoomRace(room: Room) {
     p.emote = null;
   });
 
+  broadcastRoomState(room);
   broadcastRoom(room, {
     type: 'race:start',
     code: room.code,

@@ -731,6 +731,14 @@ assert.equal(
 );
 
 assert.equal(
+  serverSource.includes("broadcastRoomState(room);\n  broadcastRoom(room, {\n    type: 'race:start'") &&
+    workerSource.includes("this.broadcastRoomState(room);\n    this.broadcastRoom(room, {\n      type: 'race:start'") &&
+    workerSource.includes("this.broadcastRoomState(roomCode);\n              this.broadcastAll({\n                type: 'race:start'"),
+  true,
+  'race start publishes a racing room state before the start signal so clients can detect departures and recovery'
+);
+
+assert.equal(
   postRunSource.includes('Зачёт дуэли идёт…') &&
     postRunSource.includes('место не финальное') &&
     postRunSource.includes('Не финишировал'),
