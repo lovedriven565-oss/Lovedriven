@@ -139,7 +139,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-slate-950/75 p-4">
+    <div className="tg-safe-bottom absolute inset-0 z-30 flex items-end justify-center bg-slate-950/75 p-4 sm:items-center">
       <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b1528] shadow-2xl">
         <div className="sheet-scroll min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">

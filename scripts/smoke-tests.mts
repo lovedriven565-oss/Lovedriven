@@ -308,7 +308,9 @@ assert.equal(
 );
 assert.equal(postRunSource.includes('rewardNotice'), true, 'finish rewards render inside the results flow');
 assert.equal(
-  postRunSource.includes('flex-col overflow-hidden') && !postRunSource.includes('sticky bottom-0'),
+  postRunSource.includes('flex-col overflow-hidden') &&
+    postRunSource.includes('tg-safe-bottom absolute inset-0') &&
+    !postRunSource.includes('sticky bottom-0'),
   true,
   'post-run actions stay visible in a real footer instead of covering scrollable rewards'
 );
