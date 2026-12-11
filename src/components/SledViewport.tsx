@@ -1334,7 +1334,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     snowParticles.frustumCulled = false;
     scene.add(snowParticles);
 
-    const sprayCount = 112;
+    const sprayCount = 84;
     const sprayPos = new Float32Array(sprayCount * 3);
     const sprayVel = new Float32Array(sprayCount * 3);
     const sprayLife = new Float32Array(sprayCount);
@@ -3067,15 +3067,15 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           streakGeo.attributes.position.needsUpdate = true;
 
           // Snow spray behind sled
-          sprayMat.size = 0.22 + speedNorm * 0.11 + (boostHot ? 0.06 : 0);
-          sprayMat.opacity = 0.23 + speedNorm * 0.09 + (boostHot ? 0.06 : 0);
+          sprayMat.size = 0.17 + speedNorm * 0.075 + (boostHot ? 0.045 : 0);
+          sprayMat.opacity = 0.17 + speedNorm * 0.065 + (boostHot ? 0.045 : 0);
           for (let i = 0; i < sprayCount; i++) {
             sprayLife[i] -= dt * 2.4;
             if (sprayLife[i] <= 0 && !sim.airborne && sim.speed > 8) {
               sprayLife[i] = 0.46 + Math.random() * 0.42;
               const sideSign = i % 2 === 0 ? -1 : 1;
-              sprayPos[i * 3] = worldX + sideSign * (0.76 + Math.random() * 0.34);
-              sprayPos[i * 3 + 1] = sim.y + 0.16;
+              sprayPos[i * 3] = worldX + sideSign * (0.88 + Math.random() * 0.42);
+              sprayPos[i * 3 + 1] = sim.y + 0.11;
               sprayPos[i * 3 + 2] = sim.z - 0.72;
               sprayVel[i * 3] = sideSign * (2.5 + speedNorm * 1.7 + Math.random() * 1.2) - sim.vx * 0.22;
               sprayVel[i * 3 + 1] = 1.35 + speedNorm * 1.05 + Math.random() * (2.1 + speedNorm * 1.0);

@@ -358,6 +358,13 @@ assert.equal(
   'launch assist does not pay combo rewards or shout feedback before the race settles'
 );
 assert.equal(
+  sledViewportSource.includes('const sprayCount = 84') &&
+    sledViewportSource.includes('sprayMat.size = 0.17 + speedNorm * 0.075') &&
+    sledViewportSource.includes('sideSign * (0.88 + Math.random() * 0.42)'),
+  true,
+  'snow spray stays lateral and fine-grained instead of forming central white blobs'
+);
+assert.equal(
   sledViewportSource.includes('const FIXED_RACE_STEP = 1 / 60') &&
     sledViewportSource.includes('raceStepAccumulator') &&
     sledViewportSource.includes('const renderAlpha = THREE.MathUtils.clamp'),
@@ -435,7 +442,7 @@ assert.equal(
 );
 assert.equal(
   sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
-    sledViewportSource.includes('sprayMat.size = 0.22 + speedNorm * 0.11') &&
+    sledViewportSource.includes('sprayMat.size = 0.17 + speedNorm * 0.075') &&
     sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),
   true,
   'snow particles stay out of the near-camera centre and spray cannot blob into the racing line'
