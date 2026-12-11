@@ -768,6 +768,13 @@ assert.equal(
   'race keyboard controls cannot double-trigger focused buttons, scroll the page, or steal typing from room inputs'
 );
 assert.equal(
+  sledViewportSource.includes('sim.nitroCharge >= NITRO_ACTIVATION_COST') &&
+    sledViewportSource.includes('sim.nitroCharge - NITRO_ACTIVATION_COST') &&
+    raceHudSource.includes('telemetry.nitroCharge >= NITRO_ACTIVATION_COST'),
+  true,
+  'nitro button threshold and deducted cost use the same value instead of silently draining the meter'
+);
+assert.equal(
   sledViewportSource.includes('export const SledViewport = React.memo(SledViewportComponent);'),
   true,
   'the imperative 3D viewport is memoized so 20Hz HUD telemetry does not re-render the canvas shell'

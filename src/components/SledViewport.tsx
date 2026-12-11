@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   SLED_SKINS,
+  NITRO_ACTIVATION_COST,
   TRACK_CONFIGS,
   TRACK_HALF_WIDTH,
   ZONE_LABELS,
@@ -1904,12 +1905,12 @@ const MAX_ONLINE_RACE_CATCHUP_SECONDS = 30;
         return;
       }
 
-      if (sim.nitroCharge >= 35 && sim.nitroTimer <= 0) {
+      if (sim.nitroCharge >= NITRO_ACTIVATION_COST && sim.nitroTimer <= 0) {
         const boosterLevel = propsRef.current.isOnlineDuel ? 1 : propsRef.current.upgrades.booster;
         const boostDuration = 1.85 + (boosterLevel - 1) * 0.38;
         sim.nitroTimer = boostDuration;
         sim.nitroActivations += 1;
-        sim.nitroCharge = Math.max(0, sim.nitroCharge - 50);
+        sim.nitroCharge = Math.max(0, sim.nitroCharge - NITRO_ACTIVATION_COST);
         sim.speed += 4.5;
         sim.camShake = 0.3;
         setBanner('ТЕРМО-БУСТ!');

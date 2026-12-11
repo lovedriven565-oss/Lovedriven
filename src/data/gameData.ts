@@ -19,6 +19,7 @@ import {
 
 export const PROFILE_SCHEMA_VERSION = 3;
 export const TRACK_LENGTH = 2600;
+export const NITRO_ACTIVATION_COST = 35;
 export const TRACK_HALF_WIDTH = 14.5;
 
 export const ZONE_LABELS: Record<ZonePhase, string> = {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Flame, Pause, Play, RotateCw, Snowflake, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { NITRO_ACTIVATION_COST } from '../data/gameData';
 import { LiveTelemetry } from '../types/game';
 import type { TutorialStep } from '../utils/tutorial';
 
@@ -39,7 +40,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const [confirmExit, setConfirmExit] = React.useState(false);
   const progressPct = Math.min(100, (telemetry.distance / telemetry.totalDistance) * 100);
   const inputsLocked = paused || telemetry.countdown > 0;
-  const canBoost = telemetry.nitroCharge >= 35 && !telemetry.nitroActive;
+  const canBoost = telemetry.nitroCharge >= NITRO_ACTIVATION_COST && !telemetry.nitroActive;
   const trickSlotsOpen = telemetry.airborne && telemetry.flipsDoneThisJump < 2;
   const actionReady = !inputsLocked && (trickSlotsOpen || canBoost);
   const waveReady = !inputsLocked && telemetry.waveCharge >= 100;
