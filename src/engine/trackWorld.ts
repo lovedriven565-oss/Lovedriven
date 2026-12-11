@@ -286,7 +286,7 @@ export function buildTrackWorld(
   const terrainMat = new THREE.MeshStandardMaterial({
     map: snowTex,
     normalMap: snowNormalTex,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    normalScale: new THREE.Vector2(0.24, 0.24),
     roughnessMap: snowRoughnessTex,
     vertexColors: true,
     roughness: trackId === 'aurora' ? 0.72 : 0.78,
@@ -1359,7 +1359,7 @@ export function buildTrackWorld(
       -TRACK_HALF_WIDTH + 2.2,
       TRACK_HALF_WIDTH - 2.2
     );
-    [32, 22].forEach((warningOffset) => {
+    [52, 36].forEach((warningOffset) => {
       hazardChevronCandidates.push({
         z: z - warningOffset,
         localX: safeLocalX,

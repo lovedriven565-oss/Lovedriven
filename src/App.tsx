@@ -734,12 +734,16 @@ export default function App() {
     const club = buildClubGhosts(activeTrackSeed, profile.selectedTrack);
     const masterGhost = profile.masterGhosts?.[profile.selectedTrack];
     const list: GhostRun[] = [];
+    const hasSpecialGhost = Boolean(
+      (challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)) ||
+        (masterGhost && masterGhost.seed === activeTrackSeed)
+    );
     if (challengedGhost && (!challengedGhost.trackId || challengedGhost.trackId === profile.selectedTrack)) {
       list.push(challengedGhost);
     } else if (masterGhost && masterGhost.seed === activeTrackSeed) {
       list.push({ ...masterGhost, racerName: 'Твой рекорд' });
     }
-    list.push(...club);
+    list.push(...(hasSpecialGhost && club.length >= 4 ? [...club.slice(0, 2), club[club.length - 1]] : club));
     return list.slice(0, 4);
   }, [isOnlineRaceActive, activeTrackSeed, profile.selectedTrack, challengedGhost, profile.masterGhosts]);
 

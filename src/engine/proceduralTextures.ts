@@ -58,7 +58,7 @@ export function createSnowAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
 
   // Crisp corduroy / groomed ski-slope lines + wind-swept drifts
   for (let x = 0; x < size; x += 8) {
-    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.18)' : 'rgba(255, 255, 255, 0.24)';
+    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.055)' : 'rgba(255, 255, 255, 0.075)';
     ctx.fillRect(x, 0, 4, size);
   }
 
@@ -103,7 +103,7 @@ export function createSnowNormalTexture(maxAnisotropy: number): THREE.DataTextur
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const wave1 = Math.sin((y / size) * Math.PI * 10 + Math.sin((x / size) * Math.PI * 4) * 1.4);
-      const corduroy = Math.sin((x / size) * Math.PI * 32) * 0.35;
+      const corduroy = Math.sin((x / size) * Math.PI * 12) * 0.28;
       const grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
       heightMap[y * size + x] = wave1 * 0.45 + corduroy + grain * 0.12;
     }

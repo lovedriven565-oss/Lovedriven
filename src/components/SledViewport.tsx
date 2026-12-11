@@ -1273,7 +1273,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const mat = new THREE.MeshBasicMaterial({
         color: trackId === 'aurora' ? 0x5eead4 : 0xbae6fd,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -1990,7 +1990,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       for (let i = 0; i < trailNodes; i++) {
         const sample = trailHistory[Math.min(i, count - 1)];
         const cx = isLeft ? sample.lx : sample.rx;
-        const halfW = 0.085 * (1 - (i / trailNodes) * 0.55);
+        const halfW = 0.058 * (1 - (i / trailNodes) * 0.62);
         const base = i * 6;
         trail.pos[base] = cx - halfW;
         trail.pos[base + 1] = sample.y + 0.16;
@@ -3177,7 +3177,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
             const finishTime = Number(sim.elapsedTime.toFixed(2));
             const rankPosition = 1 + aheadCount;
-            const rankRewards = [120, 75, 45, 25];
+            const rankRewards = [120, 75, 45, 25, 15];
             const duelMult = propsRef.current.isOnlineDuel && rankPosition === 1 ? 1.4 : 1;
             const starsPassBonus = propsRef.current.starsPassActive ? 1.5 : 1;
             const frostBase = Math.round(
@@ -3350,7 +3350,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const shakeY = shakeAmp > 0.01 ? (Math.random() - 0.5) * shakeAmp : 0;
         const desiredCamPos = _vecA.set(
           renderWorldX - renderVx * 0.04 + countdownMix * 0.55 + shakeX,
-          renderY + camUp + shakeY,
+          renderY + camUp + renderAirLift * 0.42 + shakeY,
           renderZ - camBack
         );
         camera.position.lerp(desiredCamPos, 1 - Math.exp(-10 * renderDt));
@@ -3358,7 +3358,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         const aheadY = trackElevationY(renderZ + 20, trackWorld.curve);
         const lookTarget = _vecB.set(
           trackCenterX(renderZ + 20, trackWorld.curve) * 0.14 + renderWorldX * 0.86,
-          aheadY + 1.45 + renderAirLift * 0.55,
+          aheadY + 1.45 + renderAirLift * 0.78,
           renderZ + 20
         );
         camera.lookAt(lookTarget);

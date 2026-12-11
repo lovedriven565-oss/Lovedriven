@@ -372,6 +372,12 @@ assert.equal(
   'launch acceleration ramps physically instead of snapping to top speed after GO'
 );
 assert.equal(
+  sledViewportSource.includes('renderY + camUp + renderAirLift * 0.42 + shakeY') &&
+    sledViewportSource.includes('aheadY + 1.45 + renderAirLift * 0.78'),
+  true,
+  'airborne camera follows big jumps without pushing the rider into the HUD'
+);
+assert.equal(
   sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
     sledViewportSource.includes('sprayMat.size = 0.22 + speedNorm * 0.11') &&
     sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),
@@ -397,7 +403,7 @@ assert.equal(
 const trackWorldSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
-    trackWorldSource.includes('[32, 22].forEach') &&
+    trackWorldSource.includes('[52, 36].forEach') &&
     trackWorldSource.includes('blockedByRock') &&
     trackWorldSource.includes('candidate.direction * 1.65'),
   true,

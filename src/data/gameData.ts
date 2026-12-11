@@ -719,6 +719,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
     finishTime: number;
     rutFollow: number;
     phaseOffset: number;
+    paceExponent?: number;
   }> = [
     {
       id: 'ghost_club_1',
@@ -755,6 +756,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
       finishTime: Number((52.5 * timeScale).toFixed(2)),
       rutFollow: 0.38,
       phaseOffset: 3.8,
+      paceExponent: 0.9,
     },
   ];
 
@@ -764,7 +766,7 @@ export function buildClubGhosts(seedStr: string, trackId: TrackModeId = 'glacier
     for (let i = 0; i <= steps; i++) {
       const frac = i / steps;
       const t = frac * sp.finishTime;
-      const zFrac = Math.pow(frac, 1.03);
+      const zFrac = Math.pow(frac, sp.paceExponent ?? 1.03);
       const z = zFrac * cfg.length;
       const rutX = iceRutOffsetX(z, p);
       const wobble = Math.sin(frac * 18 + sp.phaseOffset) * (1.8 * (1 - sp.rutFollow * 0.7));
