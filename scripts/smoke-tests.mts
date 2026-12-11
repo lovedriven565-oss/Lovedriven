@@ -798,6 +798,12 @@ assert.equal(
   'server finish rejection is explained inside results without floating over the modal'
 );
 assert.equal(
+  workerSource.includes("storedChallengeEntries.size >= 2000") &&
+    workerSource.includes('createdAt: now,'),
+  true,
+  'Cloudflare challenge storage keeps the same bounded footprint as the Node backend'
+);
+assert.equal(
   serverSource.includes('Telegram challenge auth failed') &&
     workerSource.includes('Telegram challenge auth failed') &&
     telegramSource.includes("headers['X-Telegram-Init-Data'] = initData") &&

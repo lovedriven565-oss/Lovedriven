@@ -968,10 +968,34 @@ export class MatchmakerDO {
       if (Math.random() < 0.05) {
         await this.cleanupExpiredChallenges();
       }
+      const now = Date.now();
+      const storedChallengeEntries = await this.state.storage.list({ prefix: 'ch_' });
+      if (storedChallengeEntries.size >= 2000) {
+        let expiredCount = 0;
+        let oldestKey: string | null = null;
+        let oldestCreatedAt = Number.POSITIVE_INFINITY;
+        for (const [key, value] of storedChallengeEntries.entries()) {
+          const record = value as { expiresAt?: unknown; createdAt?: unknown } | null;
+          const expiresAt = typeof record?.expiresAt === 'number' ? record.expiresAt : 0;
+          const createdAt =
+            typeof record?.createdAt === 'number' ? record.createdAt : Math.max(0, expiresAt - CHALLENGE_TTL_MS);
+          if (expiresAt <= now) {
+            expiredCount += 1;
+            await this.state.storage.delete(key);
+          } else if (createdAt < oldestCreatedAt) {
+            oldestCreatedAt = createdAt;
+            oldestKey = key;
+          }
+        }
+        if (storedChallengeEntries.size - expiredCount >= 2000 && oldestKey) {
+          await this.state.storage.delete(oldestKey);
+        }
+      }
       const id = makeCode(6).toLowerCase();
       await this.state.storage.put(`ch_${id}`, {
         ghost,
-        expiresAt: Date.now() + CHALLENGE_TTL_MS,
+        createdAt: now,
+        expiresAt: now + CHALLENGE_TTL_MS,
       });
       return Response.json({ id: `c_${id}` });
     }
