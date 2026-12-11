@@ -940,7 +940,7 @@ export function buildTrackWorld(
     const tunnelYaw = trackTangentYaw(2430);
     for (let z = 2258; z <= 2602; z += 38) {
       const matrix = new THREE.Matrix4().makeRotationY(tunnelYaw);
-      matrix.setPosition(trackCenterX(z, curve), trackElevationY(z, curve) - 1.9, z);
+      matrix.setPosition(trackCenterX(z, curve), trackElevationY(z, curve) - 2.6, z);
       crystalTunnelMatrices.push(matrix);
     }
   }
@@ -1507,6 +1507,7 @@ export function buildTrackWorld(
 
   const rampPlacements: Array<{ x: number; y: number; z: number }> = [];
   for (let rz = 270; rz < trackLength - 180; rz += cfg.rampSpacing) {
+    if (trackId === 'expedition' && rz > 2200 && rz < 2640) continue;
     const cx = trackCenterX(rz, curve);
     const rx = (rng() - 0.5) * 11;
     const wx = cx + rx;
@@ -1618,6 +1619,7 @@ export function buildTrackWorld(
     const z = 620 + rng() * (trackLength - 720);
     if (ramps.some((r) => Math.abs(r.z - z) < 28)) continue;
     if (Math.abs(z - canyonGateZ) < 38) continue;
+    if (trackId === 'expedition' && z > 2215 && z < 2635) continue;
 
     const cx = trackCenterX(z, curve);
     const rutX = iceRutOffsetX(z, curve);
@@ -2012,6 +2014,7 @@ export function buildTrackWorld(
     const rz = 620 + (i / rollingCount) * (trackLength - 820);
     if (ramps.some((r) => Math.abs(r.z - rz) < 35)) continue;
     if (Math.abs(rz - canyonGateZ) < 45) continue;
+    if (trackId === 'expedition' && rz > 2200 && rz < 2640) continue;
     const cx = trackCenterX(rz, curve);
     const wy = trackElevationY(rz, curve);
     const mesh = new THREE.Mesh(snowballGeo, snowballMat);
