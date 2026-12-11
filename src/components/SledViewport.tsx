@@ -889,21 +889,31 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
       }
     };
 
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.alpineChalet, 5.2, trackWorld.alpineChaletMatrices, 0);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.skiLiftTower, 8.4, trackWorld.skiLiftTowerMatrices, 350);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.treeGrove, 4.8, trackWorld.treeGroveMatrices, 700);
-    loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
+    if (trackId !== 'expedition') {
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.alpineChalet, 5.2, trackWorld.alpineChaletMatrices, 0);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.skiLiftTower, 8.4, trackWorld.skiLiftTowerMatrices, 350);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.treeGrove, 4.8, trackWorld.treeGroveMatrices, 700);
+      loadScenicDecor(GLB_ASSET_PATHS.canyonGate, 11, trackWorld.canyonGateMatrix, 1.15);
+    }
     if (trackId === 'expedition') {
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionPineSet, 13.5, trackWorld.expeditionPineMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionTreeArch, 22, trackWorld.expeditionTreeArchMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionCliffKit, 10.5, trackWorld.expeditionCliffMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionFrozenLake, 5.2, trackWorld.expeditionFrozenLakeMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceCrystals, 8, trackWorld.expeditionCrystalMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceCave, 17, trackWorld.expeditionIceCaveMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionFrozenWaterfall, 30, trackWorld.expeditionFrozenWaterfallMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabGlacier, 20, trackWorld.grabGlacierMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabMountainRange, 42, trackWorld.grabMountainRangeMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabCanyonWall, 22, trackWorld.grabCanyonWallMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabCliffFace, 18, trackWorld.grabCliffFaceMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabCaveEntrance, 24, trackWorld.grabCaveEntranceMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabRockArch, 22, trackWorld.grabRockArchMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabIceberg, 13, trackWorld.grabIcebergMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabWaterfall, 26, trackWorld.grabWaterfallMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionGrabSnowDrift, 2.5, trackWorld.grabSnowDriftMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineGrandFir, 13, trackWorld.alpineGrandFirMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineWindsweptPine, 8.5, trackWorld.alpineWindsweptPineMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineSnowbank, 2.1, trackWorld.alpineSnowbankMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineRockOutcrop, 6, trackWorld.alpineRockOutcropMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineIceCrystal, 4.5, trackWorld.alpineIceCrystalMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineFootbridge, 5.2, trackWorld.alpineFootbridgeMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineGuesthouse, 9, trackWorld.alpineGuesthouseMatrices, -1);
+      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionAlpineChalet, 7, trackWorld.alpineEvergreenChaletMatrices, -1);
       loadStaticScenicSet(GLB_ASSET_PATHS.expeditionIceBridge, 13, trackWorld.expeditionIceBridgeMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionMountainPeak, 90, trackWorld.expeditionMountainPeakMatrices, -1);
-      loadStaticScenicSet(GLB_ASSET_PATHS.expeditionRidgeViewpoint, 8.5, trackWorld.expeditionRidgeViewpointMatrices, -1);
     } else {
       loadScenicDecor(GLB_ASSET_PATHS.frozenWaterfall, 18, trackWorld.frozenWaterfallMatrix, 1, 1200);
       loadScenicDecor(GLB_ASSET_PATHS.iceBridge, 12, trackWorld.iceBridgeMatrix, 1.3, 1800);
@@ -911,14 +921,16 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
     }
     loadInstancedScenicDecor(GLB_ASSET_PATHS.snowBarricade, 1.15, trackWorld.snowBarricadeMatrices, 2100);
     loadCrystalClusters(2400);
-    loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
-    loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
+    if (trackId !== 'expedition') {
+      loadScenicDecor(GLB_ASSET_PATHS.clockTower, 11.5, trackWorld.clockTowerMatrix, 1, 4200);
+      loadScenicDecor(GLB_ASSET_PATHS.cocoaFire, 2, trackWorld.cocoaFireMatrix, 1, 5000);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.villageLantern, 3.3, trackWorld.villageLanternMatrices, 6200);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.snowman, 1.35, trackWorld.snowmanMatrices, 6800);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.marketStall, 2.75, trackWorld.marketStallMatrices, 7200);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.villageClutter, 2.1, trackWorld.villageClutterMatrices, 7400);
+      loadInstancedScenicDecor(GLB_ASSET_PATHS.villageTree, 3.7, trackWorld.villageTreeMatrices, 7600);
+    }
     loadScenicDecor(GLB_ASSET_PATHS.finishPodium, 3.2, trackWorld.finishPodiumMatrix, 1, 5600);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.villageLantern, 3.3, trackWorld.villageLanternMatrices, 6200);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.snowman, 1.35, trackWorld.snowmanMatrices, 6800);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.marketStall, 2.75, trackWorld.marketStallMatrices, 7200);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.villageClutter, 2.1, trackWorld.villageClutterMatrices, 7400);
-    loadInstancedScenicDecor(GLB_ASSET_PATHS.villageTree, 3.7, trackWorld.villageTreeMatrices, 7600);
 
     // Scratch colors for zero-allocation per-frame atmosphere interpolation
     const fogExp = scene.fog as THREE.FogExp2;

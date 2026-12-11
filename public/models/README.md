@@ -1,6 +1,6 @@
-# 3D-модели (.glb) из Mesh AI / Meshy
+# 3D-модели (.glb)
 
-Сюда можно положить оптимизированные `.glb` модели, чтобы заменить или дополнить процедурные 3D-объекты в движке с помощью `src/engine/glbAssets.ts` (`loadNormalizedGlbModel`).
+Здесь лежат оптимизированные `.glb` модели, которые заменяют или дополняют процедурные 3D-объекты в движке через `src/engine/glbAssets.ts` (`loadNormalizedGlbModel`). Источники: Meshy/T3 для hero-объектов игры и проверенные free/CC0 online asset libraries для экспериментальной трассы Expedition.
 
 ## Рекомендуемые слоты
 
@@ -35,21 +35,31 @@
 - Текстуры: `256x256` для мелких scenic/props и `512x512` для hero/focal assets (PBR BaseColor + Roughness + Normal); 1024 допускается только после отдельной проверки VRAM.
 - Ориентация: `Y-up`, передняя часть направлена вдоль `+Z`.
 
-## Winter Wonderland / экспериментальная трасса Expedition
+## Экспериментальная трасса Expedition: источники ассетов
 
-Файлы `expedition_*.glb` — выбранные и адаптированные под игру модели из бесплатного набора Shuriken Studio **Winter Wonderland** (`https://shuriken.studio/kits/winter-wonderland`). Они не являются самостоятельным asset pack проекта: используются только как встроенные scenic-объекты экспериментальной трассы, были выборочно сокращены, объединены и meshopt-оптимизированы под Telegram WebView.
+Для Expedition используются только выбранные и адаптированные под сцену модели, а не исходные asset pack'и целиком. Все файлы прошли уменьшение геометрии/текстур и meshopt compression; зелёные летние участки Grab3D дополнительно перекрашены в снежную палитру перед экспортом.
 
-Источник и условия сохранены в `winter_wonderland_LICENSE.txt`. Лицензия разрешает использование и изменение моделей внутри проектов, включая коммерческие, без обязательного кредита; при этом модели нельзя распространять отдельно как пакет/библиотеку ассетов, выдавать за собственные или утверждать endorsement Shuriken Studio.
+### Shuriken Studio Winter Wonderland
+
+`expedition_ice_bridge.glb` — выбранная адаптированная модель из бесплатного набора Shuriken Studio **Winter Wonderland** (`https://shuriken.studio/kits/winter-wonderland`). Источник и условия сохранены в `winter_wonderland_LICENSE.txt`. Лицензия разрешает использование и изменение моделей внутри проектов, включая коммерческие, без обязательного кредита; при этом модели нельзя распространять отдельно как пакет/библиотеку ассетов, выдавать за собственные или утверждать endorsement Shuriken Studio.
+
+### Grab3D Cozy Terrain Kit
+
+Файлы `expedition_grab_*.glb` — выбранные модели из **Grab3D Cozy Terrain Kit** (`https://grab3d.com/kits/cozy-terrain/`), CC0 1.0, direct download без аккаунта. По metadata Grab3D это procedural geometry/textures: генеративный AI не создавал саму геометрию или текстуры напрямую, хотя generator scripts написаны с помощью AI coding assistant. Условия и origin disclosure сохранены в `grab3d_LICENSE.txt`.
 
 Используемые слоты:
 
-- `expedition_frozen_lake.glb` — scenic-остров замёрзшего озера у открытого ледяного участка.
-- `expedition_ice_bridge.glb` — высокий ледяной мост над трассой.
-- `expedition_frozen_waterfall.glb` — замёрзший водопад на стене коридора.
-- `expedition_cliff_kit.glb` — низкополигональные скальные группы горного коридора.
-- `expedition_ice_cave.glb` — проезд через ледяную пещеру/грот.
-- `expedition_mountain_peak.glb` — монументальная вершина финальной визуальной перспективы.
-- `expedition_pine_set.glb` — низкополигональные снежные хвойные группы тимберлайна.
-- `expedition_ice_crystals.glb` — вспомогательные ледяные кристаллы коридора.
-- `expedition_tree_arch.glb` — деревянно-ёлочная арка раннего участка.
-- `expedition_ridge_viewpoint.glb` — сценическая точка вершинного хребта у финиша.
+- `expedition_grab_glacier.glb` — крупный ледник с трещинами и meltwater lake у открытого ледяного участка.
+- `expedition_grab_mountain_range.glb` — дальняя горная цепь для визуальной перспективы.
+- `expedition_grab_canyon_wall.glb` и `expedition_grab_cliff_face.glb` — террасированные стены скального коридора.
+- `expedition_grab_cave_entrance.glb` — вход/выход ледяной пещеры.
+- `expedition_grab_rock_arch.glb` — природная каменная арка над трассой.
+- `expedition_grab_iceberg.glb` — icebergs на замёрзшем озере.
+- `expedition_grab_waterfall.glb` — крупный stylized waterfall/cascade в ущелье.
+- `expedition_grab_snow_drift.glb` — ветровые снежные наметы у кромки трассы.
+
+### 3DAssets.dev Alpine Snow Village
+
+Файлы `expedition_alpine_*.glb` — выбранные модели из **Alpine Snow Village** (`https://3dassets.dev/packs/alpine-snow-village`), CC0 1.0. Примечание по AI-assisted origin сохранено в `3dassets_CC0_LICENSE.txt`.
+
+Используются grand alpine fir, windswept pine, sculpted snowbank, snowy rock outcrop, ice crystal cluster, arched timber footbridge, mountain guesthouse и chalet для более плотного тимберлайна и отличного от базовых карт вершинного лагеря.

@@ -110,16 +110,24 @@ export interface TrackWorld {
   finishPodiumMatrix: THREE.Matrix4;
   crystalClusterMatrices: THREE.Matrix4[];
   iceGuardianMatrix: THREE.Matrix4;
-  expeditionFrozenLakeMatrices: THREE.Matrix4[];
   expeditionIceBridgeMatrices: THREE.Matrix4[];
-  expeditionFrozenWaterfallMatrices: THREE.Matrix4[];
-  expeditionCliffMatrices: THREE.Matrix4[];
-  expeditionIceCaveMatrices: THREE.Matrix4[];
-  expeditionMountainPeakMatrices: THREE.Matrix4[];
-  expeditionPineMatrices: THREE.Matrix4[];
-  expeditionCrystalMatrices: THREE.Matrix4[];
-  expeditionTreeArchMatrices: THREE.Matrix4[];
-  expeditionRidgeViewpointMatrices: THREE.Matrix4[];
+  grabGlacierMatrices: THREE.Matrix4[];
+  grabMountainRangeMatrices: THREE.Matrix4[];
+  grabCanyonWallMatrices: THREE.Matrix4[];
+  grabCliffFaceMatrices: THREE.Matrix4[];
+  grabCaveEntranceMatrices: THREE.Matrix4[];
+  grabRockArchMatrices: THREE.Matrix4[];
+  grabIcebergMatrices: THREE.Matrix4[];
+  grabWaterfallMatrices: THREE.Matrix4[];
+  grabSnowDriftMatrices: THREE.Matrix4[];
+  alpineGrandFirMatrices: THREE.Matrix4[];
+  alpineWindsweptPineMatrices: THREE.Matrix4[];
+  alpineSnowbankMatrices: THREE.Matrix4[];
+  alpineRockOutcropMatrices: THREE.Matrix4[];
+  alpineIceCrystalMatrices: THREE.Matrix4[];
+  alpineFootbridgeMatrices: THREE.Matrix4[];
+  alpineGuesthouseMatrices: THREE.Matrix4[];
+  alpineEvergreenChaletMatrices: THREE.Matrix4[];
   spectatorMatrices: THREE.Matrix4[];
   snowFoxMatrix: THREE.Matrix4;
   alpineChaletMatrices: THREE.Matrix4[];
@@ -366,13 +374,13 @@ export function buildTrackWorld(
     const lakeCtx = lakeCanvas.getContext('2d');
     if (lakeCtx) {
       const gradient = lakeCtx.createLinearGradient(0, 0, 256, 0);
-      gradient.addColorStop(0, '#7ed7f5');
-      gradient.addColorStop(0.5, '#c5f2ff');
-      gradient.addColorStop(1, '#67c7ed');
+      gradient.addColorStop(0, '#42b9e8');
+      gradient.addColorStop(0.5, '#a9efff');
+      gradient.addColorStop(1, '#2796cf');
       lakeCtx.fillStyle = gradient;
       lakeCtx.fillRect(0, 0, 256, 1024);
       const crackRng = createRng(hashSeed(`${seedStr}_expedition_lake_cracks`));
-      lakeCtx.strokeStyle = 'rgba(255,255,255,0.58)';
+      lakeCtx.strokeStyle = 'rgba(255,255,255,0.78)';
       lakeCtx.lineWidth = 1.8;
       for (let i = 0; i < 58; i++) {
         const x = 24 + crackRng() * 208;
@@ -412,7 +420,7 @@ export function buildTrackWorld(
       clearcoatRoughness: 0.12,
       envMapIntensity: 1.35,
       emissive: 0x2aa8d0,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.32,
       side: THREE.DoubleSide,
     });
     disposables.push(lakeGeo, lakeMat, lakeTex);
@@ -650,7 +658,7 @@ export function buildTrackWorld(
   disposables.push(glacialIceMat, crystalShardMat, crystalBaseMat);
 
   // 4A. Faceted Glacial Ice Spires & Canyon Buttresses flanking Zone 2
-  const spireMax = isSoftwareGl ? 88 : 152;
+  const spireMax = trackId === 'expedition' ? (isSoftwareGl ? 42 : 72) : isSoftwareGl ? 88 : 152;
   const spireGeo = new THREE.ConeGeometry(3.4, 15.5, 6);
   spireGeo.translate(0, 7.2, 0);
   disposables.push(spireGeo);
@@ -713,6 +721,7 @@ export function buildTrackWorld(
 
   for (let i = 0; i < spireMax; i++) {
     const z = canyonStartZ - 20 + (i / spireMax) * (canyonSpan + 40);
+    if (trackId === 'expedition' && z > 1490 && z < 2160) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const offset = TRACK_HALF_WIDTH + 1.4 + rng() * 11.5;
     const cx = trackCenterX(z, curve);
@@ -792,7 +801,7 @@ export function buildTrackWorld(
 
   // 4C. Monumental Ice Cave Spanning Arches inside Zone 2
   const iceBridgeZ = canyonStartZ + canyonSpan * 0.58;
-  const iceArchCount = trackId === 'canyon' ? 10 : trackId === 'expedition' ? 3 : 6;
+  const iceArchCount = trackId === 'canyon' ? 10 : trackId === 'expedition' ? 0 : 6;
   const icePillarGeo = new THREE.CylinderGeometry(1.7, 2.7, 13.5, 7);
   const iceBeamGeo = new THREE.BoxGeometry(34, 3.2, 4.4);
   const icicleGeo = new THREE.ConeGeometry(0.45, 2.6, 5);
@@ -857,50 +866,145 @@ export function buildTrackWorld(
 
   const scaleScenicMatrix = (matrix: THREE.Matrix4, scale: number) =>
     matrix.clone().multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
-  const makeTrackCenteredMatrix = (z: number, yOffset = 0, scale = 1) => {
-    const matrix = new THREE.Matrix4().makeRotationY(0);
+  const makeTrackCenteredMatrix = (z: number, yOffset = 0, scale = 1, yaw = 0) => {
+    const matrix = new THREE.Matrix4().makeRotationY(yaw);
     matrix.setPosition(trackCenterX(z, curve), trackElevationY(z, curve) + yOffset, z);
     return scale === 1 ? matrix : scaleScenicMatrix(matrix, scale);
   };
 
   const isExpedition = trackId === 'expedition';
-  const expeditionPineMatrices = isExpedition
-    ? [
-        scaleScenicMatrix(makeScenicMatrix(260, -1, 3, -0.2), 0.95),
-        scaleScenicMatrix(makeScenicMatrix(520, 1, 2, -0.2), 0.82),
-        scaleScenicMatrix(makeScenicMatrix(860, -1, 4, -0.2), 1.08),
-        scaleScenicMatrix(makeScenicMatrix(1120, 1, 4, -0.2), 0.9),
-      ]
-    : [];
-  const expeditionTreeArchMatrices = isExpedition ? [makeTrackCenteredMatrix(640, -0.2)] : [];
-  const expeditionCliffMatrices = isExpedition
-    ? [
-        scaleScenicMatrix(makeScenicMatrix(1300, 1, 3, -1.15), 0.9),
-        scaleScenicMatrix(makeScenicMatrix(1740, -1, 3, -1.15), 0.82),
-        scaleScenicMatrix(makeScenicMatrix(2200, 1, 4, -1.15), 1),
-        scaleScenicMatrix(makeScenicMatrix(2700, -1, 4, -1.15), 0.88),
-      ]
-    : [];
-  const expeditionFrozenLakeMatrices = isExpedition
-    ? [scaleScenicMatrix(makeScenicMatrix(1800, 1, 6, -1.05), 1)]
-    : [];
-  const expeditionCrystalMatrices = isExpedition
-    ? [
-        scaleScenicMatrix(makeScenicMatrix(1500, -1, 2, -0.3), 0.72),
-        scaleScenicMatrix(makeScenicMatrix(2050, 1, 2, -0.55), 0.9),
-        scaleScenicMatrix(makeScenicMatrix(3100, -1, 2, -0.3), 0.8),
-      ]
-    : [];
-  const expeditionIceCaveMatrices = isExpedition ? [makeTrackCenteredMatrix(2450, -0.45)] : [];
-  const expeditionFrozenWaterfallMatrices = isExpedition
-    ? [scaleScenicMatrix(makeScenicMatrix(2920, 1, 1.5, -0.3), 1)]
-    : [];
   const expeditionIceBridgeMatrices = isExpedition ? [makeTrackCenteredMatrix(3300, 5.5)] : [];
-  const expeditionMountainPeakMatrices = isExpedition
-    ? [scaleScenicMatrix(makeScenicMatrix(3900, -1, 65, -8), 1)]
+
+  const grabGlacierMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1845, 1, 9.5, -3.2), 0.88),
+        scaleScenicMatrix(makeScenicMatrix(2075, -1, 10.5, -3.4), 1),
+      ]
     : [];
-  const expeditionRidgeViewpointMatrices = isExpedition
-    ? [scaleScenicMatrix(makeScenicMatrix(3920, 1, 4, -0.2), 1)]
+  const grabMountainRangeMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(720, 1, 58, -9), 1.05),
+        scaleScenicMatrix(makeScenicMatrix(3840, 1, 68, -10), 1.18),
+      ]
+    : [];
+  const grabCanyonWallMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1265, 1, 0.5, -1.3), 1),
+        scaleScenicMatrix(makeScenicMatrix(1335, -1, 0.8, -1.3), 0.94),
+        scaleScenicMatrix(makeScenicMatrix(1410, 1, 0.7, -1.3), 1.06),
+        scaleScenicMatrix(makeScenicMatrix(1485, -1, 0.5, -1.3), 0.98),
+      ]
+    : [];
+  const grabCliffFaceMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1240, -1, 2.2, -1.1), 0.92),
+        scaleScenicMatrix(makeScenicMatrix(1375, 1, 2.3, -1.1), 1),
+        scaleScenicMatrix(makeScenicMatrix(2680, -1, 1.8, -1.1), 1.08),
+        scaleScenicMatrix(makeScenicMatrix(3180, 1, 2.2, -1.1), 0.95),
+      ]
+    : [];
+  const grabCaveEntranceMatrices = isExpedition
+    ? [
+        makeTrackCenteredMatrix(2250, -0.2, 1, Math.PI),
+        makeTrackCenteredMatrix(2575, -0.2, 0.9, Math.PI),
+      ]
+    : [];
+  const grabRockArchMatrices = isExpedition
+    ? [
+        makeTrackCenteredMatrix(2345, -0.5, 0.78),
+        makeTrackCenteredMatrix(2470, -0.5, 0.72),
+        makeTrackCenteredMatrix(3060, -0.35),
+      ]
+    : [];
+  const grabIcebergMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1730, 1, 1.5, -1.5), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(1950, -1, 1.2, -1.6), 1),
+        scaleScenicMatrix(makeScenicMatrix(2090, 1, 2.4, -1.7), 0.78),
+      ]
+    : [];
+  const grabWaterfallMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(2925, 1, 2.6, -6.8), 1),
+        scaleScenicMatrix(makeScenicMatrix(3200, -1, 3.5, -7.0), 0.84),
+      ]
+    : [];
+  const grabSnowDriftMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(420, -1, 0.7, -0.28), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(910, 1, 0.7, -0.28), 1.1),
+        scaleScenicMatrix(makeScenicMatrix(1560, 1, 0.9, -0.3), 1),
+        scaleScenicMatrix(makeScenicMatrix(1975, -1, 0.8, -0.3), 1.15),
+        scaleScenicMatrix(makeScenicMatrix(2360, 1, 0.7, -0.3), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(2860, -1, 0.8, -0.3), 1.05),
+        scaleScenicMatrix(makeScenicMatrix(3500, 1, 0.7, -0.3), 1),
+        scaleScenicMatrix(makeScenicMatrix(4040, -1, 0.8, -0.3), 0.92),
+      ]
+    : [];
+  const expeditionGrandFirPlacements: Array<[number, 1 | -1, number, number]> = [
+    [140, -1, 1.2, 1],
+    [210, 1, 1.8, 0.85],
+    [285, -1, 3.2, 1.1],
+    [355, 1, 0.9, 0.9],
+    [445, -1, 1.6, 1],
+    [520, 1, 2.6, 0.85],
+    [610, -1, 1.1, 1.1],
+    [690, 1, 1.5, 0.95],
+    [770, -1, 2.2, 1.05],
+    [875, 1, 0.9, 0.92],
+    [950, -1, 1.7, 1],
+    [1035, 1, 2.4, 0.9],
+    [1120, -1, 1.1, 1.08],
+    [1185, 1, 1.9, 0.95],
+    [3740, -1, 3.4, 0.9],
+  ];
+  const alpineGrandFirMatrices = isExpedition
+    ? expeditionGrandFirPlacements.map(([z, side, offset, scale]) =>
+        scaleScenicMatrix(makeScenicMatrix(z, side, offset, -0.25), scale)
+      )
+    : [];
+  const alpineWindsweptPineMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(515, 1, 1.1, -0.2), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(1015, -1, 1.2, -0.2), 1),
+        scaleScenicMatrix(makeScenicMatrix(3445, 1, 1.6, -0.2), 1.1),
+        scaleScenicMatrix(makeScenicMatrix(3685, -1, 2.4, -0.2), 0.95),
+        scaleScenicMatrix(makeScenicMatrix(4110, 1, 2.2, -0.2), 1.05),
+      ]
+    : [];
+  const alpineSnowbankMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(735, -1, 0.4, -0.18), 0.95),
+        scaleScenicMatrix(makeScenicMatrix(1545, -1, 0.5, -0.2), 1.1),
+        scaleScenicMatrix(makeScenicMatrix(1785, 1, 0.5, -0.2), 1),
+        scaleScenicMatrix(makeScenicMatrix(2185, -1, 0.6, -0.2), 0.92),
+        scaleScenicMatrix(makeScenicMatrix(3255, 1, 0.5, -0.2), 1.08),
+        scaleScenicMatrix(makeScenicMatrix(3925, -1, 0.5, -0.2), 1),
+      ]
+    : [];
+  const alpineRockOutcropMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1185, 1, 1.1, -0.4), 1),
+        scaleScenicMatrix(makeScenicMatrix(1515, -1, 1.4, -0.4), 1.12),
+        scaleScenicMatrix(makeScenicMatrix(2635, 1, 1.2, -0.4), 1),
+        scaleScenicMatrix(makeScenicMatrix(3360, -1, 1.2, -0.4), 0.92),
+      ]
+    : [];
+  const alpineIceCrystalMatrices = isExpedition
+    ? [
+        scaleScenicMatrix(makeScenicMatrix(1615, -1, 1.3, -0.25), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(1995, 1, 1.2, -0.25), 1.05),
+        scaleScenicMatrix(makeScenicMatrix(2295, -1, 1.1, -0.25), 1),
+        scaleScenicMatrix(makeScenicMatrix(2475, 1, 1.1, -0.25), 0.9),
+        scaleScenicMatrix(makeScenicMatrix(3085, -1, 1.4, -0.25), 1.12),
+      ]
+    : [];
+  const alpineFootbridgeMatrices = isExpedition ? [makeTrackCenteredMatrix(3975, 4.8, 1, 0)] : [];
+  const alpineGuesthouseMatrices = isExpedition
+    ? [scaleScenicMatrix(makeScenicMatrix(3940, 1, 4.8, -1.8), 1)]
+    : [];
+  const alpineEvergreenChaletMatrices = isExpedition
+    ? [scaleScenicMatrix(makeScenicMatrix(4015, -1, 4.2, -1.7), 1)]
     : [];
 
   const crystalClusterMatrices = [
@@ -1907,16 +2011,24 @@ export function buildTrackWorld(
     finishPodiumMatrix,
     crystalClusterMatrices,
     iceGuardianMatrix,
-    expeditionFrozenLakeMatrices,
     expeditionIceBridgeMatrices,
-    expeditionFrozenWaterfallMatrices,
-    expeditionCliffMatrices,
-    expeditionIceCaveMatrices,
-    expeditionMountainPeakMatrices,
-    expeditionPineMatrices,
-    expeditionCrystalMatrices,
-    expeditionTreeArchMatrices,
-    expeditionRidgeViewpointMatrices,
+    grabGlacierMatrices,
+    grabMountainRangeMatrices,
+    grabCanyonWallMatrices,
+    grabCliffFaceMatrices,
+    grabCaveEntranceMatrices,
+    grabRockArchMatrices,
+    grabIcebergMatrices,
+    grabWaterfallMatrices,
+    grabSnowDriftMatrices,
+    alpineGrandFirMatrices,
+    alpineWindsweptPineMatrices,
+    alpineSnowbankMatrices,
+    alpineRockOutcropMatrices,
+    alpineIceCrystalMatrices,
+    alpineFootbridgeMatrices,
+    alpineGuesthouseMatrices,
+    alpineEvergreenChaletMatrices,
     spectatorMatrices,
     snowFoxMatrix,
     alpineChaletMatrices,

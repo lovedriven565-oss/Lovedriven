@@ -44,20 +44,30 @@ assert.ok(
 );
 
 for (const asset of [
-  'expedition_frozen_lake.glb',
   'expedition_ice_bridge.glb',
-  'expedition_frozen_waterfall.glb',
-  'expedition_cliff_kit.glb',
-  'expedition_ice_cave.glb',
-  'expedition_mountain_peak.glb',
-  'expedition_pine_set.glb',
-  'expedition_ice_crystals.glb',
-  'expedition_tree_arch.glb',
-  'expedition_ridge_viewpoint.glb',
+  'expedition_grab_glacier.glb',
+  'expedition_grab_mountain_range.glb',
+  'expedition_grab_canyon_wall.glb',
+  'expedition_grab_cliff_face.glb',
+  'expedition_grab_cave_entrance.glb',
+  'expedition_grab_rock_arch.glb',
+  'expedition_grab_iceberg.glb',
+  'expedition_grab_waterfall.glb',
+  'expedition_grab_snow_drift.glb',
+  'expedition_alpine_grand_alpine_fir.glb',
+  'expedition_alpine_windswept_mountain_pine.glb',
+  'expedition_alpine_sculpted_snowbank.glb',
+  'expedition_alpine_snowy_rock_outcrop.glb',
+  'expedition_alpine_ice_crystal_cluster.glb',
+  'expedition_alpine_arched_timber_footbridge.glb',
+  'expedition_alpine_mountain_guesthouse.glb',
+  'expedition_alpine_chalet_evergreen.glb',
 ]) {
   assert.equal(existsSync(new URL(`../public/models/${asset}`, import.meta.url)), true, `${asset} is packaged`);
 }
-assert.equal(existsSync(new URL('../public/models/winter_wonderland_LICENSE.txt', import.meta.url)), true, 'expedition asset license is packaged');
+for (const licenseFile of ['winter_wonderland_LICENSE.txt', 'grab3d_LICENSE.txt', '3dassets_CC0_LICENSE.txt']) {
+  assert.equal(existsSync(new URL(`../public/models/${licenseFile}`, import.meta.url)), true, `${licenseFile} is packaged`);
+}
 
 for (const skin of Object.values(SLED_SKINS)) {
   assert.ok(skin.personality.length >= 20, `${skin.id} has a personality`);
@@ -1020,14 +1030,15 @@ assert.equal(workerResultsBroadcasts <= 2, true, 'room results are not broadcast
 
 const trackWorldExpeditionSource = readFileSync(new URL('../src/engine/trackWorld.ts', import.meta.url), 'utf8');
 assert.equal(
-  trackWorldExpeditionSource.includes('expeditionFrozenLakeMatrices') &&
-    trackWorldExpeditionSource.includes('expeditionIceCaveMatrices') &&
-    trackWorldExpeditionSource.includes('expeditionMountainPeakMatrices'),
+  trackWorldExpeditionSource.includes('grabGlacierMatrices') &&
+    trackWorldExpeditionSource.includes('grabCaveEntranceMatrices') &&
+    trackWorldExpeditionSource.includes('makeTrackCenteredMatrix(2345, -0.5, 0.78)') &&
+    trackWorldExpeditionSource.includes('grabMountainRangeMatrices'),
   true,
-  'expedition terrain exposes frozen lake, ice cave, and mountain vista placements'
+  'expedition terrain exposes glacier, ice cave, and mountain vista placements'
 );
 assert.equal(
-  sledViewportSource.includes('loadStaticScenicSet') && sledViewportSource.includes('GLB_ASSET_PATHS.expeditionFrozenLake'),
+  sledViewportSource.includes('loadStaticScenicSet') && sledViewportSource.includes('GLB_ASSET_PATHS.expeditionGrabGlacier'),
   true,
   'expedition scenic assets load as complete multi-part GLB scenes'
 );

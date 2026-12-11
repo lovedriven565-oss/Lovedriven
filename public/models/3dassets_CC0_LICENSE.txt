@@ -1,0 +1,10 @@
+Alpine Snow Village assets used in this project are published by 3DAssets.dev under
+CC0 1.0 Universal (public domain): commercial use, modification and redistribution are
+permitted and attribution is not required.
+
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Pack source: https://3dassets.dev/packs/alpine-snow-village
+Manifest: https://3dassets.dev/api/v1/packs/alpine-snow-village
+
+The 3DAssets.dev pack page describes the geometry as original AI-assisted CC0 geometry.
+Only the selected, optimized assets integrated into the game scene are included here.
