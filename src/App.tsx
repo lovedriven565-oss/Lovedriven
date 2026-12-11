@@ -1132,7 +1132,7 @@ export default function App() {
         if (!target || target.claimed || target.progress < target.target) return prev;
         soundEngine.playFinish();
         hapticNotify('success');
-        showToast(`+${target.rewardFrost} FROST и +${target.rewardCrystals} крист.`);
+        showToast(`+${target.rewardFrost} FROST и +${formatRuCount(target.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}`);
         return {
           ...prev,
           frostBalance: prev.frostBalance + target.rewardFrost,
@@ -1156,7 +1156,7 @@ export default function App() {
       soundEngine.playCrystal();
       hapticNotify('success');
       showToast(
-        `Снежный подарок дня ${claim.state.streak}: +${claim.reward.frost} FROST и +${claim.reward.crystals} крист.`
+        `Снежный подарок дня ${claim.state.streak}: +${claim.reward.frost} FROST и +${formatRuCount(claim.reward.crystals, 'кристалл', 'кристалла', 'кристаллов')}`
       );
       return {
         ...prev,

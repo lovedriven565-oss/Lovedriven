@@ -4,6 +4,7 @@ import {
   PROFILE_SCHEMA_VERSION,
   SLED_SKINS,
   TRACK_CONFIGS,
+  buildClubGhosts,
   buildDailyLeaderboard,
   claimDailyGift,
   createDefaultProfile,
@@ -37,6 +38,22 @@ for (const skin of Object.values(SLED_SKINS)) {
   assert.ok(skin.personality.length >= 20, `${skin.id} has a personality`);
   assert.ok(skin.trailLabel.length >= 5, `${skin.id} names its trail`);
   assert.ok(Number.isInteger(skin.trailColor) && skin.trailColor >= 0 && skin.trailColor <= 0xffffff, `${skin.id} trail color`);
+}
+
+const trainingLeaderboard = buildDailyLeaderboard(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }));
+assert.ok(
+  trainingLeaderboard.every((entry) => entry.bestTime >= 50 && entry.bestTime <= 75),
+  'training ghost leaderboard times stay plausible for a real 3900m descent'
+);
+const glacierClubGhosts = buildClubGhosts('smoke_seed', 'glacier');
+for (const ghost of glacierClubGhosts) {
+  const row = trainingLeaderboard.find((entry) => entry.name === ghost.racerName);
+  assert.ok(row, `${ghost.racerName} appears in the training leaderboard`);
+  assert.equal(
+    Math.abs(row.bestTime - ghost.finishTime) < 0.02,
+    true,
+    `${ghost.racerName} leaderboard time matches in-race ghost pacing`
+  );
 }
 
 assert.deepEqual(normalizeDailyGiftState(undefined), { lastClaimDate: '', streak: 0 });
@@ -242,6 +259,12 @@ assert.equal(
   true,
   'race event banners use a peripheral rail instead of blocking the centre of the track'
 );
+assert.equal(
+  raceHudSource.includes('whitespace-nowrap') &&
+    raceHudSource.includes('<span className="hidden min-[420px]:inline"> м</span>'),
+  true,
+  'compact distance readout cannot orphan its metre unit at 360px'
+);
 const indexCss = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
 assert.equal(
   indexCss.includes('--tg-content-safe-area-inset-top') && indexCss.includes('top: calc(\n    106px'),
@@ -267,6 +290,11 @@ assert.equal(
     postRunSource.includes("formatRuCount(summary.tricksDone, 'трюк', 'трюка', 'трюков')"),
   true,
   'post-run compact stats avoid awkward abbreviations and use Russian plural forms'
+);
+assert.equal(
+  postRunSource.indexOf('Смотреть лучший трюк в 3D') < postRunSource.indexOf('Первый финиш'),
+  true,
+  'highlight replay appears before narrative celebration cards in the results flow'
 );
 
 const sledViewportSource = readFileSync(new URL('../src/components/SledViewport.tsx', import.meta.url), 'utf8');
@@ -313,6 +341,13 @@ assert.equal(
   true,
   'menu orbit stays on the scenic downhill side instead of rotating into empty plateau views'
 );
+assert.equal(
+  sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
+    sledViewportSource.includes('sprayMat.size = 0.28 + speedNorm * 0.14') &&
+    sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),
+  true,
+  'snow particles stay out of the near-camera centre and spray cannot blob into the racing line'
+);
 const sledBuilderSource = readFileSync(new URL('../src/engine/sledBuilder.ts', import.meta.url), 'utf8');
 assert.equal(
   sledBuilderSource.includes('sprite.scale.set(1.62, 0.41, 1)') &&
@@ -327,7 +362,7 @@ assert.equal(
   trackWorldSource.includes('hazardChevronInst') &&
     trackWorldSource.includes('[32, 22].forEach') &&
     trackWorldSource.includes('blockedByRock') &&
-    trackWorldSource.includes('candidate.direction * 2.2'),
+    trackWorldSource.includes('candidate.direction * 1.65'),
   true,
   'rocks get early directional warning chevrons before impact'
 );

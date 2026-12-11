@@ -1272,10 +1272,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       const mat = new THREE.MeshBasicMaterial({
         color: trackId === 'aurora' ? 0x5eead4 : 0xbae6fd,
         transparent: true,
-        opacity: 0.74,
+        opacity: 0.34,
         side: THREE.DoubleSide,
         depthWrite: false,
-        depthTest: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
       });
@@ -1318,7 +1317,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     for (let i = 0; i < particleCount; i++) {
       pOffsets[i * 3] = (Math.random() - 0.5) * 38;
       pOffsets[i * 3 + 1] = Math.random() * 17;
-      pOffsets[i * 3 + 2] = 4 + Math.random() * 42;
+      pOffsets[i * 3 + 2] = 8 + Math.random() * 38;
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
@@ -1326,9 +1325,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const pMat = new THREE.PointsMaterial({
       color: 0xffffff,
       map: snowSpriteTex,
-      size: 0.3,
+      size: 0.24,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.52,
       depthWrite: false,
     });
     const snowParticles = new THREE.Points(pGeo, pMat);
@@ -1339,6 +1338,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const sprayPos = new Float32Array(sprayCount * 3);
     const sprayVel = new Float32Array(sprayCount * 3);
     const sprayLife = new Float32Array(sprayCount);
+    for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999;
     const sprayGeo = new THREE.BufferGeometry();
     sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
     const sprayMat = new THREE.PointsMaterial({
@@ -1382,6 +1382,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const sparkPos = new Float32Array(sparkCount * 3);
     const sparkVel = new Float32Array(sparkCount * 3);
     const sparkLife = new Float32Array(sparkCount);
+    for (let i = 0; i < sparkCount; i++) sparkPos[i * 3 + 1] = -9999;
     const sparkGeo = new THREE.BufferGeometry();
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
     const sparkMat = new THREE.PointsMaterial({
@@ -1535,6 +1536,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       foxLine: null as string | null,
       foxLineTimer: 0,
       foxLineSeq: 0,
+      foxLinePriority: 0,
       samples: [] as GhostSample[],
       nextSampleTime: 0,
       nextRhythmCueTime: 7.6,
@@ -1590,10 +1592,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.bannerTimer = dur;
     };
 
-    const setFoxLine = (lines: readonly string[], dur = 3.4) => {
+    const setFoxLine = (lines: readonly string[], dur = 3.4, priority = 1) => {
+      if (sim.foxLineTimer > 0.8 && priority <= sim.foxLinePriority) return;
       sim.foxLine = lines[sim.foxLineSeq % lines.length];
       sim.foxLineSeq += 1;
       sim.foxLineTimer = dur;
+      sim.foxLinePriority = priority;
     };
 
     const bumpCombo = () => {
@@ -1715,6 +1719,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       sim.foxLine = null;
       sim.foxLineTimer = 0;
       sim.foxLineSeq = 0;
+      sim.foxLinePriority = 0;
       sim.samples = [{ t: 0, z: 0, x: 0, roll: 0 }];
       sim.nextSampleTime = 0.25;
       sim.nextRhythmCueTime = 7.6;
@@ -1852,7 +1857,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         sim.speed += 4.5;
         sim.camShake = 0.3;
         setBanner('ТЕРМО-БУСТ!');
-        setFoxLine(FOX_HOST_LINES.nitro, 2.7);
+        setFoxLine(FOX_HOST_LINES.nitro, 2.7, 2);
         soundEngine.playBoost();
         hapticImpact('heavy');
       }
@@ -1978,7 +1983,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       for (let i = 0; i < trailNodes; i++) {
         const sample = trailHistory[Math.min(i, count - 1)];
         const cx = isLeft ? sample.lx : sample.rx;
-        const halfW = 0.15 * (1 - (i / trailNodes) * 0.55);
+        const halfW = 0.085 * (1 - (i / trailNodes) * 0.55);
         const base = i * 6;
         trail.pos[base] = cx - halfW;
         trail.pos[base + 1] = sample.y + 0.16;
@@ -2140,8 +2145,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 ? 'ОГНИ АЛЬПИЙСКОЙ ДЕРЕВНИ'
                 : ZONE_LABELS[zp.phase];
           setBanner(zoneCallout, 2.0);
-          if (zp.phase === 'canyon') setFoxLine(FOX_HOST_LINES.canyon, 3.2);
-          if (zp.phase === 'village') setFoxLine(FOX_HOST_LINES.village, 3.2);
+          if (zp.phase === 'canyon') setFoxLine(FOX_HOST_LINES.canyon, 3.2, 2);
+          if (zp.phase === 'village') setFoxLine(FOX_HOST_LINES.village, 3.2, 2);
         }
       }
 
@@ -2271,7 +2276,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.playCountdown(true);
             hapticImpact('medium');
             setBanner('ВПЕРЁД!', 1.0);
-            setFoxLine(FOX_HOST_LINES.start, 3.2);
+            setFoxLine(FOX_HOST_LINES.start, 3.2, 2);
           }
         }
 
@@ -2414,7 +2419,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 45 * sim.comboCount;
                 sim.frostEarned += bonus;
                 setBanner(`ОБГОН ДРУГА: ${r.name} +${bonus} FROST`);
-                setFoxLine(FOX_HOST_LINES.overtake, 2.8);
+                setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
                 hapticNotify('success');
               } else if (r.passed && sim.z < r.smoothZ - 4) {
@@ -2460,7 +2465,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 35 * sim.comboCount;
                 sim.frostEarned += bonus;
                 setBanner(`ОБГОН: ${g.ghost.racerName} +${bonus} FROST`);
-                setFoxLine(FOX_HOST_LINES.overtake, 2.8);
+                setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
                 hapticNotify('success');
               }
@@ -2482,7 +2487,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
 
           if (inSlipstream && !sim.wasInSlipstream) {
             sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.025);
-            setFoxLine(FOX_HOST_LINES.slipstream, 2.8);
+            setFoxLine(FOX_HOST_LINES.slipstream, 2.8, 1);
             soundEngine.playSlipstream();
             hapticImpact('light');
           }
@@ -2647,8 +2652,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.flipsDoneThisJump = 0;
                 soundEngine.playJump();
                 hapticImpact('medium');
-                setBanner('ПРЫЖОК! ЖМИ ТРЮК ×2');
-                setFoxLine(FOX_HOST_LINES.jump, 2.8);
+                setBanner('ПРЫЖОК! ЖМИ ТРЮК');
+                setFoxLine(FOX_HOST_LINES.jump, 2.8, 1);
                 break;
               }
             }
@@ -2699,7 +2704,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.06);
                 soundEngine.playLandingBoost();
                 setBanner(`ИДЕАЛЬНОЕ ПРИЗЕМЛЕНИЕ · +${bonusFrost} FROST`);
-                setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 2.8);
+                setFoxLine(isDouble ? FOX_HOST_LINES.doubleTrick : FOX_HOST_LINES.trick, 2.8, 3);
               } else if (attemptedFlips > 0) {
                 sim.speed *= 0.82;
                 sim.comboCount = 1;
@@ -2708,7 +2713,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.camShake = 0.24;
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.045);
                 setBanner('НЕ ДОВЕРНУЛ САЛЬТО · СКОРОСТЬ ПОТЕРЯНА');
-                setFoxLine(FOX_HOST_LINES.failedTrick, 3.0);
+                setFoxLine(FOX_HOST_LINES.failedTrick, 3.0, 4);
                 hapticImpact('medium');
               }
               sim.flipProgress = 0;
@@ -2740,7 +2745,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('УДАР О ВАЛУН · КОМБО СБРОШЕНО');
-                setFoxLine(FOX_HOST_LINES.crash, 3.1);
+                setFoxLine(FOX_HOST_LINES.crash, 3.1, 4);
                 soundEngine.playCrash();
                 hapticNotify('error');
                 break;
@@ -2755,7 +2760,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.waveCharge = Math.min(100, sim.waveCharge + 12);
                 spawnSprayBurst(worldX, sim.y, sim.z, 12, 5.4, 3.6, sim.speed);
                 setBanner(`ВПРИТИРКУ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
-                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7);
+                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7, 1);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('light');
@@ -2780,7 +2785,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.edgeRiskSide = 0;
                 sim.camShake = 0.45;
                 setBanner('НАКРЫЛО ГЛЫБОЙ · КОМБО СБРОШЕНО');
-                setFoxLine(FOX_HOST_LINES.crash, 3.1);
+                setFoxLine(FOX_HOST_LINES.crash, 3.1, 4);
                 soundEngine.playCrash();
                 hapticNotify('error');
                 break;
@@ -2794,8 +2799,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 16);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 22);
                 spawnSprayBurst(worldX, sim.y, sim.z, 16, 6.2, 4.2, sim.speed);
-                setBanner(`ОТ ЛАВИНЫ ВПРИТИРКУ! +${bonus} FROST`, 1.15);
-                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7);
+                setBanner(`ГЛЫБА ПРОНЕСЛАСЬ МИМО! +${bonus} FROST`, 1.15);
+                setFoxLine(FOX_HOST_LINES.nearMiss, 2.7, 1);
                 soundEngine.playNearMiss();
                 soundEngine.playCoin(sim.comboCount);
                 hapticImpact('medium');
@@ -2829,7 +2834,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 12 * sim.comboCount;
                 sim.frostEarned += bonus;
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
-                setBanner(`У САМОГО БОРТА! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
+                setBanner(`ПО САМОМУ КРАЮ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
                 soundEngine.playNearMiss();
                 hapticImpact('light');
               }
@@ -2854,7 +2859,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 const bonus = 25 * sim.comboCount;
                 sim.frostEarned += bonus;
                 sim.camShake = 0.18;
-                setBanner(`ТУРБО-ПЛИТА! ×${sim.comboCount} +${bonus} FROST`, 1.2);
+                setBanner(`ТУРБО-РАЗГОН! ×${sim.comboCount} +${bonus} FROST`, 1.2);
                 soundEngine.playBoostPad();
                 hapticImpact('heavy');
               }
@@ -2872,7 +2877,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               sim.nitroCharge = Math.min(100, sim.nitroCharge + 22);
               sim.waveCharge = Math.min(100, sim.waveCharge + 18);
               sim.speed += 6.5;
-              setBanner(`ВОРОТА ×${sim.comboCount} · +${bonus} FROST`, 1.1);
+              setBanner(`ВОРОТА СКОРОСТИ ×${sim.comboCount} · +${bonus} FROST`, 1.1);
               soundEngine.playGate(sim.comboCount);
               hapticImpact('medium');
             }
@@ -3046,8 +3051,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           streakGeo.attributes.position.needsUpdate = true;
 
           // Snow spray behind sled
-          sprayMat.size = 0.5 + speedNorm * 0.26 + (boostHot ? 0.16 : 0);
-          sprayMat.opacity = 0.68 + speedNorm * 0.18 + (boostHot ? 0.12 : 0);
+          sprayMat.size = 0.28 + speedNorm * 0.14 + (boostHot ? 0.08 : 0);
+          sprayMat.opacity = 0.36 + speedNorm * 0.13 + (boostHot ? 0.08 : 0);
           for (let i = 0; i < sprayCount; i++) {
             sprayLife[i] -= dt * 2.4;
             if (sprayLife[i] <= 0 && !sim.airborne && sim.speed > 8) {
@@ -3084,7 +3089,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           }
           if (sim.foxLineTimer > 0) {
             sim.foxLineTimer -= dt;
-            if (sim.foxLineTimer <= 0) sim.foxLine = null;
+            if (sim.foxLineTimer <= 0) {
+              sim.foxLine = null;
+              sim.foxLinePriority = 0;
+            }
           }
 
           if (propsRef.current.isOnlineDuel) {
@@ -3148,7 +3156,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             soundEngine.updateCarve(0, 0, false, false, false);
             soundEngine.playFinish();
             hapticNotify('success');
-            setFoxLine(FOX_HOST_LINES.finish, 4.0);
+            setFoxLine(FOX_HOST_LINES.finish, 4.0, 5);
             const finishFoxLine = sim.foxLine;
 
             sim.samples.push({

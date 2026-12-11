@@ -1309,7 +1309,7 @@ export function buildTrackWorld(
   const hazardChevronMat = new THREE.MeshBasicMaterial({
     color: 0xfacc15,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.78,
     depthWrite: false,
     side: THREE.DoubleSide,
     polygonOffset: true,
@@ -1392,7 +1392,7 @@ export function buildTrackWorld(
       0.09;
     dummy.position.set(markerWorldX, markerY, candidate.z);
     dummy.rotation.set(-Math.PI / 2, trackTangentYaw(candidate.z), 0);
-    dummy.scale.set(candidate.direction * 2.2, 1.8, 1);
+    dummy.scale.set(candidate.direction * 1.65, 1.35, 1);
     dummy.updateMatrix();
     hazardChevronInst.setMatrixAt(placedHazardChevrons, dummy.matrix);
     placedHazardChevrons += 1;

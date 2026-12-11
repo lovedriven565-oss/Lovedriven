@@ -177,6 +177,17 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
           </div>
         )}
 
+        {summary.highlight && onReplayHighlight && (
+          <button
+            type="button"
+            onClick={onReplayHighlight}
+            className="mt-4 min-h-[48px] w-full rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-sm flex items-center justify-center gap-2 transition-transform"
+          >
+            <Play className="w-4 h-4" />
+            Смотреть лучший трюк в 3D
+          </button>
+        )}
+
         {isFirstFinish && !summary.isOnlineDuel && (
           <div className="mt-4 overflow-hidden rounded-xl border border-orange-300/25 bg-gradient-to-br from-orange-400/18 via-slate-900/90 to-sky-500/12">
             <div className="flex items-center gap-2.5 p-2.5">
@@ -193,10 +204,10 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
               </svg>
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-orange-300">
-                  Первый финиш · лиса у деревни
+                  Первый финиш
                 </div>
                 <div className="mt-0.5 text-[13px] font-bold leading-snug text-white">
-                  «Деревня уже вышла встречать твой первый финиш.»
+                  «Деревня встречает твой финиш.»
                 </div>
               </div>
             </div>
@@ -260,23 +271,12 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
                 })}
                 {newlyRestoredNodes.length > 2 && (
                   <div className="text-[11px] font-semibold text-emerald-200">
-                    Ещё +{newlyRestoredNodes.length - 2} тёплых изменения ждут у финиша.
+                    Ещё изменений у финиша: {newlyRestoredNodes.length - 2}.
                   </div>
                 )}
               </div>
             </div>
           </div>
-        )}
-
-        {summary.highlight && onReplayHighlight && (
-          <button
-            type="button"
-            onClick={onReplayHighlight}
-            className="mt-4 min-h-[48px] w-full rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-display font-extrabold text-sm flex items-center justify-center gap-2 transition-transform"
-          >
-            <Play className="w-4 h-4" />
-            Смотреть лучший трюк в 3D
-          </button>
         )}
 
         {/* Live Online Room Standings */}
@@ -416,7 +416,7 @@ export const PostRunModal: React.FC<PostRunModalProps> = ({
             })}
           </div>
           <div className="mt-1.5 flex justify-between text-[10px] text-slate-500 font-mono-num">
-            <span>последние {history.length} заездов</span>
+            <span>в дневнике: {formatRuCount(history.length, 'результат', 'результата', 'результатов')}</span>
             <span>лучший {fastestHistory.toFixed(2)}с</span>
           </div>
         </div>

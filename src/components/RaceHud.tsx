@@ -41,6 +41,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const bannerIsPenalty = telemetry.bannerEvent
     ? /НЕ ДОВЕРНУЛ|УДАР|НАКРЫЛО|ЛЕДЯНАЯ ВОЛНА ОТ/.test(telemetry.bannerEvent)
     : false;
+  const compactZoneLabel =
+    telemetry.zonePhase === 'canyon' ? 'Каньон' : telemetry.zonePhase === 'village' ? 'Деревня' : 'Плато';
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 tg-safe-top tg-safe-bottom">
@@ -69,8 +71,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono-num">
-            <span className="text-slate-300">
-              {telemetry.distance}/{telemetry.totalDistance} м
+            <span className="text-slate-300 whitespace-nowrap">
+              {telemetry.distance}/{telemetry.totalDistance}<span className="hidden min-[420px]:inline"> м</span>
             </span>
             {telemetry.elapsedTime > 1 && (
               <span className={aheadLeader ? 'text-emerald-400 font-semibold' : 'text-orange-400 font-semibold'}>
@@ -93,7 +95,8 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                   : 'text-slate-300'
             }`}
           >
-            {telemetry.zoneLabel}
+            <span className="min-[420px]:hidden">{compactZoneLabel}</span>
+            <span className="hidden min-[420px]:inline">{telemetry.zoneLabel}</span>
           </div>
         </div>
 
@@ -283,7 +286,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
               />
             </div>
             <p className="mt-2 text-[11px] text-slate-400 leading-tight hidden sm:block">
-              Пальцем или A / D · Влетай на турбо-плиты и в колею
+              Пальцем или A / D · Влетай на разгонные полосы и в колею
             </p>
           </div>
         </div>

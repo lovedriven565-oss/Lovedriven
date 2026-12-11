@@ -726,10 +726,10 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           <div>
             <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
-              Лига дня · клуб тренировочных призраков
+              Лига дня
             </h3>
             <p className="text-xs text-slate-400">
-              Честная разминка против записанных линий, без вымышленных игроков и призов
+              Тренировочные призраки клуба показывают честные линии — рекорд остаётся твоим
             </p>
           </div>
 
@@ -800,7 +800,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-white truncate">
-                      {entry.name} {entry.isPlayer ? '(Вы)' : ''}
+                      {entry.name} {entry.isPlayer ? '(ты)' : ''}
                     </div>
                     <div className="text-xs text-slate-400 truncate">
                       {entry.handle}
@@ -842,7 +842,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       <span aria-hidden="true">·</span>
                       <span className="text-amber-400">+{q.rewardFrost} FROST</span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-sky-400">+{q.rewardCrystals} крист.</span>
+                      <span className="text-sky-400">+{formatRuCount(q.rewardCrystals, 'кристалл', 'кристалла', 'кристаллов')}</span>
                     </div>
                     <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                       <div className="h-full bg-sky-400" style={{ width: `${pct}%` }} />
