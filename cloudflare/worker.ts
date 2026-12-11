@@ -951,14 +951,18 @@ export class MatchmakerDO {
       if (await this.isChallengeWriteLimited(rateKey)) {
         return Response.json({ error: 'Too many challenges' }, { status: 429 });
       }
-      let body: { ghost?: unknown };
+      let body: { ghost?: unknown; playerId?: unknown };
       try {
-        body = (await request.json()) as { ghost?: unknown };
+        body = (await request.json()) as { ghost?: unknown; playerId?: unknown };
       } catch {
         return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
       }
+      const playerId = await apiPlayerIdFromRequest(request, body as Record<string, unknown>, this.env);
+      if (!playerId) {
+        return Response.json({ error: 'Telegram challenge auth failed' }, { status: 401 });
+      }
       const ghost = sanitizeChallengeGhost(body?.ghost);
-      if (!ghost) {
+      if (!ghost || ghost.creatorId !== playerId) {
         return Response.json({ error: 'Invalid challenge payload' }, { status: 400 });
       }
       if (Math.random() < 0.05) {

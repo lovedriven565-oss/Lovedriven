@@ -402,13 +402,28 @@ function compactGhostForUpload(ghost: GhostRun, maxSamples = 120): GhostRun {
   return { ...ghost, samples, isCompacted: true };
 }
 
+function isChallengeApiTransportSafe(urlString: string): boolean {
+  try {
+    const url = new URL(urlString, window.location.href);
+    if (url.protocol === 'https:') return true;
+    if (url.protocol !== 'http:') return false;
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function saveShortChallenge(ghost: GhostRun): Promise<string | null> {
   try {
     const apiBase = ((import.meta.env.VITE_API_URL as string | undefined) || '').replace(/\/$/, '');
-    const res = await fetch(`${apiBase}/api/challenge`, {
+    const url = `${apiBase}/api/challenge`;
+    const initData = isChallengeApiTransportSafe(url) ? getTelegramInitData() : '';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (initData) headers['X-Telegram-Init-Data'] = initData;
+    const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ghost: compactGhostForUpload(ghost) }),
+      headers,
+      body: JSON.stringify({ playerId: ghost.creatorId, ghost: compactGhostForUpload(ghost) }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { id?: string };

@@ -798,6 +798,14 @@ assert.equal(
   'server finish rejection is explained inside results without floating over the modal'
 );
 assert.equal(
+  serverSource.includes('Telegram challenge auth failed') &&
+    workerSource.includes('Telegram challenge auth failed') &&
+    telegramSource.includes("headers['X-Telegram-Init-Data'] = initData") &&
+    telegramSource.includes('playerId: ghost.creatorId'),
+  true,
+  'short challenge uploads are creator-authenticated so shared-link storage cannot be anonymously flooded'
+);
+assert.equal(
   TRACK_CONFIGS.canyon.difficultyLabel === 'Эксперт' &&
     TRACK_CONFIGS.village.difficultyLabel === 'Лёгкий',
   true,

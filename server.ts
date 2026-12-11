@@ -819,8 +819,13 @@ async function startServer() {
     recent.push(now);
     challengeWrites.set(rateKey, recent);
 
+    const playerId = apiPlayerIdFromRequest(req);
+    if (!playerId) {
+      res.status(401).json({ error: 'Telegram challenge auth failed' });
+      return;
+    }
     const ghost = req.body?.ghost;
-    if (!isValidChallengeGhost(ghost)) {
+    if (!isValidChallengeGhost(ghost) || ghost.creatorId !== playerId) {
       res.status(400).json({ error: 'Invalid challenge payload' });
       return;
     }
