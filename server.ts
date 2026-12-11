@@ -482,13 +482,8 @@ function leaveCurrentRoom(clientId: string) {
     remaining[0].isHost = true;
   }
 
-  if (room.status === 'racing' && remaining.length < 2) {
-    room.status = 'lobby';
-    remaining.forEach((p) => {
-      p.ready = false;
-      p.finishTime = null;
-    });
-  }
+  // If one racer leaves a live duel, let the remaining rider finish and receive
+  // server-confirmed results instead of silently invalidating their run.
 
   broadcastRoomState(room);
 }

@@ -1294,10 +1294,9 @@ export const SledViewport: React.FC<SledViewportProps> = ({
     const streakPos = new Float32Array(streakCount * 2 * 3);
     const streakOffsets = new Float32Array(streakCount * 3);
     for (let i = 0; i < streakCount; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const rad = 3.2 + Math.random() * 6.5;
-      streakOffsets[i * 3] = Math.cos(angle) * rad;
-      streakOffsets[i * 3 + 1] = Math.sin(angle) * rad * 0.6 + 1.2;
+      const sideSign = i % 2 === 0 ? -1 : 1;
+      streakOffsets[i * 3] = sideSign * (4.4 + Math.random() * 5.4);
+      streakOffsets[i * 3 + 1] = -0.35 + Math.random() * 4.6;
       streakOffsets[i * 3 + 2] = Math.random() * 24;
     }
     const streakGeo = new THREE.BufferGeometry();
@@ -2381,7 +2380,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           let slipTarget: string | null = null;
           let slipGhostId: string | null = null;
           let aheadCount = 0;
-          let leadRivalZ = 0;
+          let nearestAheadDz = Infinity;
+          let nearestBehindDz = Infinity;
 
           if (onlineRivalRigs.length > 0) {
             const liveMap = new Map(propsRef.current.onlineRivalsRef.current.map((r) => [r.id, r]));
@@ -2414,9 +2414,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 seg.position.x = Math.sin(elapsedGlobal * 18 + idx * 0.9) * (0.06 + idx * 0.05);
               });
 
-              if (r.smoothZ > leadRivalZ) leadRivalZ = r.smoothZ;
               const dz = r.smoothZ - sim.z;
-              if (dz > 0) aheadCount++;
+              if (dz > 0) {
+                aheadCount++;
+                nearestAheadDz = Math.min(nearestAheadDz, dz);
+              } else {
+                nearestBehindDz = Math.min(nearestBehindDz, Math.abs(dz));
+              }
 
               if (dz > 3.5 && dz < 28 && Math.abs(r.smoothX - sim.localX) < 3.0) {
                 inSlipstream = true;
@@ -2441,7 +2445,6 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             const labelCandidates: Array<{ sprite: THREE.Sprite; distance: number }> = [];
             ghostRigs.forEach((g) => {
               const sample = sampleGhostAtTime(g.ghost, sim.elapsedTime);
-              if (sample.z > leadRivalZ) leadRivalZ = sample.z;
 
               const gcx = trackCenterX(sample.z, trackWorld.curve);
               const gWorldX = gcx + sample.x;
@@ -2457,7 +2460,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sprite: g.rig.labelSprite,
                 distance: Math.abs(dz) + Math.abs(sample.x - sim.localX) * 0.4,
               });
-              if (dz > 0) aheadCount++;
+              if (dz > 0) {
+                aheadCount++;
+                nearestAheadDz = Math.min(nearestAheadDz, dz);
+              } else {
+                nearestBehindDz = Math.min(nearestBehindDz, Math.abs(dz));
+              }
 
               if (dz > 3.5 && dz < 26 && Math.abs(sample.x - sim.localX) < 2.8) {
                 inSlipstream = true;
@@ -3032,7 +3040,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
           // Speed wind streaks scale in before nitro so fast plateau sections still feel fast.
           const speedCue = THREE.MathUtils.clamp((speedKmh - 72) / 110, 0, 1);
           const showStreaks = boostHot || inSlipstream || onIceRut || sim.comboCount >= 5 || speedCue > 0;
-          const cruiseStreakOpacity = Math.max(inSlipstream || onIceRut ? 0.28 : 0, 0.12 + speedCue * 0.3);
+          const cruiseStreakOpacity = Math.max(inSlipstream || onIceRut ? 0.24 : 0, 0.06 + speedCue * 0.18);
           streakMat.opacity = THREE.MathUtils.damp(
             streakMat.opacity,
             showStreaks ? (boostHot ? 0.74 : sim.comboCount >= 5 ? 0.58 : cruiseStreakOpacity) : 0,
@@ -3152,7 +3160,13 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               foxLine: sim.foxLine,
               rankPosition: 1 + aheadCount,
               totalRacers,
-              gapMeters: Math.round(sim.z - leadRivalZ),
+              gapMeters: Math.round(
+                nearestAheadDz < Infinity
+                  ? -nearestAheadDz
+                  : nearestBehindDz < Infinity
+                    ? nearestBehindDz
+                    : 0
+              ),
               playerX: sim.localX,
               zonePhase: sim.currentZonePhase,
               zoneLabel: ZONE_LABELS[sim.currentZonePhase],

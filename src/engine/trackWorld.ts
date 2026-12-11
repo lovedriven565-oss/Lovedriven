@@ -1408,8 +1408,7 @@ export function buildTrackWorld(
 
   // 8. Gold FROST Coins & Cyan Crystals
   const collectibles: CollectibleItem[] = [];
-  const coinGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.15, 16);
-  coinGeo.rotateX(Math.PI / 2);
+  const coinGeo = new THREE.TorusGeometry(0.42, 0.12, 10, 24);
   const coinMat = new THREE.MeshPhysicalMaterial({
     color: 0xfacc15,
     emissive: 0xca8a04,

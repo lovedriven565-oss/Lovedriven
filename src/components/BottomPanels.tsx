@@ -144,7 +144,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
 
         <div className="rounded-2xl bg-sky-400/12 border border-sky-300/35 px-3.5 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-display text-lg font-extrabold text-white truncate">{activeTrack.name}</div>
+            <div className="font-display text-[17px] leading-tight font-extrabold text-white">{activeTrack.name}</div>
             <div className="text-[11px] text-slate-300 truncate">
               {activeTrack.length} м · {activeTrack.difficultyLabel}
               {trackBest !== null ? <span className="hidden min-[420px]:inline"> · рекорд {trackBest.toFixed(2)}с</span> : null}

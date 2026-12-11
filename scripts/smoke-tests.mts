@@ -378,6 +378,12 @@ assert.equal(
   'airborne camera follows big jumps without pushing the rider into the HUD'
 );
 assert.equal(
+  sledViewportSource.includes('nearestAheadDz = Math.min(nearestAheadDz, dz)') &&
+    sledViewportSource.includes('nearestBehindDz = Math.min(nearestBehindDz, Math.abs(dz))'),
+  true,
+  'race gap targets the nearest rival instead of a distant leader'
+);
+assert.equal(
   sledViewportSource.includes('pOffsets[i * 3 + 2] = 8 + Math.random() * 38') &&
     sledViewportSource.includes('sprayMat.size = 0.22 + speedNorm * 0.11') &&
     sledViewportSource.includes('for (let i = 0; i < sprayCount; i++) sprayPos[i * 3 + 1] = -9999'),
@@ -450,6 +456,15 @@ assert.equal(
   serverSource.includes('q.trackId === trackId'),
   true,
   'quick matchmaking only pairs players waiting for the same track'
+);
+const leaveRoomSection = serverSource.slice(
+  serverSource.indexOf('function leaveCurrentRoom'),
+  serverSource.indexOf('function tryStartRoomRace')
+);
+assert.equal(
+  leaveRoomSection.includes("room.status = 'lobby'"),
+  false,
+  'a live duel remains finishable for the remaining rider if the opponent leaves'
 );
 
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
