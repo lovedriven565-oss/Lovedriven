@@ -781,7 +781,7 @@ assert.equal(
 );
 assert.equal(
   proceduralTexturesSource.includes('rockNoiseSeed') &&
-    proceduralTexturesSource.includes('rgba(30, 41, 59, 0.2)'),
+    proceduralTexturesSource.includes('rgba(30, 41, 59, 0.11)'),
   true,
   'rock strata use deterministic lower-contrast granite instead of zebra stripes on close hazards'
 );
@@ -796,6 +796,35 @@ assert.equal(
     appSource.includes("{toast && phase !== 'finished' && ("),
   true,
   'server finish rejection is explained inside results without floating over the modal'
+);
+assert.equal(
+  sledViewportSource.includes('sunLight.shadow.bias = 0.00018') &&
+    sledViewportSource.includes('sunLight.shadow.normalBias = 0.16') &&
+    sledViewportSource.includes('THREE.PCFSoftShadowMap'),
+  true,
+  'sun shadows use positive/normal bias so terrain does not show striped self-shadow acne'
+);
+assert.equal(
+  proceduralTexturesSource.includes('rgba(195, 219, 248, 0.12)'),
+  true,
+  'snow drift bands stay subtle instead of turning distant canyon walls into zebra stripes'
+);
+assert.equal(
+  trackWorldSource.includes('uvs.push(localX < 0 ? 0 : 2.5, 0)'),
+  true,
+  'high-frequency snow texture is confined to the racing surface instead of striped across cliff walls'
+);
+assert.equal(
+  trackWorldSource.includes('Math.sin(z * 0.065 + ix * 1.1) * 0.7') &&
+    trackWorldSource.includes('Math.sin(z * 0.14 + ix * 2.1) * 0.85'),
+  true,
+  'mountain relief stays smooth snow instead of repeating geometric corrugation stripes'
+);
+assert.equal(
+  !proceduralTexturesSource.includes('const corduroy =') &&
+    !proceduralTexturesSource.includes('ctx.fillRect(x, 0, 4, size)'),
+  true,
+  'snow texture avoids dense high-frequency corduroy that stripes mountain walls at distance'
 );
 assert.equal(
   serverSource.includes('now - record.createdAt > CHALLENGE_TTL_MS'),

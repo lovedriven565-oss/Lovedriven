@@ -583,7 +583,7 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -614,8 +614,8 @@ const SledViewportComponent: React.FC<SledViewportProps> = ({
     sunLight.shadow.camera.bottom = -26;
     sunLight.shadow.camera.near = 5;
     sunLight.shadow.camera.far = 150;
-    sunLight.shadow.bias = -0.0004;
-    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.bias = 0.00018;
+    sunLight.shadow.normalBias = 0.16;
     scene.add(sunLight);
     scene.add(sunLight.target);
 

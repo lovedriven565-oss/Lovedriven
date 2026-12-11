@@ -244,8 +244,8 @@ export function buildTrackWorld(
         tmpColor.multiplyScalar(centerReadability);
       } else {
         const cliffDist = absX - TRACK_HALF_WIDTH;
-        const undulation = Math.sin(z * 0.065 + ix * 1.1) * 1.7;
-        const crag = Math.sin(z * 0.14 + ix * 2.1) * 2.1;
+        const undulation = Math.sin(z * 0.065 + ix * 1.1) * 0.7;
+        const crag = Math.sin(z * 0.14 + ix * 2.1) * 0.85;
 
         const plateauY = 1.95 + Math.pow(cliffDist * 0.24, 1.38) * 3.1 + undulation;
         const canyonY = 1.95 + Math.pow(cliffDist * 0.38, 1.52) * 6.4 + crag;
@@ -265,7 +265,11 @@ export function buildTrackWorld(
 
       positions.push(cx + localX, cy + yOffset, z);
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
-      uvs.push(xFrac * 2.5, zFrac);
+      if (absX <= TRACK_HALF_WIDTH) {
+        uvs.push(xFrac * 2.5, zFrac);
+      } else {
+        uvs.push(localX < 0 ? 0 : 2.5, 0);
+      }
     }
   }
 
@@ -558,8 +562,8 @@ export function buildTrackWorld(
     const xFrac = localX / totalWidth + 0.5;
     const ix = xFrac * xSegments;
     const cliffDist = absX - TRACK_HALF_WIDTH;
-    const undulation = Math.sin(z * 0.065 + ix * 1.1) * 1.7;
-    const crag = Math.sin(z * 0.14 + ix * 2.1) * 2.1;
+    const undulation = Math.sin(z * 0.065 + ix * 1.1) * 0.7;
+    const crag = Math.sin(z * 0.14 + ix * 2.1) * 0.85;
 
     const plateauY = 1.95 + Math.pow(cliffDist * 0.24, 1.38) * 3.1 + undulation;
     const canyonY = 1.95 + Math.pow(cliffDist * 0.38, 1.52) * 6.4 + crag;

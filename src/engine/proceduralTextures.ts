@@ -56,18 +56,12 @@ export function createSnowAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
   ctx.fillStyle = '#f2f7ff';
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp corduroy / groomed ski-slope lines + wind-swept drifts
-  for (let x = 0; x < size; x += 8) {
-    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.055)' : 'rgba(255, 255, 255, 0.075)';
-    ctx.fillRect(x, 0, 4, size);
-  }
-
   for (let i = 0; i < 140; i++) {
     const y = Math.random() * size;
     const h = 5 + Math.random() * 16;
     const grad = ctx.createLinearGradient(0, y, 0, y + h);
     grad.addColorStop(0, 'rgba(215, 232, 250, 0.0)');
-    grad.addColorStop(0.5, 'rgba(195, 219, 248, 0.34)');
+    grad.addColorStop(0.5, 'rgba(195, 219, 248, 0.12)');
     grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, y, size, h);
@@ -103,9 +97,8 @@ export function createSnowNormalTexture(maxAnisotropy: number): THREE.DataTextur
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const wave1 = Math.sin((y / size) * Math.PI * 10 + Math.sin((x / size) * Math.PI * 4) * 1.4);
-      const corduroy = Math.sin((x / size) * Math.PI * 12) * 0.28;
       const grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      heightMap[y * size + x] = wave1 * 0.45 + corduroy + grain * 0.12;
+      heightMap[y * size + x] = wave1 * 0.45 + grain * 0.12;
     }
   }
 
@@ -261,7 +254,7 @@ export function createRockAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
 
   for (let i = 0; i < 38; i++) {
     const y = rockRand() * size;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 41, 59, 0.2)' : 'rgba(148, 163, 184, 0.13)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 41, 59, 0.11)' : 'rgba(148, 163, 184, 0.08)';
     ctx.fillRect(0, y, size, 2 + rockRand() * 6);
   }
 
