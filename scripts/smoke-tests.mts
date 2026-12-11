@@ -561,6 +561,12 @@ assert.equal(
   false,
   'Cloudflare Durable Object backend keeps live-duel finish parity with the Node server'
 );
+assert.equal(
+  serverSource.includes('const MAX_TELEMETRY_SPEED_MPS = 100;') &&
+    workerSource.includes('const MAX_TELEMETRY_SPEED_MPS = 100;'),
+  true,
+  'finish validation uses a plausible metres-per-second ceiling instead of a km/h-scale loophole'
+);
 
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
 assert.equal(png.subarray(1, 4).toString(), 'PNG');
