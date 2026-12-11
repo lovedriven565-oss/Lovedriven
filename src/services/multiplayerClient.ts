@@ -83,9 +83,15 @@ class MultiplayerClient {
   private manualClose = false;
   private desiredRoom: DesiredRoom | null = null;
   private desiredRoomDirty = false;
+  private serverClockOffsetMs: number | null = null;
+  private bestPingRttMs = Number.POSITIVE_INFINITY;
 
   public getStatus() {
     return this.status;
+  }
+
+  public estimateServerNow(): number | null {
+    return this.serverClockOffsetMs === null ? null : Date.now() + this.serverClockOffsetMs;
   }
 
   private setStatus(next: 'disconnected' | 'connecting' | 'connected') {
@@ -168,6 +174,11 @@ class MultiplayerClient {
     socket.onopen = () => {
       this.setStatus('connected');
       this.startHeartbeat(socket);
+      try {
+        socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+      } catch {
+        // Clock sync is best-effort; the heartbeat will retry later.
+      }
       if (this.desiredRoomDirty) {
         const resumePayload = this.desiredRoomPayload();
         if (resumePayload) {
@@ -184,6 +195,23 @@ class MultiplayerClient {
       this.lastServerMessageAt = Date.now();
       try {
         const parsed = JSON.parse(String(evt.data)) as ServerWsMessage;
+        if (parsed.type === 'connected' && this.serverClockOffsetMs === null && typeof parsed.serverNow === 'number') {
+          this.serverClockOffsetMs = parsed.serverNow - Date.now();
+        }
+        if (
+          parsed.type === 'pong' &&
+          typeof parsed.t === 'number' &&
+          typeof parsed.serverNow === 'number' &&
+          Number.isFinite(parsed.t) &&
+          Number.isFinite(parsed.serverNow)
+        ) {
+          const now = Date.now();
+          const rttMs = Math.max(0, now - parsed.t);
+          if (this.serverClockOffsetMs === null || rttMs <= this.bestPingRttMs + 35) {
+            this.bestPingRttMs = Math.min(this.bestPingRttMs, rttMs);
+            this.serverClockOffsetMs = parsed.serverNow + rttMs / 2 - now;
+          }
+        }
         if (parsed.type === 'room:state') {
           if (parsed.room.status === 'racing') {
             writeRoomRecovery(parsed.room.code);

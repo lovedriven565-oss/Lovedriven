@@ -563,6 +563,7 @@ function tryStartRoomRace(room: Room) {
     code: room.code,
     trackId: room.trackId,
     raceSeed: room.raceSeed,
+    raceStartedAt: room.raceStartedAt,
     players: serializeRoom(room).players,
   });
 }
@@ -780,6 +781,7 @@ async function startServer() {
       type: 'connected',
       clientId,
       queueSize: matchmakingQueue.length,
+      serverNow: Date.now(),
     });
 
     ws.on('message', (rawData) => {
@@ -793,7 +795,7 @@ async function startServer() {
       const type = String(msg.type || '');
 
       if (type === 'ping') {
-        sendJson(ws, { type: 'pong', t: msg.t });
+        sendJson(ws, { type: 'pong', t: msg.t, serverNow: Date.now() });
         return;
       }
 

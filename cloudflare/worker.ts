@@ -664,6 +664,7 @@ export class MatchmakerDO {
       code: room.code,
       trackId: room.trackId,
       raceSeed: room.raceSeed,
+      raceStartedAt: room.raceStartedAt,
       players: serializeRoom(room).players,
     });
   }
@@ -932,7 +933,7 @@ export class MatchmakerDO {
       server.accept();
 
       const clientId = `cf_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`;
-      sendJson(server, { type: 'connected', clientId, queueSize: this.queue.length });
+      sendJson(server, { type: 'connected', clientId, queueSize: this.queue.length, serverNow: Date.now() });
 
       server.addEventListener('message', async (evt) => {
         let msg: Record<string, unknown>;
@@ -945,7 +946,7 @@ export class MatchmakerDO {
         const type = String(msg.type || '');
 
         if (type === 'ping') {
-          sendJson(server, { type: 'pong', t: msg.t });
+          sendJson(server, { type: 'pong', t: msg.t, serverNow: Date.now() });
           return;
         }
 
@@ -1217,7 +1218,7 @@ export class IceChuteRoomDO {
     server.accept();
 
     const clientId = `cf_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`;
-    sendJson(server, { type: 'connected', clientId, queueSize: 0 });
+    sendJson(server, { type: 'connected', clientId, queueSize: 0, serverNow: Date.now() });
 
     server.addEventListener('message', async (evt) => {
       try {
@@ -1225,7 +1226,7 @@ export class IceChuteRoomDO {
         const type = String(msg.type || '');
 
         if (type === 'ping') {
-          sendJson(server, { type: 'pong', t: msg.t });
+          sendJson(server, { type: 'pong', t: msg.t, serverNow: Date.now() });
           return;
         }
 
@@ -1317,6 +1318,7 @@ export class IceChuteRoomDO {
                 code: roomCode,
                 trackId: this.trackId,
                 raceSeed: this.raceSeed,
+                raceStartedAt: this.raceStartedAt,
                 players: this.serializePlayers(),
               });
             }

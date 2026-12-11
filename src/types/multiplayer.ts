@@ -72,11 +72,11 @@ export interface RoomResultEntry {
 }
 
 export type ServerWsMessage =
-  | { type: 'connected'; clientId: string; queueSize: number }
-  | { type: 'pong'; t?: number }
+  | { type: 'connected'; clientId: string; queueSize: number; serverNow?: number }
+  | { type: 'pong'; t?: number; serverNow?: number }
   | { type: 'queue:waiting'; queueSize: number; trackId: TrackModeId }
   | { type: 'room:state'; room: RoomStatePayload }
-  | { type: 'race:start'; code: string; trackId: TrackModeId; raceSeed: string; players: RoomPlayerInfo[] }
+  | { type: 'race:start'; code: string; trackId: TrackModeId; raceSeed: string; players: RoomPlayerInfo[]; raceStartedAt?: number }
   | { type: 'race:rivals'; rivals: LiveRivalTelemetry[] }
   | { type: 'race:incoming_wave'; fromId: string; fromName: string }
   | { type: 'race:emote'; fromId: string; fromName: string; emoji: string }

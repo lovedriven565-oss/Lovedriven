@@ -68,6 +68,7 @@ import {
 const STORAGE_KEY = 'ice_chute_tg_profile_v1';
 const STORAGE_UPDATED_KEY = 'ice_chute_tg_profile_v1_updated_at';
 const STORAGE_CLOUD_UNKNOWN_KEY = 'ice_chute_tg_profile_cloud_unknown';
+const ONLINE_RACE_COUNTDOWN_SECONDS = 2.6;
 
 function buildInitialTelemetry(trackId: TrackModeId, isOnlineDuel = false): LiveTelemetry {
   return {
@@ -666,7 +667,26 @@ export default function App() {
         setRoomResults(null);
         setRacePaused(false);
         onlineRivalsRef.current = [];
-        setOnlineRecoverySnapshot(null);
+        const estimatedServerNow = multiplayerClient.estimateServerNow();
+        const synchronizedRaceClock =
+          msg.raceStartedAt && estimatedServerNow !== null
+            ? Math.min(
+                ONLINE_RACE_COUNTDOWN_SECONDS,
+                Math.max(0, (estimatedServerNow - msg.raceStartedAt) / 1000)
+              )
+            : 0;
+        setOnlineRecoverySnapshot(
+          synchronizedRaceClock > 0.02
+            ? {
+                z: 0,
+                x: 0,
+                vx: 0,
+                roll: 0,
+                speedKmh: 0,
+                raceClockSeconds: synchronizedRaceClock,
+              }
+            : null
+        );
         setLiveRaceSeed(msg.raceSeed);
         setIsOnlineRaceActive(true);
         setProfile((prev) => ({ ...prev, selectedTrack: msg.trackId }));

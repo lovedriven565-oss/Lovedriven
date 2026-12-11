@@ -739,6 +739,16 @@ assert.equal(
 );
 
 assert.equal(
+  multiplayerClientSource.includes('estimateServerNow') &&
+    multiplayerClientSource.includes('parsed.serverNow + rttMs / 2 - now') &&
+    serverSource.includes("sendJson(ws, { type: 'pong', t: msg.t, serverNow: Date.now() });") &&
+    workerSource.includes("raceStartedAt: room.raceStartedAt,\n      players: serializeRoom(room).players") &&
+    workerSource.includes("raceStartedAt: this.raceStartedAt,\n                players: this.serializePlayers()") &&
+    appSource.includes('synchronizedRaceClock'),
+  true,
+  'online races synchronize countdowns against websocket server time instead of message arrival order'
+);
+assert.equal(
   trackWorldSource.includes('centerReadability') && trackWorldSource.includes('normalScale: new THREE.Vector2(0.36, 0.36)') && trackWorldSource.includes('bar.rotation.y = side * 0.58'),
   true,
   'groomed snow keeps readable contrast and boost pads use directional chevrons instead of wall-like stripes'
