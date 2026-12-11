@@ -985,11 +985,16 @@ export class MatchmakerDO {
             return;
           }
 
-          const disconnectedEntry = Array.from(room.players.entries()).find(
-            ([, existing]) => existing.id === player.id && !existing.connected
-          );
-          if (disconnectedEntry) {
-            const [previousClientId, existing] = disconnectedEntry;
+          const sameProfileEntry = Array.from(room.players.entries()).find(([, existing]) => existing.id === player.id);
+          if (sameProfileEntry) {
+            const [previousClientId, existing] = sameProfileEntry;
+            if (existing.ws !== server) {
+              try {
+                existing.ws.close();
+              } catch {
+                // The previous socket may already be gone.
+              }
+            }
             room.players.delete(previousClientId);
             existing.clientId = clientId;
             existing.ws = server;
@@ -1000,11 +1005,6 @@ export class MatchmakerDO {
             room.players.set(clientId, existing);
             this.clientToRoom.set(clientId, code);
             this.broadcastRoomState(room);
-            return;
-          }
-
-          if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
-            sendJson(server, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
             return;
           }
           if (room.players.size >= 4) {
@@ -1222,11 +1222,16 @@ export class IceChuteRoomDO {
             return;
           }
 
-          const disconnectedEntry = Array.from(this.sessions.entries()).find(
-            ([, existing]) => existing.id === player.id && !existing.connected
-          );
-          if (disconnectedEntry) {
-            const [previousClientId, existing] = disconnectedEntry;
+          const sameProfileEntry = Array.from(this.sessions.entries()).find(([, existing]) => existing.id === player.id);
+          if (sameProfileEntry) {
+            const [previousClientId, existing] = sameProfileEntry;
+            if (existing.ws !== server) {
+              try {
+                existing.ws.close();
+              } catch {
+                // The previous socket may already be gone.
+              }
+            }
             this.sessions.delete(previousClientId);
             existing.clientId = clientId;
             existing.ws = server;
@@ -1245,10 +1250,6 @@ export class IceChuteRoomDO {
           }
           if (!this.sessions.has(clientId) && this.sessions.size >= 4) {
             sendJson(server, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
-            return;
-          }
-          if (Array.from(this.sessions.values()).some((p) => p.id === player.id)) {
-            sendJson(server, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
             return;
           }
           if (!this.hostId) this.hostId = player.id;

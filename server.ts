@@ -853,11 +853,16 @@ async function startServer() {
         }
         if (room.players.has(clientId)) return;
 
-        const disconnectedEntry = Array.from(room.players.entries()).find(
-          ([, existing]) => existing.id === player.id && !existing.connected
-        );
-        if (disconnectedEntry) {
-          const [previousClientId, existing] = disconnectedEntry;
+        const sameProfileEntry = Array.from(room.players.entries()).find(([, existing]) => existing.id === player.id);
+        if (sameProfileEntry) {
+          const [previousClientId, existing] = sameProfileEntry;
+          if (existing.ws !== ws) {
+            try {
+              existing.ws.close();
+            } catch {
+              // The previous socket may already be gone.
+            }
+          }
           room.players.delete(previousClientId);
           existing.clientId = clientId;
           existing.ws = ws;
@@ -868,11 +873,6 @@ async function startServer() {
           room.players.set(clientId, existing);
           clientToRoom.set(clientId, code);
           broadcastRoomState(room);
-          return;
-        }
-
-        if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
-          sendJson(ws, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
           return;
         }
         if (room.players.size >= 4) {

@@ -614,11 +614,9 @@ assert.equal(
   'Cloudflare quick matchmaking pairs only same-track players and never the same profile with itself'
 );
 assert.equal(
-  serverSource.includes('q.player.id !== player.id') &&
-    serverSource.includes('Этот профиль уже участвует в комнате') &&
-    workerSource.includes('Этот профиль уже участвует в комнате'),
+  serverSource.includes('q.player.id !== player.id') && workerSource.includes('q.player.id !== player.id'),
   true,
-  'multiplayer rooms reject duplicate profile entries that would break roster keys and fair races'
+  'quick matchmaking never pairs a profile with itself'
 );
 const workerLeaveRoomSection = workerSource.slice(
   workerSource.indexOf('private leaveCurrentRoom'),
@@ -721,6 +719,15 @@ assert.equal(
   !appSource.includes('ticketsLeft: Math.max') && !bottomPanelsSource.includes('Пакет 10 Турнирных Билетов'),
   true,
   'the unused race-ticket economy does not silently decrement or advertise a dead monetization hook'
+);
+
+assert.equal(
+  serverSource.includes('sameProfileEntry') &&
+    (workerSource.match(/sameProfileEntry/g) || []).length >= 2 &&
+    serverSource.includes('existing.ws.close()') &&
+    workerSource.includes('existing.ws.close()'),
+  true,
+  'same-profile room rejoin rekeys stale lobby and racing connections instead of locking the player out'
 );
 
 assert.equal(
