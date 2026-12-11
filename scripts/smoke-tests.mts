@@ -465,6 +465,11 @@ assert.equal(
   'friend challenges explain track mismatch instead of mislabeling a normal race as accepting the challenge'
 );
 assert.equal(
+  bottomPanelsSource.indexOf('onToggleRoomReady') < bottomPanelsSource.indexOf('Отправь ссылку другу или дай код комнаты'),
+  true,
+  'room-ready action stays visible before explanatory copy on small screens'
+);
+assert.equal(
   SLED_SKINS.olympic_gold.priceCrystals === 24 &&
     SLED_SKINS.cyber_skiff.priceCrystals === 48 &&
     bottomPanelsSource.includes("formatRuCount(crystalCost, 'кристалл', 'кристалла', 'кристаллов')"),

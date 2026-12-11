@@ -458,18 +458,10 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-300">
-              {roomState.players.length < 2
-                ? 'Отправь ссылку другу или дай код комнаты — старт откроется, когда зайдут минимум 2 игрока.'
-                : allReady
-                  ? 'Все готовы — запускаем синхронный старт!'
-                  : 'Нажми «Готов к спуску». Дуэль дружеская: решает мастерство, без рейтинга и валюты.'}
-            </p>
-
             <button
               type="button"
               onClick={onToggleRoomReady}
-              className={`min-h-[48px] px-7 py-2.5 rounded-xl font-display font-extrabold text-sm whitespace-nowrap shrink-0 transition-colors ${
+              className={`order-1 sm:order-2 min-h-[48px] px-7 py-2.5 rounded-xl font-display font-extrabold text-sm whitespace-nowrap shrink-0 transition-colors ${
                 me?.ready
                   ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
                   : 'bg-sky-400 text-slate-950 hover:bg-sky-300'
@@ -477,6 +469,14 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             >
               {me?.ready ? 'Готов (отменить)' : 'Готов к спуску'}
             </button>
+
+            <p className="order-2 sm:order-1 text-xs text-slate-300">
+              {roomState.players.length < 2
+                ? 'Отправь ссылку другу или дай код комнаты — старт откроется, когда зайдут минимум 2 игрока.'
+                : allReady
+                  ? 'Все готовы — запускаем синхронный старт!'
+                  : 'Нажми «Готов к спуску». Дуэль дружеская: решает мастерство, без рейтинга и валюты.'}
+            </p>
           </div>
         </div>
       );
