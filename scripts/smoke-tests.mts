@@ -420,6 +420,13 @@ for (const match of fontsCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)) {
   readFileSync(new URL(`../public${match[1]}`, import.meta.url));
 }
 
+const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+assert.equal(
+  serverSource.includes('q.trackId === trackId'),
+  true,
+  'quick matchmaking only pairs players waiting for the same track'
+);
+
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
 assert.equal(png.subarray(1, 4).toString(), 'PNG');
 assert.equal(png.readUInt32BE(16), 1080, 'story PNG width');

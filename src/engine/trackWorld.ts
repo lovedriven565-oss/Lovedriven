@@ -286,7 +286,7 @@ export function buildTrackWorld(
   const terrainMat = new THREE.MeshStandardMaterial({
     map: snowTex,
     normalMap: snowNormalTex,
-    normalScale: new THREE.Vector2(0.62, 0.62),
+    normalScale: new THREE.Vector2(0.38, 0.38),
     roughnessMap: snowRoughnessTex,
     vertexColors: true,
     roughness: trackId === 'aurora' ? 0.72 : 0.78,

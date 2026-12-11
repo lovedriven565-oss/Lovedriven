@@ -282,55 +282,38 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </span>
         </button>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
-              {activeTrack.name}
-            </h2>
-            <p className="mt-0.5 text-xs sm:text-sm text-slate-300">
-              {activeTrack.subtitle}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>{activeTrack.length} м</span>
-              <span aria-hidden="true">·</span>
-              <span>{activeTrack.difficultyLabel}</span>
-              {trackBest !== null && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-sky-300 font-mono-num">Рекорд {trackBest.toFixed(2)}с</span>
-                </>
-              )}
+        <div className="rounded-xl bg-slate-900/60 border border-white/8 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white">Испытания трассы</div>
+              <div className="mt-0.5 truncate text-[11px] text-slate-400">{activeTrack.subtitle}</div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {MASTERY_CHALLENGES.map((challenge) => {
-                const earned = masteryBadges.includes(challenge.id);
-                return (
-                  <span
-                    key={challenge.id}
-                    title={challenge.description}
-                    className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${
-                      earned
-                        ? 'bg-emerald-400/12 border-emerald-300/35 text-emerald-300'
-                        : 'bg-slate-900/60 border-white/8 text-slate-500'
-                    }`}
-                  >
-                    {challenge.title}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenDuelTab}
-              className="min-h-[52px] px-4 py-3 rounded-xl bg-slate-900 border border-sky-400/35 hover:bg-slate-800 text-sky-300 font-display font-bold text-sm flex items-center gap-2 whitespace-nowrap"
+              className="min-h-[38px] px-3 rounded-lg bg-slate-900 border border-sky-400/35 hover:bg-slate-800 text-sky-300 font-display font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Swords className="w-4 h-4" />
+              <Swords className="w-3.5 h-3.5" />
               С другом
             </button>
-
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {MASTERY_CHALLENGES.map((challenge) => {
+              const earned = masteryBadges.includes(challenge.id);
+              return (
+                <span
+                  key={challenge.id}
+                  title={challenge.description}
+                  className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                    earned
+                      ? 'bg-emerald-400/12 border-emerald-300/35 text-emerald-300'
+                      : 'bg-slate-950/50 border-white/8 text-slate-500'
+                  }`}
+                >
+                  {challenge.title}
+                </span>
+              );
+            })}
           </div>
         </div>
       </div>

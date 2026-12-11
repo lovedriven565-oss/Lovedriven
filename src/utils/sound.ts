@@ -43,6 +43,10 @@ class SoundEngine {
 
   public unlock() {
     if (this.backgrounded) return;
+    if (typeof navigator !== 'undefined' && navigator.userActivation) {
+      const activation = navigator.userActivation;
+      if (!activation.hasBeenActive && !activation.isActive) return;
+    }
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||

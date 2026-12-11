@@ -864,7 +864,7 @@ async function startServer() {
         const trackId = sanitizeTrack(msg.trackId);
 
         const matchIdx = matchmakingQueue.findIndex(
-          (q) => q.clientId !== clientId && q.ws.readyState === WebSocket.OPEN
+          (q) => q.clientId !== clientId && q.ws.readyState === WebSocket.OPEN && q.trackId === trackId
         );
 
         if (matchIdx !== -1) {
