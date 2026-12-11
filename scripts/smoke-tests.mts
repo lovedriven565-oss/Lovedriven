@@ -799,8 +799,7 @@ assert.equal(
 );
 assert.equal(
   sledViewportSource.includes('sunLight.shadow.bias = 0.00018') &&
-    sledViewportSource.includes('sunLight.shadow.normalBias = 0.16') &&
-    sledViewportSource.includes('THREE.PCFSoftShadowMap'),
+    sledViewportSource.includes('sunLight.shadow.normalBias = 0.16'),
   true,
   'sun shadows use positive/normal bias so terrain does not show striped self-shadow acne'
 );
