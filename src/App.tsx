@@ -1084,7 +1084,11 @@ export default function App() {
       soundEngine.unlock();
       const skin = SLED_SKINS[skinId];
       setProfile((prev) => {
-        if (prev.unlockedSkins.includes(skinId) || prev.frostBalance < skin.priceFrost) {
+        if (
+          prev.unlockedSkins.includes(skinId) ||
+          prev.frostBalance < skin.priceFrost ||
+          prev.crystalsBalance < (skin.priceCrystals ?? 0)
+        ) {
           return prev;
         }
         soundEngine.playCoin();
@@ -1093,6 +1097,7 @@ export default function App() {
         return {
           ...prev,
           frostBalance: prev.frostBalance - skin.priceFrost,
+          crystalsBalance: prev.crystalsBalance - (skin.priceCrystals ?? 0),
           unlockedSkins: [...prev.unlockedSkins, skinId],
           selectedSkin: skinId,
         };

@@ -45,6 +45,7 @@ export interface SledSkin {
   name: string;
   subtitle: string;
   priceFrost: number;
+  priceCrystals?: number;
   priceStars?: number;
   hullColor: number;
   accentColor: number;

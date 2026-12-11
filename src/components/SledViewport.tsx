@@ -97,6 +97,7 @@ const _scaleOne = new THREE.Vector3(1, 1, 1);
 const SLED_EDGE_CLEARANCE = 0.85;
 const PLAYABLE_HALF_WIDTH = TRACK_HALF_WIDTH - SLED_EDGE_CLEARANCE;
 const EDGE_CONTACT_HEIGHT = 1.05;
+const FROST_REWARD_SCALE = 0.3;
 
 const FOX_HOST_LINES = {
   start: [
@@ -1612,6 +1613,12 @@ export const SledViewport: React.FC<SledViewportProps> = ({
       }
     };
 
+    const awardFrost = (amount: number) => {
+      const awarded = Math.max(1, Math.round(amount * FROST_REWARD_SCALE));
+      sim.frostEarned += awarded;
+      return awarded;
+    };
+
     const recordNearMiss = (countsTowardMasteryStreak = true) => {
       sim.nearMissCount += 1;
       if (!countsTowardMasteryStreak) return;
@@ -1876,8 +1883,8 @@ export const SledViewport: React.FC<SledViewportProps> = ({
         setBanner('ЛЕДЯНОЙ ИМПУЛЬС ПО СОПЕРНИКУ!', 1.5);
       } else {
         sim.padBoostTimer = Math.max(sim.padBoostTimer, 1.35);
-        sim.frostEarned += 35 * sim.comboCount;
-        setBanner(`КРИО-РЫВОК! +${35 * sim.comboCount} FROST`, 1.4);
+        const bonus = awardFrost(35 * sim.comboCount);
+        setBanner(`КРИО-РЫВОК! +${bonus} FROST`, 1.4);
       }
     };
     triggerWaveRef.current = handleTriggerWave;
@@ -2316,7 +2323,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             if (sim.iceRutStreakSec >= 2.2) {
               sim.iceRutStreakSec = 0;
               bumpCombo();
-              sim.frostEarned += 10 * sim.comboCount;
+              awardFrost(10 * sim.comboCount);
             }
           } else {
             sim.iceRutStreakSec = 0;
@@ -2416,8 +2423,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.overtakes += 1;
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 35);
-                const bonus = 45 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(45 * sim.comboCount);
                 setBanner(`ОБГОН ДРУГА: ${r.name} +${bonus} FROST`);
                 setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
@@ -2462,8 +2468,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 }
                 bumpCombo();
                 sim.waveCharge = Math.min(100, sim.waveCharge + 25);
-                const bonus = 35 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(35 * sim.comboCount);
                 setBanner(`ОБГОН: ${g.ghost.racerName} +${bonus} FROST`);
                 setFoxLine(FOX_HOST_LINES.overtake, 2.8, 2);
                 soundEngine.playOvertake();
@@ -2685,11 +2690,10 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 for (let flipIndex = 1; flipIndex <= completedFlips; flipIndex++) {
                   bumpCombo();
                   const isSecondFlip = flipIndex === 2;
-                  bonusFrost += (isSecondFlip ? 45 : 25) * sim.comboCount;
+                  bonusFrost += awardFrost((isSecondFlip ? 45 : 25) * sim.comboCount);
                   sim.nitroCharge = Math.min(100, sim.nitroCharge + (isSecondFlip ? 35 : 30));
                   sim.waveCharge = Math.min(100, sim.waveCharge + (isSecondFlip ? 35 : 20));
                 }
-                sim.frostEarned += bonusFrost;
                 if (!replayHighlightCandidate || completedFlips >= replayHighlightCandidate.priority) {
                   replayHighlightCandidate = {
                     priority: completedFlips,
@@ -2754,8 +2758,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 recordNearMiss();
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.035);
                 bumpCombo();
-                const bonus = 15 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(15 * sim.comboCount);
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 10);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 12);
                 spawnSprayBurst(worldX, sim.y, sim.z, 12, 5.4, 3.6, sim.speed);
@@ -2794,8 +2797,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 recordNearMiss();
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.04);
                 bumpCombo();
-                const bonus = 30 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(30 * sim.comboCount);
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 16);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 22);
                 spawnSprayBurst(worldX, sim.y, sim.z, 16, 6.2, 4.2, sim.speed);
@@ -2831,8 +2833,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 recordNearMiss(false);
                 sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.03);
                 bumpCombo();
-                const bonus = 12 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(12 * sim.comboCount);
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
                 setBanner(`ПО САМОМУ КРАЮ! ×${sim.comboCount} (+${bonus} FROST)`, 1.0);
                 soundEngine.playNearMiss();
@@ -2856,8 +2857,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 28);
                 sim.waveCharge = Math.min(100, sim.waveCharge + 20);
                 bumpCombo();
-                const bonus = 25 * sim.comboCount;
-                sim.frostEarned += bonus;
+                const bonus = awardFrost(25 * sim.comboCount);
                 sim.camShake = 0.18;
                 setBanner(`ТУРБО-РАЗГОН! ×${sim.comboCount} +${bonus} FROST`, 1.2);
                 soundEngine.playBoostPad();
@@ -2872,8 +2872,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
             if (Math.abs(sim.z - gate.z) < 2.2 && Math.abs(worldX - gate.x) < gate.halfWidth) {
               gate.passed = true;
               bumpCombo();
-              const bonus = 20 * sim.comboCount;
-              sim.frostEarned += bonus;
+              const bonus = awardFrost(20 * sim.comboCount);
               sim.nitroCharge = Math.min(100, sim.nitroCharge + 22);
               sim.waveCharge = Math.min(100, sim.waveCharge + 18);
               sim.speed += 6.5;
@@ -2897,7 +2896,7 @@ export const SledViewport: React.FC<SledViewportProps> = ({
               _mat4.compose(_vecA.set(0, -999, 0), _quat.identity(), _scaleZero);
               if (c.kind === 'coin') {
                 trackWorld.coinInstanced.setMatrixAt(c.meshIndex, _mat4);
-                sim.frostEarned += (sim.comboCount >= 5 ? 18 : 12) * sim.comboCount;
+                awardFrost((sim.comboCount >= 5 ? 18 : 12) * sim.comboCount);
                 sim.nitroCharge = Math.min(100, sim.nitroCharge + 8);
                 soundEngine.playCoin(sim.comboCount);
               } else {

@@ -665,7 +665,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     id: 'olympic_gold',
     name: 'Золотой Олимпиец',
     subtitle: 'Сплав лиги чемпионов',
-    priceFrost: 1400,
+    priceFrost: 1050,
+    priceCrystals: 24,
     hullColor: 0xd97706,
     accentColor: 0xfef08a,
     runnerColor: 0xffffff,
@@ -683,7 +684,8 @@ export const SLED_SKINS: Record<SledSkinId, SledSkin> = {
     id: 'cyber_skiff',
     name: 'Ледяной Валькирия',
     subtitle: 'Титан + ледовые полозья',
-    priceFrost: 2800,
+    priceFrost: 2200,
+    priceCrystals: 48,
     priceStars: 150,
     hullColor: 0x0f172a,
     accentColor: 0x22d3ee,
@@ -1004,7 +1006,7 @@ export function evaluateVillageRestoration(profile: PlayerProfile, summary: RunS
     }
   };
 
-  return VILLAGE_RESTORATION_NODES.filter((node) => !unlocked.has(node.id) && isUnlocked(node.id));
+  return VILLAGE_RESTORATION_NODES.filter((node) => !unlocked.has(node.id) && isUnlocked(node.id)).slice(0, 1);
 }
 
 export function createDefaultProfile(identity: { id: string; name: string; handle: string }): PlayerProfile {

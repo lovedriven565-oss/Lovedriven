@@ -156,13 +156,22 @@ function makeRunSummary(overrides: Partial<RunSummary>): RunSummary {
   };
 }
 const restorationProfile = createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' });
-const duelRestores = evaluateVillageRestoration(
+const firstRunRestores = evaluateVillageRestoration(
   restorationProfile,
+  makeRunSummary({ isOnlineDuel: false, isNewBest: true, finishTime: 40, crystalsEarned: 9, iceRutMeters: 180, tricksDone: 2 })
+).map((node) => node.id);
+assert.deepEqual(firstRunRestores, ['lit_lanterns'], 'village restoration grants one visible improvement per finish');
+const restorationAfterFirstProfile = {
+  ...restorationProfile,
+  restoredVillageNodes: ['lit_lanterns' as const],
+};
+const duelRestores = evaluateVillageRestoration(
+  restorationAfterFirstProfile,
   makeRunSummary({ isOnlineDuel: true, isNewBest: true, finishTime: 40 })
 ).map((node) => node.id);
 assert.equal(duelRestores.includes('resident_returns'), false, 'friendly duel does not unlock record resident');
 const soloRestores = evaluateVillageRestoration(
-  restorationProfile,
+  restorationAfterFirstProfile,
   makeRunSummary({ isOnlineDuel: false, isNewBest: true, finishTime: 40 })
 ).map((node) => node.id);
 assert.equal(soloRestores.includes('resident_returns'), true, 'solo record unlocks record resident');
@@ -348,6 +357,13 @@ assert.equal(
   true,
   'snow particles stay out of the near-camera centre and spray cannot blob into the racing line'
 );
+assert.equal(
+  sledViewportSource.includes('const FROST_REWARD_SCALE = 0.3') &&
+    sledViewportSource.includes('bonusFrost += awardFrost') &&
+    !sledViewportSource.includes('sim.frostEarned += bonus;'),
+  true,
+  'race rewards use one tuned economy scale instead of runaway combo multiplication'
+);
 const sledBuilderSource = readFileSync(new URL('../src/engine/sledBuilder.ts', import.meta.url), 'utf8');
 assert.equal(
   sledBuilderSource.includes('sprite.scale.set(1.62, 0.41, 1)') &&
@@ -381,6 +397,13 @@ assert.equal(
     bottomPanelsSource.includes('hidden min-[420px]:inline"> · {SLED_SKINS[entry.skinId].name}</span>'),
   true,
   'menu panels keep duel entry, upgrade currency, and league rows legible on compact screens'
+);
+assert.equal(
+  SLED_SKINS.olympic_gold.priceCrystals === 24 &&
+    SLED_SKINS.cyber_skiff.priceCrystals === 48 &&
+    bottomPanelsSource.includes("formatRuCount(crystalCost, 'кристалл', 'кристалла', 'кристаллов')"),
+  true,
+  'earned crystals have a visible cosmetic sink in the garage'
 );
 const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.equal(

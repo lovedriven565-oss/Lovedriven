@@ -582,8 +582,9 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               <Wrench className="w-4 h-4 text-sky-400" />
               Тюнинг саней
             </h3>
-            <span className="text-xs font-mono-num text-amber-400 font-semibold">
+            <span className="text-right text-xs font-mono-num font-semibold text-amber-400">
               {profile.frostBalance} FROST
+              <span className="block text-sky-300">{formatRuCount(profile.crystalsBalance, 'кристалл', 'кристалла', 'кристаллов')}</span>
             </span>
           </div>
           <p className="text-xs text-slate-400 mb-2.5">
@@ -649,7 +650,8 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
             {Object.values(SLED_SKINS).map((skin) => {
               const unlocked = profile.unlockedSkins.includes(skin.id);
               const selected = profile.selectedSkin === skin.id;
-              const canBuy = profile.frostBalance >= skin.priceFrost;
+              const crystalCost = skin.priceCrystals ?? 0;
+              const canBuy = profile.frostBalance >= skin.priceFrost && profile.crystalsBalance >= crystalCost;
 
               return (
                 <div
@@ -704,7 +706,7 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
                       }`}
                     >
                       <Lock className="w-3.5 h-3.5" />
-                      {skin.priceFrost} FROST
+                      {skin.priceFrost} FROST{crystalCost > 0 ? ` + ${formatRuCount(crystalCost, 'кристалл', 'кристалла', 'кристаллов')}` : ''}
                     </button>
                   )}
                 </div>
