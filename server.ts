@@ -488,6 +488,30 @@ function leaveCurrentRoom(clientId: string) {
   broadcastRoomState(room);
 }
 
+function handleSocketDisconnect(clientId: string) {
+  const code = clientToRoom.get(clientId);
+  if (!code) return;
+  const room = rooms.get(code);
+  const player = room?.players.get(clientId);
+  if (!room || !player || room.status !== 'racing') {
+    leaveCurrentRoom(clientId);
+    return;
+  }
+
+  clientToRoom.delete(clientId);
+  player.connected = false;
+  broadcastRoomState(room);
+
+  const cleanupTimer = setTimeout(() => {
+    const current = rooms.get(code);
+    if (!current || current.status !== 'racing') return;
+    if (!Array.from(current.players.values()).some((p) => p.connected)) {
+      rooms.delete(code);
+    }
+  }, 90_000);
+  cleanupTimer.unref?.();
+}
+
 function tryStartRoomRace(room: Room) {
   const list = Array.from(room.players.values());
   if (list.length < 2) return;
@@ -558,7 +582,8 @@ function broadcastRivalsTelemetry(room: Room, senderClientId: string) {
 
 function computeAndBroadcastResults(room: Room) {
   const list = Array.from(room.players.values());
-  const allFinished = list.every((p) => p.finishTime !== null);
+  const connectedPlayers = list.filter((p) => p.connected);
+  const allFinished = connectedPlayers.length > 0 && connectedPlayers.every((p) => p.finishTime !== null);
   const sorted = [...list].sort((a, b) => {
     if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
     if (a.finishTime !== null) return -1;
@@ -581,7 +606,15 @@ function computeAndBroadcastResults(room: Room) {
 
   if (allFinished) {
     room.status = 'lobby';
-    list.forEach((p) => {
+    for (const [clientId, player] of room.players.entries()) {
+      if (!player.connected) room.players.delete(clientId);
+    }
+    const remaining = Array.from(room.players.values());
+    if (remaining.length > 0 && !remaining.some((p) => p.id === room.hostId)) {
+      room.hostId = remaining[0].id;
+      remaining[0].isHost = true;
+    }
+    remaining.forEach((p) => {
       p.ready = false;
     });
     broadcastRoomState(room);
@@ -804,23 +837,41 @@ async function startServer() {
           sendJson(ws, { type: 'error', message: `Комната ${code || '—'} не найдена` });
           return;
         }
-        if (room.players.size >= 4) {
-          sendJson(ws, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
-          return;
-        }
-        if (room.status === 'racing') {
-          sendJson(ws, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
-          return;
-        }
-
         const player = sanitizePlayer(msg.player, clientId);
         if (!isVerifiedPlayerMessage(msg, player)) {
           sendJson(ws, { type: 'error', message: 'Не удалось проверить Telegram initData' });
           return;
         }
         if (room.players.has(clientId)) return;
+
+        const disconnectedEntry = Array.from(room.players.entries()).find(
+          ([, existing]) => existing.id === player.id && !existing.connected
+        );
+        if (disconnectedEntry) {
+          const [previousClientId, existing] = disconnectedEntry;
+          room.players.delete(previousClientId);
+          existing.clientId = clientId;
+          existing.ws = ws;
+          existing.connected = true;
+          existing.name = player.name;
+          existing.handle = player.handle;
+          existing.skinId = player.skinId;
+          room.players.set(clientId, existing);
+          clientToRoom.set(clientId, code);
+          broadcastRoomState(room);
+          return;
+        }
+
         if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
           sendJson(ws, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
+          return;
+        }
+        if (room.players.size >= 4) {
+          sendJson(ws, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
+          return;
+        }
+        if (room.status === 'racing') {
+          sendJson(ws, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
           return;
         }
 
@@ -1018,7 +1069,7 @@ async function startServer() {
     ws.on('close', () => {
       clientSockets.delete(clientId);
       removeFromQueue(clientId);
-      leaveCurrentRoom(clientId);
+      handleSocketDisconnect(clientId);
     });
   });
 

@@ -10,6 +10,7 @@ interface RaceHudProps {
   showTutorialHints: boolean;
   tutorialStep: TutorialStep | null;
   rivalEmote: { fromName: string; emoji: string } | null;
+  onlineStatus: 'disconnected' | 'connecting' | 'connected' | null;
   onToggleMute: () => void;
   onResumeRace: () => void;
   onPauseRace: () => void;
@@ -26,6 +27,7 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   showTutorialHints,
   tutorialStep,
   rivalEmote,
+  onlineStatus,
   onToggleMute,
   onResumeRace,
   onPauseRace,
@@ -128,6 +130,11 @@ export const RaceHud: React.FC<RaceHudProps> = ({
                 </span>
               )}
             </div>
+            {onlineStatus && onlineStatus !== 'connected' && (
+              <div className={`mt-1 text-[9px] font-bold uppercase tracking-wide ${onlineStatus === 'connecting' ? 'text-amber-300' : 'text-rose-300'}`}>
+                {onlineStatus === 'connecting' ? 'Возврат связи…' : 'Нет связи'}
+              </div>
+            )}
           </div>
 
           <button

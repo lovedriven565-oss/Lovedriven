@@ -4,6 +4,12 @@ import { getTelegramInitData } from '../utils/telegram';
 
 type MessageListener = (msg: ServerWsMessage) => void;
 type StatusListener = (status: 'disconnected' | 'connecting' | 'connected') => void;
+type DesiredRoom = {
+  kind: 'create' | 'join';
+  code: string | null;
+  trackId: TrackModeId | null;
+  player: { id: string; name: string; handle: string; skinId: SledSkinId };
+};
 
 function resolveWsUrl(): string {
   const envUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
@@ -31,6 +37,8 @@ class MultiplayerClient {
   private pendingQueue: string[] = [];
   private reconnectTimer: number | null = null;
   private manualClose = false;
+  private desiredRoom: DesiredRoom | null = null;
+  private desiredRoomDirty = false;
 
   public getStatus() {
     return this.status;
@@ -69,6 +77,12 @@ class MultiplayerClient {
 
     socket.onopen = () => {
       this.setStatus('connected');
+      if (this.desiredRoomDirty) {
+        const resumePayload = this.desiredRoomPayload();
+        if (resumePayload) {
+          socket.send(this.encodePayload(resumePayload, true));
+        }
+      }
       while (this.pendingQueue.length > 0 && socket.readyState === WebSocket.OPEN) {
         const raw = this.pendingQueue.shift();
         if (raw) socket.send(raw);
@@ -78,6 +92,22 @@ class MultiplayerClient {
     socket.onmessage = (evt) => {
       try {
         const parsed = JSON.parse(String(evt.data)) as ServerWsMessage;
+        if (parsed.type === 'room:state' && this.desiredRoom) {
+          this.desiredRoom.code = parsed.room.code;
+          this.desiredRoomDirty = false;
+        }
+        if (parsed.type === 'error' && this.desiredRoom) {
+          if (parsed.message.includes('Этот профиль уже участвует')) {
+            this.desiredRoomDirty = false;
+          } else if (
+            parsed.message.includes('не найдена') ||
+            parsed.message.includes('уже заполнена') ||
+            parsed.message.includes('уже идёт')
+          ) {
+            this.desiredRoom = null;
+            this.desiredRoomDirty = false;
+          }
+        }
         this.listeners.forEach((cb) => cb(parsed));
       } catch {
         // Ignore malformed messages
@@ -88,6 +118,7 @@ class MultiplayerClient {
       if (this.ws === socket) {
         this.ws = null;
       }
+      if (this.desiredRoom) this.desiredRoomDirty = true;
       this.setStatus('disconnected');
       if (!this.manualClose && this.listeners.size > 0) {
         if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
@@ -104,6 +135,8 @@ class MultiplayerClient {
 
   public disconnect() {
     this.manualClose = true;
+    this.desiredRoom = null;
+    this.desiredRoomDirty = false;
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -115,12 +148,27 @@ class MultiplayerClient {
     this.setStatus('disconnected');
   }
 
-  private send(payload: Record<string, unknown>, includeAuth = false) {
+  private encodePayload(payload: Record<string, unknown>, includeAuth = false): string {
     const transportSafe = isAuthTransportSafe(this.ws?.url ?? resolveWsUrl());
     const initData = includeAuth && transportSafe ? getTelegramInitData() : '';
-    const raw = JSON.stringify(initData ? { ...payload, auth: { initData } } : payload);
+    return JSON.stringify(initData ? { ...payload, auth: { initData } } : payload);
+  }
+
+  private desiredRoomPayload(): Record<string, unknown> | null {
+    if (!this.desiredRoom) return null;
+    if (this.desiredRoom.kind === 'create' && !this.desiredRoom.code) {
+      return { type: 'room:create', player: this.desiredRoom.player, trackId: this.desiredRoom.trackId };
+    }
+    if (!this.desiredRoom.code) return null;
+    return { type: 'room:join', code: this.desiredRoom.code, player: this.desiredRoom.player };
+  }
+
+  private send(payload: Record<string, unknown>, includeAuth = false) {
+    const raw = this.encodePayload(payload, includeAuth);
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      this.pendingQueue.push(raw);
+      if (payload.type !== 'room:create' && payload.type !== 'room:join') {
+        this.pendingQueue.push(raw);
+      }
       this.connect();
       return;
     }
@@ -128,11 +176,16 @@ class MultiplayerClient {
   }
 
   public createRoom(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
+    this.desiredRoom = { kind: 'create', code: null, trackId, player };
+    this.desiredRoomDirty = true;
     this.send({ type: 'room:create', player, trackId }, true);
   }
 
   public joinRoom(code: string, player: { id: string; name: string; handle: string; skinId: SledSkinId }) {
-    this.send({ type: 'room:join', code: code.trim().toUpperCase(), player }, true);
+    const normalizedCode = code.trim().toUpperCase();
+    this.desiredRoom = { kind: 'join', code: normalizedCode, trackId: null, player };
+    this.desiredRoomDirty = true;
+    this.send({ type: 'room:join', code: normalizedCode, player }, true);
   }
 
   public joinQueue(player: { id: string; name: string; handle: string; skinId: SledSkinId }, trackId: TrackModeId) {
@@ -144,6 +197,8 @@ class MultiplayerClient {
   }
 
   public leaveRoom() {
+    this.desiredRoom = null;
+    this.desiredRoomDirty = false;
     this.send({ type: 'room:leave' });
   }
 

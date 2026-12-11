@@ -624,6 +624,21 @@ export default function App() {
                 : 'Соперники вышли из дуэли — твой финиш сохранится'
             );
           }
+          const lostCount = roomState.players.filter(
+            (player) =>
+              player.connected &&
+              msg.room.players.some((nextPlayer) => nextPlayer.id === player.id && !nextPlayer.connected)
+          ).length;
+          const returnedCount = roomState.players.filter(
+            (player) =>
+              !player.connected &&
+              msg.room.players.some((nextPlayer) => nextPlayer.id === player.id && nextPlayer.connected)
+          ).length;
+          if (lostCount > 0) {
+            showToast(lostCount === 1 ? 'У соперника пропала связь — ждём возвращения' : 'У соперников пропала связь — ждём возвращения');
+          } else if (returnedCount > 0) {
+            showToast(returnedCount === 1 ? 'Соперник вернулся в дуэль' : 'Соперники вернулись в дуэль');
+          }
         }
         setRoomState(msg.room);
         setProfile((prev) =>
@@ -1535,6 +1550,7 @@ export default function App() {
           showTutorialHints={profile.totalRuns === 0 && !isOnlineRaceActive}
           tutorialStep={tutorialStep}
           rivalEmote={rivalEmote}
+          onlineStatus={isOnlineRaceActive ? wsStatus : null}
           onToggleMute={handleToggleMute}
           onResumeRace={() => {
             soundEngine.unlock();

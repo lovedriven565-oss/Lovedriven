@@ -585,6 +585,42 @@ assert.equal(
   'finish validation uses a plausible metres-per-second ceiling instead of a km/h-scale loophole'
 );
 
+assert.equal(
+  serverSource.includes('function handleSocketDisconnect') &&
+    serverSource.includes('player.connected = false') &&
+    serverSource.includes('existing.connected = true') &&
+    serverSource.includes('connectedPlayers.every'),
+  true,
+  'Node live duels preserve disconnected racers for reconnects without blocking remaining finishers'
+);
+assert.equal(
+  workerSource.includes('private handleSocketDisconnect') &&
+    workerSource.includes('player.connected = false') &&
+    workerSource.includes('existing.connected = true') &&
+    workerSource.includes('connectedPlayers.every'),
+  true,
+  'Cloudflare live duels preserve disconnected racers for reconnects without blocking remaining finishers'
+);
+const multiplayerClientSource = readFileSync(new URL('../src/services/multiplayerClient.ts', import.meta.url), 'utf8');
+assert.equal(
+  multiplayerClientSource.includes('desiredRoomDirty') &&
+    multiplayerClientSource.includes('resumePayload') &&
+    multiplayerClientSource.includes("this.desiredRoom.code = parsed.room.code") &&
+    multiplayerClientSource.includes('if (this.desiredRoom) this.desiredRoomDirty = true;'),
+  true,
+  'the multiplayer client automatically rejoins its active room after a websocket reconnect'
+);
+
+assert.equal(
+  raceHudSource.includes('onlineStatus') &&
+    raceHudSource.includes('Возврат связи…') &&
+    raceHudSource.includes('Нет связи'),
+  true,
+  'online racers see a compact reconnection state instead of wondering why rivals stopped'
+);
+const workerResultsBroadcasts = workerSource.split("type: 'room:results'").length - 1;
+assert.equal(workerResultsBroadcasts <= 2, true, 'room results are not broadcast twice by the Cloudflare matchmaker');
+
 const png = readFileSync(new URL('../public/story-card.png', import.meta.url));
 assert.equal(png.subarray(1, 4).toString(), 'PNG');
 assert.equal(png.readUInt32BE(16), 1080, 'story PNG width');

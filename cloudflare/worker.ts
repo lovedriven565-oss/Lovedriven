@@ -598,6 +598,21 @@ export class MatchmakerDO {
     this.broadcastRoomState(room);
   }
 
+  private handleSocketDisconnect(clientId: string) {
+    const code = this.clientToRoom.get(clientId);
+    if (!code) return;
+    const room = this.rooms.get(code);
+    const player = room?.players.get(clientId);
+    if (!room || !player || room.status !== 'racing') {
+      this.leaveCurrentRoom(clientId);
+      return;
+    }
+
+    this.clientToRoom.delete(clientId);
+    player.connected = false;
+    this.broadcastRoomState(room);
+  }
+
   private tryStartRoomRace(room: Room) {
     const list = Array.from(room.players.values());
     if (list.length < 2) return;
@@ -668,7 +683,8 @@ export class MatchmakerDO {
 
   private computeAndBroadcastResults(room: Room) {
     const list = Array.from(room.players.values());
-    const allFinished = list.every((p) => p.finishTime !== null);
+    const connectedPlayers = list.filter((p) => p.connected);
+    const allFinished = connectedPlayers.length > 0 && connectedPlayers.every((p) => p.finishTime !== null);
     const sorted = [...list].sort((a, b) => {
       if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
       if (a.finishTime !== null) return -1;
@@ -691,7 +707,15 @@ export class MatchmakerDO {
 
     if (allFinished) {
       room.status = 'lobby';
-      list.forEach((p) => {
+      for (const [clientId, player] of room.players.entries()) {
+        if (!player.connected) room.players.delete(clientId);
+      }
+      const remaining = Array.from(room.players.values());
+      if (remaining.length > 0 && !remaining.some((p) => p.id === room.hostId)) {
+        room.hostId = remaining[0].id;
+        remaining[0].isHost = true;
+      }
+      remaining.forEach((p) => {
         p.ready = false;
       });
       this.broadcastRoomState(room);
@@ -942,15 +966,6 @@ export class MatchmakerDO {
             sendJson(server, { type: 'error', message: `Комната ${code || '—'} не найдена` });
             return;
           }
-          if (room.players.size >= 4) {
-            sendJson(server, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
-            return;
-          }
-          if (room.status === 'racing') {
-            sendJson(server, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
-            return;
-          }
-
           const player = sanitizePlayer(msg.player, clientId);
           if (!(await isVerifiedPlayerMessage(msg, player, this.env))) {
             sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
@@ -960,8 +975,35 @@ export class MatchmakerDO {
             sendJson(server, { type: 'error', message: `Комната ${code || '—'} не найдена` });
             return;
           }
+
+          const disconnectedEntry = Array.from(room.players.entries()).find(
+            ([, existing]) => existing.id === player.id && !existing.connected
+          );
+          if (disconnectedEntry) {
+            const [previousClientId, existing] = disconnectedEntry;
+            room.players.delete(previousClientId);
+            existing.clientId = clientId;
+            existing.ws = server;
+            existing.connected = true;
+            existing.name = player.name;
+            existing.handle = player.handle;
+            existing.skinId = player.skinId;
+            room.players.set(clientId, existing);
+            this.clientToRoom.set(clientId, code);
+            this.broadcastRoomState(room);
+            return;
+          }
+
           if (Array.from(room.players.values()).some((p) => p.id === player.id)) {
             sendJson(server, { type: 'error', message: 'Этот профиль уже участвует в комнате' });
+            return;
+          }
+          if (room.players.size >= 4) {
+            sendJson(server, { type: 'error', message: 'Комната уже заполнена (максимум 4 игрока)' });
+            return;
+          }
+          if (room.status === 'racing') {
+            sendJson(server, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
             return;
           }
           room.players.set(clientId, createRoomPlayer(clientId, server, player, false));
@@ -1110,7 +1152,7 @@ export class MatchmakerDO {
 
       server.addEventListener('close', () => {
         this.removeFromQueue(clientId);
-        this.leaveCurrentRoom(clientId);
+        this.handleSocketDisconnect(clientId);
       });
 
       return new Response(null, { status: 101, webSocket: client });
@@ -1159,6 +1201,24 @@ export class IceChuteRoomDO {
             sendJson(server, { type: 'error', message: 'Не удалось проверить Telegram initData' });
             return;
           }
+
+          const disconnectedEntry = Array.from(this.sessions.entries()).find(
+            ([, existing]) => existing.id === player.id && !existing.connected
+          );
+          if (disconnectedEntry) {
+            const [previousClientId, existing] = disconnectedEntry;
+            this.sessions.delete(previousClientId);
+            existing.clientId = clientId;
+            existing.ws = server;
+            existing.connected = true;
+            existing.name = player.name;
+            existing.handle = player.handle;
+            existing.skinId = player.skinId;
+            this.sessions.set(clientId, existing);
+            this.broadcastRoomState(roomCode);
+            return;
+          }
+
           if (this.status === 'racing') {
             sendJson(server, { type: 'error', message: 'Заезд в этой комнате уже идёт — дождитесь финиша' });
             return;
@@ -1177,6 +1237,14 @@ export class IceChuteRoomDO {
           }
           this.sessions.set(clientId, createRoomPlayer(clientId, server, player, player.id === this.hostId));
           this.broadcastRoomState(roomCode);
+        } else if (type === 'room:leave') {
+          this.sessions.delete(clientId);
+          const list = Array.from(this.sessions.values());
+          if (list.length > 0 && !list.some((sp) => sp.id === this.hostId)) {
+            this.hostId = list[0].id;
+            list[0].isHost = true;
+          }
+          if (list.length > 0) this.broadcastRoomState(roomCode);
         } else if (type === 'room:set_track') {
           const p = this.sessions.get(clientId);
           if (p && p.id === this.hostId && this.status !== 'racing') {
@@ -1269,9 +1337,18 @@ export class IceChuteRoomDO {
               rank: idx + 1,
             })),
           });
-          if (list.every((sp) => sp.finishTime !== null)) {
+          const connectedPlayers = list.filter((sp) => sp.connected);
+          if (connectedPlayers.length > 0 && connectedPlayers.every((sp) => sp.finishTime !== null)) {
             this.status = 'lobby';
-            list.forEach((sp) => {
+            for (const [sessionClientId, player] of this.sessions.entries()) {
+              if (!player.connected) this.sessions.delete(sessionClientId);
+            }
+            const remaining = Array.from(this.sessions.values());
+            if (remaining.length > 0 && !remaining.some((sp) => sp.id === this.hostId)) {
+              this.hostId = remaining[0].id;
+              remaining[0].isHost = true;
+            }
+            remaining.forEach((sp) => {
               sp.ready = false;
             });
             this.broadcastRoomState(roomCode);
@@ -1283,6 +1360,13 @@ export class IceChuteRoomDO {
     });
 
     server.addEventListener('close', () => {
+      const player = this.sessions.get(clientId);
+      if (player && this.status === 'racing') {
+        player.connected = false;
+        this.broadcastRoomState(roomCode);
+        return;
+      }
+
       this.sessions.delete(clientId);
       const list = Array.from(this.sessions.values());
       if (list.length > 0 && !list.some((p) => p.id === this.hostId)) {
