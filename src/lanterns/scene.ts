@@ -1,0 +1,428 @@
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { GLB_ASSET_PATHS, loadNormalizedGlbScene, disposeGlbObject } from '../engine/glbAssets';
+import { buildPlayerSled } from '../engine/sledBuilder';
+import { createContactShadowTexture, createSnowParticleTexture } from '../engine/proceduralTextures';
+import { createRng } from '../data/gameData';
+import { alpineSky } from './sky';
+import { landscape } from './landscape';
+import { altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
+import { Race, riderY, rival } from './race';
+
+function shadow(scene: THREE.Scene) {
+  const blob = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.1, 4.3),
+    new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      color: 0x17354e,
+    }),
+  );
+  blob.geometry.rotateX(-Math.PI / 2);
+  scene.add(blob);
+  return blob;
+}
+
+function snowSpray(scene: THREE.Scene) {
+  const rng = createRng(9494);
+  const count = 440;
+  const particles = new Float32Array(count * 3);
+  const geo = new THREE.BufferGeometry();
+  const points = new THREE.Points(
+    geo,
+    new THREE.PointsMaterial({
+      color: 0xffffff,
+      map: createSnowParticleTexture(),
+      transparent: true,
+      size: 0.16,
+      opacity: 0.86,
+      depthWrite: false,
+    }),
+  );
+  const attribute = new THREE.BufferAttribute(particles, 3);
+  geo.setAttribute('position', attribute);
+  points.frustumCulled = false;
+  scene.add(points);
+  const seeds = Array.from({ length: count }, () => [rng(), rng(), rng()]);
+  return (r: Race, t: number, pos: THREE.Vector3) => {
+    seeds.forEach(([a, b, c], i) => {
+      if (i < 345) {
+        particles[i * 3] = pos.x + 42 * (b - 0.5) + Math.sin(t + c * 100);
+        particles[i * 3 + 1] = pos.y + ((a * 24 - (t % 24) + 24) % 24) - 9;
+        particles[i * 3 + 2] = pos.z + ((c * 47 - (r.z % 47) + 47) % 47) - 5;
+      } else {
+        const p = (t * 3 + c) % 1;
+        const force = 0.5 + Math.abs(r.vx) / 12;
+        particles[i * 3] = pos.x + (a > 0.5 ? 1 : -1) * (0.46 + p * b * force);
+        particles[i * 3 + 1] = pos.y + Math.sin(p * Math.PI) * b * force + 0.17;
+        particles[i * 3 + 2] = pos.z - 1 - p * 3;
+        if (r.air || r.phase !== 'run') particles[i * 3 + 1] -= 100;
+      }
+    });
+    attribute.needsUpdate = true;
+  };
+}
+
+function scarf(parent: THREE.Object3D, color: number) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.22, 1.6, 1, 12),
+    new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }),
+  );
+  mesh.position.set(0.2, 1.15, -0.5);
+  mesh.frustumCulled = false;
+  parent.add(mesh);
+  const attr = mesh.geometry.getAttribute('position');
+  return (time: number, speed: number) => {
+    const wind = Math.min(1, speed / 48);
+    for (let i = 0; i <= 12; i++) {
+      const u = i / 12;
+      const y = u * (-0.73 + wind * 0.85) + 0.078 * Math.sin(u * 8 - time * 12) * u;
+      const z = -u * (0.42 + wind * 1.22);
+      const x = u * 0.32 + u * 0.19 * Math.sin(u * 5 - time * 8);
+      attr.setXYZ(2 * i, x - 0.105, y, z);
+      attr.setXYZ(2 * i + 1, x + 0.105, y, z);
+    }
+    attr.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+  };
+}
+
+export async function buildScene(canvas: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+  });
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xe4effc, 0.0053);
+  const camera = new THREE.PerspectiveCamera(63, 1, 0.12, 1050);
+  const resize = () => {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(2020000 / (w * h))));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  resize();
+  const sky = alpineSky(scene);
+  const sun = new THREE.DirectionalLight(0xffe4b9, 2.1);
+  sun.position.set(-34, 47, 20);
+  const fill = new THREE.DirectionalLight(0xfff7f2, 1.45);
+  fill.position.set(5, 5, -18);
+  scene.add(fill);
+  const ambient = new THREE.HemisphereLight(0xc1e9ff, 0x80587e, 1.53);
+  scene.add(ambient, sun);
+  const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
+    loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
+  const [world, sled, rider, fox, resident, lantern] = await Promise.all([
+    landscape(scene),
+    load('sledHero', 1),
+    load('heroRider', 1.3),
+    load('snowFoxMascot', 0.93),
+    load('villageSpectator', 1.85),
+    load('villageLantern', 3.25),
+  ]);
+  const hero = new THREE.Group();
+  const mixers: THREE.AnimationMixer[] = [];
+  if (sled && rider) {
+    sled.object.rotation.y = Math.PI / 2;
+    sled.object.scale.y = 0.75;
+    rider.object.position.set(0, 0.4, -0.23);
+    hero.add(sled.object, rider.object);
+  } else {
+    sled?.dispose();
+    rider?.dispose();
+    hero.add(buildPlayerSled('classic_wood', 2).bodyGroup);
+  }
+  function playFirst(object: THREE.Object3D, clip?: THREE.AnimationClip) {
+    if (!clip) return;
+    const mixer = new THREE.AnimationMixer(object);
+    mixer.clipAction(clip).play();
+    mixers.push(mixer);
+  }
+  const kira = clone(hero);
+  if (rider && sled) {
+    playFirst(rider.object, rider.animations[0]);
+    playFirst(kira.children[1], rider.animations[0]);
+  }
+  const kiraMaterials: THREE.Material[] = [];
+  kira.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      const mat = obj.material.clone();
+      mat.color?.set(0x74eeff);
+      mat.emissive?.set(0x006e87);
+      mat.transparent = true;
+      mat.depthWrite = false;
+      obj.material = mat;
+      kiraMaterials.push(mat);
+    }
+  });
+  const wake = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.54, 15, 1, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0x22edff,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.54,
+      side: THREE.DoubleSide,
+    }),
+  );
+  wake.frustumCulled = false;
+  scene.add(wake);
+  const wakeVertices = wake.geometry.getAttribute('position');
+  const heroScarf = scarf(hero, 0xec381d);
+  const kiraScarf = scarf(kira, 0x00ffef);
+  const body = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.position.y = 0.8;
+  hero.position.y = -0.8;
+  pivot.add(hero);
+  body.add(pivot);
+  const blob = shadow(scene);
+  const trailShadow = shadow(scene);
+  scene.add(body, kira);
+
+  const flame = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.093, 0.109, 0.216, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffdc6e }),
+  );
+  const brass = new THREE.MeshLambertMaterial({ color: 0xaf5021 });
+  for (const side of [-1, 1]) {
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.13, 0.05, 8), brass);
+    rim.position.y = side * 0.124;
+    flame.add(rim);
+  }
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.067, 0.013, 6, 12), brass);
+  hook.position.y = 0.19;
+  flame.add(hook);
+  flame.position.set(-0.51, 0.53, -0.96);
+  hero.add(flame);
+  const lanternLight = new THREE.PointLight(0xff8420, 1.9, 3);
+  flame.add(lanternLight);
+  const glow = new THREE.SpriteMaterial({
+    map: createSnowParticleTexture(),
+    color: 0xffa73f,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.38,
+    blending: THREE.AdditiveBlending,
+  });
+  const torch = new THREE.Sprite(glow);
+  torch.scale.setScalar(0.81);
+  flame.add(torch);
+  const welcome = new THREE.PointLight(0xff8f32, 0, 12);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.21, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffdd89 }),
+  );
+  const halo = new THREE.Sprite(glow);
+  halo.scale.setScalar(2.8);
+  bulb.add(welcome, halo);
+  scene.add(bulb);
+  const beacon = new THREE.Sprite(glow);
+  beacon.position.set(center(461) - 27, altitude(461) + 31, 461);
+  scene.add(beacon);
+  if (resident) {
+    scene.add(resident.object);
+    playFirst(
+      resident.object,
+      resident.animations.find((a) => /wave/i.test(a.name)) ?? resident.animations[0],
+    );
+  }
+  if (lantern) scene.add(lantern.object);
+  const foxBody = fox?.object ?? new THREE.Group();
+  const foxMixer = new THREE.AnimationMixer(foxBody);
+  const idle = fox?.animations.find((a) => /idle/i.test(a.name));
+  const run = fox?.animations.find((a) => /run/i.test(a.name));
+  let running: boolean | undefined;
+  scene.add(foxBody);
+  const foxBlob = shadow(scene);
+  foxBlob.scale.setScalar(0.56);
+  const spray = snowSpray(scene);
+  const highFog = new THREE.Color(0xc9e1ef),
+    coldFog = new THREE.Color(0x537da1),
+    nightFog = new THREE.Color(0x604d72);
+  const aim = new THREE.Vector3();
+  const view = new THREE.Vector3();
+  const projected = new THREE.Vector3();
+  let currentFov = 60;
+  let roll = 0;
+  let clock = 0;
+  let cameraY = 0;
+  let lastZ = -1;
+  function render(r: Race, dt: number, lit: boolean) {
+    clock += dt;
+    const { z, x, high } = r;
+    const ready = r.phase === 'ready';
+    const arrived = r.phase === 'arrival' || r.phase === 'result';
+    const ending = arrived && !r.sprint ? ease(0.1, 2.5, r.arrival) : 0;
+    const runningStart = ready ? 0 : ease(0, 1.2, r.time);
+    const daylight = 1 - ease(2380, 3470, z);
+    const canyon = windowAt(z, 1230, 2690, 210);
+    scene
+      .fog!.color.copy(highFog)
+      .lerp(coldFog, canyon)
+      .lerp(nightFog, 1 - daylight);
+    (scene.fog as THREE.FogExp2).density = 0.0043 + 0.0012 * canyon;
+    sun.intensity = 0.95 + daylight * 1.28 - 0.75 * canyon;
+    ambient.intensity = 1.02 + 0.64 * daylight;
+    sun.color.setRGB(1, 0.56 + 0.32 * daylight, 0.31 + 0.4 * daylight);
+    ambient.color.setRGB(0.49, 0.69 + 0.12 * daylight, 1);
+    const px = roadX(z, x, high),
+      py = riderY(r);
+
+    const pitchX = high || r.air ? 0 : x;
+    const tangent = Math.atan2(center(z + 3) - center(z - 3), 6);
+    const slope = Math.atan2(altitude(z - 3) - altitude(z + 3), 6);
+    const bank = Math.atan2(ground(z, pitchX + 0.2) - ground(z, pitchX - 0.2), 0.4);
+    const lean = clamp(bank * 0.6 - r.vx * 0.016, -0.62, 0.62);
+    body.position.set(px, py + 0.045, z);
+    body.rotation.set(slope, tangent + r.vx * 0.013, lean, 'YXZ');
+    pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
+    blob.position.set(px, roadY(z, x, high) + 0.095, z);
+    blob.rotation.set(slope, tangent, bank, 'YXZ');
+    blob.material.opacity = r.air ? 0.26 : 0.68;
+    const opponent = rival(r);
+    kira.position.set(roadX(opponent.z, opponent.x, opponent.high), opponent.y + 0.08, opponent.z);
+    kira.rotation.set(
+      0.15,
+      Math.atan2(center(opponent.z + 2) - center(opponent.z - 2), 4),
+      -opponent.x * 0.025,
+      'YXZ',
+    );
+    const gap = opponent.z - z;
+    kira.visible = !arrived && !ready && gap > -2 && gap < 260;
+    wake.visible = kira.visible && gap > 1;
+    if (wake.visible) {
+      for (let row = 0; row <= 12; row++) {
+        const point = rival({ ...r, time: Math.max(0, r.time - row * 0.022) });
+        const wx = roadX(point.z, point.x, point.high);
+        const width = 0.23 * (1 - row / 12);
+        wakeVertices.setXYZ(row * 2, wx - width, point.y + 0.14, point.z);
+        wakeVertices.setXYZ(row * 2 + 1, wx + width, point.y + 0.14, point.z);
+      }
+      wakeVertices.needsUpdate = true;
+    }
+    for (const mat of kiraMaterials) mat.opacity = 0.68 * ease(-1, 4, gap);
+    trailShadow.visible = kira.visible;
+    trailShadow.position.copy(kira.position);
+    trailShadow.rotation.copy(kira.rotation);
+    trailShadow.material.opacity = 0.36;
+    heroScarf(clock, arrived ? 0 : r.speed);
+    kiraScarf(clock, r.speed);
+    mixers.forEach((m) => m.update(dt));
+
+    const foxVisible = !r.sprint && (z < 105 || windowAt(z, 472, 835, 50) > 0 || z > FINISH - 185);
+    foxBody.visible = foxBlob.visible = foxVisible;
+    if (foxVisible) {
+      const moving = !ready && !arrived;
+      if (moving !== running) {
+        running = moving;
+        foxMixer.stopAllAction();
+        const clip = moving ? run : idle;
+        if (clip) foxMixer.clipAction(clip).play();
+      }
+      foxMixer.update(dt * (moving ? 1.6 : 1));
+      const guiding = z > 450 && z < 850;
+      const fx = guiding
+        ? -9.75
+        : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
+      const fz = guiding ? z + 16 : z + 1.45 + 2 * runningStart * (1 - ending);
+      foxBody.position.set(center(fz) + fx, ground(fz, fx), fz);
+      foxBody.rotation.y = moving ? tangent : 2.28;
+      foxBody.scale.setScalar(guiding ? windowAt(z, 472, 835, 50) : 1);
+      if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
+      foxBlob.position.copy(foxBody.position);
+      foxBlob.position.y += 0.05;
+      foxBlob.rotation.x = slope;
+    }
+
+    if (resident) resident.object.visible = !r.sprint && z > 3770;
+    if (lantern) lantern.object.visible = !r.sprint && z > 3770;
+    if (!r.sprint) {
+      const baseZ = FINISH + 3.5;
+
+      const mx = center(baseZ) + 1.45;
+      const my = ground(baseZ, 1.45);
+      if (resident) {
+        resident.object.position.set(mx, my, baseZ);
+        resident.object.rotation.y = Math.PI + 0.27;
+      }
+      lantern?.object.position.set(mx + 1.44, my, baseZ);
+      bulb.position.set(mx + 1.44, my + 2.52, baseZ);
+      bulb.visible = lit || r.arrival > 1.25;
+      welcome.intensity = lit ? 28 : 42 * ease(1.15, 1.6, r.arrival);
+    } else bulb.visible = false;
+    beacon.visible = lit && z > 125 && z < 461;
+    beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
+    world(z, clock, r.earned);
+    spray(r, clock, body.position);
+
+    const farX = roadX(z + 22, x * 0.8, high);
+    const height = py + 3.95;
+    const grade = (altitude(z + 22) - altitude(z)) / 22;
+    if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
+    cameraY = mix(cameraY, height, 1 - Math.exp(-dt * 21));
+    lastZ = z;
+    const distance = mix(5.8, 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
+    view.set(px - Math.sin(tangent) * distance, cameraY, z - Math.cos(tangent) * distance);
+    aim.set(farX, py + grade * 22 - 0.8, z + 22);
+    if (runningStart < 1) {
+      const angle = r.sprint ? tangent : 0.423;
+      view.lerp(
+        new THREE.Vector3(
+          px - 7.3 * Math.sin(angle + 0.086) + 0.13 * Math.sin(clock * 0.54),
+          py + 2.52,
+          z - 7.3 * Math.cos(angle + 0.086),
+        ),
+        1 - runningStart,
+      );
+      aim.lerp(new THREE.Vector3(px + Math.sin(angle) * 1.02, py + 1.15, z + 2.1), 1 - runningStart);
+    }
+    if (ending) {
+      view.lerp(new THREE.Vector3(px - 0.3, py + 2.05, z - 9.65), ending);
+      aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
+    }
+    const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 : 62;
+    const fov = portraitFov * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
+    camera.fov = currentFov;
+    camera.updateProjectionMatrix();
+    camera.position.copy(view);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(aim);
+    roll = mix(roll, r.phase === 'run' ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
+    camera.rotateZ(roll);
+    sky(camera, z);
+    renderer.render(scene, camera);
+    projected.copy(kira.position);
+    projected.y += 2.45;
+    projected.project(camera);
+    return kira.visible && gap > 3 && gap < 62
+      ? { left: (1 + projected.x) * 50, top: (1 - projected.y) * 50 }
+      : null;
+  }
+
+  return {
+    render,
+    resize,
+    dispose: () => {
+      glow.map?.dispose();
+      glow.dispose();
+      disposeGlbObject(scene);
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
+        if (obj instanceof THREE.Points) {
+          obj.geometry.dispose();
+          obj.material.map?.dispose();
+          obj.material.dispose();
+        }
+      });
+      renderer.dispose();
+    },
+  };
+}
