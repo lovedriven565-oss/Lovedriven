@@ -1,0 +1,354 @@
+.lt {
+  --top: max(20px, env(safe-area-inset-top));
+  --bottom: max(20px, env(safe-area-inset-bottom));
+  --ink: #102442;
+  --gold: #ffcb67;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #193455;
+  font:
+    600 15px/1.35 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lt canvas,
+.lt-shade,
+.lt-modal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lt canvas {
+  touch-action: none;
+}
+.lt-shade {
+  background: linear-gradient(#081b3cbd, transparent 21%, transparent 76%, #0a1c3ca6);
+  pointer-events: none;
+}
+.lt-ready .lt-shade {
+  background: linear-gradient(#0c2245e8, #102e5361 19%, transparent 32%, transparent 62%, #071938eb 93%);
+}
+.lt button,
+.lt-eyebrow,
+.lt-velocity div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.lt button {
+  cursor: pointer;
+  border: 1px solid #d7f3ff38;
+  border-radius: 18px;
+  min-height: 48px;
+  background: #102442d9;
+  font-weight: 750;
+  box-shadow: 0 5px 18px #0716331c;
+}
+.lt button:active {
+  transform: scale(0.96);
+}
+.lt button:disabled {
+  cursor: wait;
+  opacity: 0.8;
+}
+.lt header,
+.lt footer,
+.lt-tip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.lt header {
+  top: calc(var(--top) + 6px);
+  width: 100%;
+  pointer-events: none;
+  text-shadow: 0 2px 12px #0a203777;
+}
+.lt-eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffe097;
+}
+.lt h1,
+.lt h2 {
+  font: bold clamp(28px, 8.5vw, 54px) / 1.1 system-ui;
+  letter-spacing: -0.045em;
+  margin: 10px 0;
+}
+.lt h2 {
+  font-size: 39px;
+}
+.lt p {
+  font-size: clamp(13px, 3.7vw, 16px);
+  padding: 0 10px;
+}
+.lt-tools {
+  position: absolute;
+  top: var(--top);
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  z-index: 1;
+}
+.lt-tools button {
+  min-height: 42px;
+  width: 42px;
+  border-radius: 50%;
+  background: #0a1c38aa;
+}
+.lt footer,
+.lt-modal section {
+  width: min(90%, 360px);
+  display: grid;
+  gap: 10px;
+}
+.lt footer {
+  bottom: var(--bottom);
+}
+.lt-times {
+  text-shadow: 0 2px 6px #08192f;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.lt-times b {
+  color: #ffdf98;
+}
+.lt .lt-primary {
+  background: linear-gradient(#ffde87, #ffad40);
+  border-color: #ffdf98;
+  min-height: 58px;
+  color: #372010;
+  font-size: 19px;
+  font-weight: 850;
+  box-shadow:
+    0 4px #b96128,
+    0 7px 24px #0b172b50;
+  margin-bottom: 4px;
+}
+.lt-other {
+  font-size: 15px;
+}
+.lt-desktop {
+  font-size: 11px;
+  color: #d6eafd;
+}
+.lt-status,
+.lt-velocity {
+  position: absolute;
+  left: 18px;
+  text-align: left;
+  pointer-events: none;
+  text-shadow: 0 2px 8px #0b182eaa;
+}
+.lt-status {
+  top: var(--top);
+  font-size: 14px;
+  min-width: 148px;
+}
+.lt-status b {
+  font-size: 18px;
+}
+.lt-meter {
+  height: 5px;
+  width: 100%;
+  background: #0819336e;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.lt-meter i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.lt-tip,
+.lt-rival {
+  pointer-events: none;
+  background: #0b2644dd;
+  font-weight: 700;
+  border: 1px solid #d6f7ff42;
+  border-radius: 24px;
+  box-shadow: 0 5px 15px #0a1e3921;
+}
+.lt-tip {
+  top: calc(var(--top) + 82px);
+  white-space: nowrap;
+  padding: 9px 15px;
+  font-size: 14px;
+}
+.lt-rival {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  color: #8bf6ff;
+  padding: 3px 10px;
+  font-size: 11px;
+}
+.lt-velocity {
+  bottom: var(--bottom);
+  font-size: 13px;
+  font-weight: 800;
+}
+.lt-velocity b {
+  font-size: 32px;
+  letter-spacing: -0.04em;
+  font-style: italic;
+}
+.lt-velocity div {
+  justify-content: start;
+  color: #ffdc86;
+  font-size: 16px;
+}
+.lt .lt-action {
+  position: absolute;
+  right: 20px;
+  bottom: var(--bottom);
+  flex-direction: column;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  font-size: 13px;
+  gap: 1px;
+  touch-action: none;
+}
+.lt-action .lt-meter {
+  width: 50px;
+  margin-top: 3px;
+}
+.lt .lt-live {
+  border: 2px solid #fff3c7;
+  background: linear-gradient(#ffd781, #ff9b38);
+  color: #33210d;
+  box-shadow: 0 5px 24px #f5924166;
+}
+.lt-live .lt-meter i {
+  background: white;
+}
+.lt-action .lt-meter {
+  position: relative;
+}
+.lt-action .lt-meter::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  border-left: 2px solid #533719;
+}
+.lt-streaks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 25deg at 50% 44%,
+    #e0fcff66 0deg,
+    transparent 0.46deg,
+    transparent 12deg
+  );
+  mask-image: radial-gradient(ellipse farthest-side, transparent 65%, black);
+  animation: lt-speed 0.42s ease-out infinite;
+}
+@keyframes lt-speed {
+  to {
+    transform: scale(1.2);
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-streaks {
+    display: none;
+  }
+}
+.lt-modal {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 16px 0;
+  background: #05142f63;
+  z-index: 2;
+}
+.lt-modal section {
+  background: linear-gradient(155deg, #153351fa, #0a1c39fa);
+  border-radius: 30px;
+  padding: 24px 20px 18px;
+  border: 1px solid #ddf7ff47;
+  box-shadow: 0 24px 60px #06162b50;
+}
+.lt-modal h2 {
+  margin: 0;
+}
+.lt-modal p {
+  margin-bottom: 6px;
+  color: #d8eaff;
+}
+.lt-stats {
+  display: flex;
+  justify-content: space-around;
+  border-block: 1px solid #dcf4ff33;
+  padding: 12px 0;
+  font-size: 13px;
+  color: #add3ee;
+}
+.lt-stats b {
+  display: block;
+  color: white;
+  font-size: 17px;
+}
+.lt input {
+  width: 100%;
+  user-select: all;
+}
+@media (pointer: coarse), (max-width: 580px) {
+  .lt-desktop {
+    display: none;
+  }
+}
+@media (max-height: 580px) {
+  .lt {
+    --top: 10px;
+    --bottom: 12px;
+  }
+  .lt header {
+    text-align: left;
+    padding-left: 16px;
+  }
+  .lt header .lt-eyebrow {
+    justify-content: start;
+  }
+  .lt h1 {
+    font-size: 26px;
+    margin: 2px 0;
+  }
+  .lt header p,
+  .lt-desktop {
+    display: none;
+  }
+  .lt footer {
+    width: 210px;
+    left: auto;
+    right: 14px;
+    transform: none;
+    gap: 6px;
+  }
+  .lt .lt-primary {
+    min-height: 45px;
+    font-size: 16px;
+  }
+  .lt .lt-other {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .lt-tip {
+    top: var(--top);
+    font-size: 12px;
+  }
+  .lt-modal section {
+    padding: 14px;
+    gap: 5px;
+  }
+}

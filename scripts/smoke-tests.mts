@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { clamp, guide, FORK, roadX, STEP } from '../src/lanterns/course';
+import { action, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -18,6 +20,39 @@ import {
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
 import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
 import type { GhostRun, RunSummary } from '../src/types/game';
+
+// Cover both physical lanes, including a change of mind in midair at the fork.
+function rideTrail(sprint: boolean, route: 'guided' | 'bypass' | 'miss') {
+  const race = newRace(sprint);
+  race.phase = 'run';
+  const effects: string[] = [];
+  const record = (effect: string) => effects.push(effect);
+  for (let i = 0; i < 100 / STEP && race.phase === 'run'; i++) {
+    const y = riderY(race);
+    const x = roadX(race.z, race.x, race.high);
+    let steer = clamp((guide(race.z + 6) - race.x) * 0.39, -1, 1);
+    if (route === 'bypass') steer = 0;
+    if (route === 'miss' && race.z > FORK.lip) steer = 1;
+    if (race.air && !race.flips) action(race, record);
+    tick(race, steer, record);
+    assert.ok(Math.abs(riderY(race) - y) < 0.6, 'continuous jump and landing height');
+    assert.ok(Math.abs(roadX(race.z, race.x, race.high) - x) < 0.7, 'continuous lateral position');
+  }
+  assert.equal(race.z, race.end);
+  assert.equal(race.crossed, route === 'guided');
+  assert.equal(effects.filter(effect => effect === 'finish').length, 1);
+  for (let i = 0; i < 4 / STEP; i++) tick(race, 0, record);
+  assert.equal(race.phase, 'result');
+  return race;
+}
+
+const guidedTrail = rideTrail(false, 'guided');
+assert.equal(guidedTrail.banksWon, 5);
+assert.equal(guidedTrail.tricks, 7);
+assert.ok(guidedTrail.split > 0 && guidedTrail.split < guidedTrail.time);
+assert.ok(rideTrail(true, 'guided').time < sprintTime);
+assert.ok(rideTrail(true, 'bypass').time > sprintTime);
+assert.equal(rideTrail(true, 'miss').tricks, 1);
 
 assert.equal(createDefaultProfile({ id: 'tg_test', name: 'Тест', handle: '@test' }).schemaVersion, PROFILE_SCHEMA_VERSION);
 
