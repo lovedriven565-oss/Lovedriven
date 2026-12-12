@@ -1,5 +1,6 @@
-import { newRace, tick, action, riderY, type Race } from '../../src/lanterns/race';
+import { newRace, tick, action, riderY, type Race, TEAM_BOOST_INPUT, TEAM_WINDOW, teamBoost } from '../../src/lanterns/race';
 import { STEP } from '../../src/lanterns/course';
+import { sprintGates } from '../../src/lanterns/slalom';
 
 type Player = {
   ws: WebSocket;
@@ -8,6 +9,8 @@ type Player = {
   frames: number;
   last: number;
   tokens: number;
+  gates: Map<number, { frame: number; high: boolean }>;
+  boosts: number;
 };
 
 export default {
@@ -18,8 +21,8 @@ export default {
       return Response.redirect(url.href, 302);
     }
     if (!url.pathname.startsWith('/duel/')) return env.ASSETS.fetch(req);
-    if (url.pathname === '/duel/health') return Response.json({ protocol: 1 });
-    if (!/^\/duel\/(bridge|full)\/[a-f0-9]{32}$/.test(url.pathname))
+    if (url.pathname === '/duel/health') return Response.json({ protocol: 1, coop: true });
+    if (!/^\/duel\/(bridge|full|coop)\/[a-f0-9]{32}$/.test(url.pathname))
       return new Response('Unknown room', { status: 404 });
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
       return new Response('WebSocket required', { status: 426 });
@@ -43,6 +46,8 @@ export class Duel {
   start = 0;
   round = 0;
   sprint = false;
+  coop = false;
+  pairs = 0;
   timer?: ReturnType<typeof setTimeout>;
 
   private expire(seconds: number) {
@@ -76,6 +81,19 @@ export class Duel {
     if (!this.players.size) clearTimeout(this.timer);
   }
 
+  private pairGate(p: Player, peer: Player, index: number) {
+    const crossing = { frame: p.frames, high: p.race.high };
+    p.gates.set(index, crossing);
+    const other = peer.gates.get(index);
+    if (!other || Math.abs(crossing.frame - other.frame) * STEP > TEAM_WINDOW) return;
+    if (sprintGates[index].fork && crossing.high !== other.high) return;
+    this.pairs++;
+    for (const q of this.players) {
+      q.boosts++;
+      send(q, { type: 'team', round: this.round, pairs: this.pairs });
+    }
+  }
+
   private receive(p: Player, raw: unknown) {
     if (!this.players.has(p)) return;
     const now = Date.now();
@@ -94,10 +112,13 @@ export class Duel {
       if (![...this.players].every((q) => q.ready)) return this.lobby();
       this.start = now + 3500;
       this.round++;
+      this.pairs = 0;
       this.expire(this.sprint ? 50 : 135);
       for (const q of this.players) {
         q.ready = false;
         q.frames = 0;
+        q.boosts = 0;
+        q.gates.clear();
         q.race = newRace(this.sprint);
         q.race.phase = 'run';
         send(q, { type: 'start', at: this.start, now, round: this.round });
@@ -114,13 +135,27 @@ export class Duel {
       steps.length > 60 ||
       m.from !== p.frames ||
       (p.frames + steps.length) * STEP * 1000 > now - this.start + 180 ||
-      steps.some((v) => !Number.isInteger(v) || v < 0 || v > 4001)
+      steps.some((v) => !Number.isInteger(v) || v < 0 ||
+        (v > 4001 && (!this.coop || v < TEAM_BOOST_INPUT || v > TEAM_BOOST_INPUT + 4001)))
     )
       return p.ws.close(4004, 'bad input');
+    const boosts = steps.filter((v) => v >= TEAM_BOOST_INPUT).length;
+    if (boosts > p.boosts) return p.ws.close(4004, 'bad input');
+    const peer = [...this.players].find((q) => q !== p)!;
     for (const v of steps) {
-      if (v & 1) action(p.race, silent);
-      tick(p.race, ((v >> 1) - 1000) / 1000, silent);
+      let input = v;
+      // The input marks when an earned boost reached this client, so replay uses the same step.
+      if (input >= TEAM_BOOST_INPUT) {
+        input -= TEAM_BOOST_INPUT;
+        p.boosts--;
+        teamBoost(p.race);
+      }
+      const gate = p.race.nextGate;
+      const hits = p.race.gatesHit;
+      if (input & 1) action(p.race, silent);
+      tick(p.race, ((input >> 1) - 1000) / 1000, silent);
       p.frames++;
+      if (this.coop && p.race.gatesHit !== hits) this.pairGate(p, peer, gate);
       if (p.race.phase !== 'run') break;
     }
     const r = p.race;
@@ -152,7 +187,9 @@ export class Duel {
     ws.accept();
     if (this.players.size >= 2) ws.close(4001, 'full');
     else {
-      this.sprint = new URL(req.url).pathname.startsWith('/duel/bridge/');
+      const mode = new URL(req.url).pathname.split('/')[2];
+      this.coop = mode === 'coop';
+      this.sprint = mode !== 'full';
       const p: Player = {
         ws,
         ready: false,
@@ -160,6 +197,8 @@ export class Duel {
         frames: 0,
         last: Date.now(),
         tokens: 60,
+        gates: new Map(),
+        boosts: 0,
       };
       this.players.add(p);
       ws.addEventListener('message', (e) => this.receive(p, e.data));

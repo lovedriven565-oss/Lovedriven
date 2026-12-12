@@ -134,6 +134,14 @@
 .lt-other {
   font-size: 15px;
 }
+.lt-online-modes {
+  display: flex;
+  gap: 8px;
+}
+.lt-online-modes button {
+  flex: 1;
+  padding-inline: 5px;
+}
 .lt-desktop {
   font-size: 11px;
   color: #d6eafd;

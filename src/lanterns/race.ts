@@ -35,6 +35,9 @@ export type Effect =
   | 'village';
 export const sprintTime = 14.1;
 export const kiraTime = 63.2;
+export const TEAM_GOAL = 3;
+export const TEAM_WINDOW = 1.25;
+export const TEAM_BOOST_INPUT = 4096;
 
 export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom) {
   return {
@@ -94,6 +97,13 @@ export type Race = ReturnType<typeof newRace>;
 function notice(r: Race, text: string) {
   r.notice = text;
   r.noticeUntil = r.time + 1.35;
+}
+
+export function teamBoost(r: Race) {
+  r.speed += 4;
+  r.boost = Math.max(r.boost, 0.9);
+  r.pulse = Math.max(r.pulse, 0.64);
+  notice(r, 'Два огня · общий разгон!');
 }
 
 export function canBrace(r: Race) {

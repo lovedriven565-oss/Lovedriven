@@ -1,4 +1,4 @@
-import { FriendRace, invited, gameLink } from './duel';
+import { FriendRace, invited, gameLink, cooperative } from './duel';
 import { gates, sprintGates } from './slalom';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { soundEngine as sound } from '../utils/sound';
 import { clamp, laneZName, SPRINT, STEP } from './course';
-import { action, canBrace, Effect, hint, newRace, Race, rivalTime, tick } from './race';
+import { action, canBrace, Effect, hint, newRace, Race, rivalTime, tick, TEAM_GOAL } from './race';
 import { buildScene } from './scene';
 import './trail.css';
 
@@ -25,7 +25,7 @@ const measureFrames = query.get('stats') === '1';
 const classic = !invited && (query.get('feel') === 'classic' || (!query.has('feel') && query.has('beat')));
 const slalom = !!invited || !classic && query.get('feel') !== '2';
 const links = !!invited || slalom && query.get('feel') !== '3';
-const short = query.get('run') === 'bridge';
+const short = cooperative || query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
 const recordKey = (sprint: boolean) =>
   (classic ? 'lanterns-best-' : links ? 'lanterns-v41-best-' : slalom ? 'lanterns-v3-best-' : 'lanterns-v2-best-') + (sprint ? 'bridge' : 'full');
@@ -93,6 +93,7 @@ export function LanternTrail() {
   const channel = useRef<FriendRace | null>(null);
   const duel = channel.current;
   const [available,setAvailable] = useState(false);
+  const [coopAvailable, setCoopAvailable] = useState(false);
   useEffect(() => {
     const reload = () => location.reload();
     window.addEventListener('hashchange',reload);
@@ -142,10 +143,13 @@ export function LanternTrail() {
 
   useEffect(() => {
     if (!invited) {
-      fetch('/duel/health').then(res => res.json()).then(data => setAvailable(data.protocol === 1)).catch(() => {});
+      fetch('/duel/health').then(res => res.json()).then(data => {
+        setAvailable(data.protocol === 1);
+        setCoopAvailable(data.protocol === 1 && data.coop === true);
+      }).catch(() => {});
       return;
     }
-    const room = new FriendRace(short,invited,()=>refresh(i=>i+1),()=>change(short,true));
+    const room = new FriendRace(short,invited,()=>refresh(i=>i+1),()=>change(short,true),cooperative);
     channel.current = room;
     refresh(i=>i+1);
     return () => { room.dispose(); channel.current = null; };
@@ -217,7 +221,7 @@ export function LanternTrail() {
           else tick(r, steer, effects);
           accumulator -= STEP;
         }
-        if (previousPhase === 'run' && r.phase === 'arrival') {
+        if (!cooperative && previousPhase === 'run' && r.phase === 'arrival') {
           try {
             const saved = best(r.sprint);
             if (!saved || saved > r.time) localStorage.setItem(recordKey(r.sprint), String(r.time));
@@ -323,6 +327,9 @@ export function LanternTrail() {
       <ChevronRight size={16} />
     </button>
   );
+  function invite(coop = false) {
+    location.assign(gameLink(sprint, crypto.randomUUID().replaceAll('-', ''), coop));
+  }
   return (
     <main className={'lt lt-' + phase}>
       <canvas
@@ -369,21 +376,27 @@ export function LanternTrail() {
       {invited && (phase === 'ready' || phase === 'result' || duel?.error || !!duel?.countdown) && (
         <div className="lt-modal lt-duel">
           <section>
-            <div className="lt-eyebrow">Дуэль · {short ? 'Лисий мост' : 'Путь к маяку'}</div>
+            <div className="lt-eyebrow">{cooperative ? 'Два огня' : 'Дуэль'} · {short ? 'Лисий мост' : 'Путь к маяку'}</div>
             {error || duel?.error ? <>
               <h2>{error ? 'Сцена недоступна' : duel?.error}</h2>
               <button onClick={()=>location.reload()}>Подключиться снова</button>
             </> : duel?.countdown ? <h2>{duel.countdown}</h2> : <>
               {duel?.score ? <>
-                <h2>{duel.score.own === duel.score.peer ? 'Ничья' : duel.score.own < duel.score.peer ? 'Ты впереди!' : 'Друг впереди!'}</h2>
-                <p>Ты · {seconds(duel.score.own/100)}　Друг · {seconds(duel.score.peer/100)}</p>
+                {cooperative ? <>
+                  <h2>{duel.pairs >= TEAM_GOAL ? 'Оба огня горят!' : 'Цель не достигнута'}</h2>
+                  <p>Общие ворота · {duel.pairs} из {sprintGates.length} · Цель {TEAM_GOAL}</p>
+                </> : <>
+                  <h2>{duel.score.own === duel.score.peer ? 'Ничья' : duel.score.own < duel.score.peer ? 'Ты впереди!' : 'Друг впереди!'}</h2>
+                  <p>Ты · {seconds(duel.score.own/100)}　Друг · {seconds(duel.score.peer/100)}</p>
+                </>}
               </> : phase === 'result' ? <h2>Ждём финиша друга</h2> : <>
                 <h2>{duel?.count === 2 ? 'Оба на старте' : duel?.count ? 'Ждём друга' : 'Подключаемся…'}</h2>
+                {cooperative && <p>Выберите одну дорогу. Пройдите вместе {TEAM_GOAL} ворот, чтобы зажечь оба огня. Каждые общие ворота ускоряют обоих.</p>}
                 {duel?.count === 1 && <>
                   <p>Отправь ссылку одному другу. Вдвоём вы стартуете после отсчёта.</p>
                   <button className="lt-primary" onClick={async()=>{
                     try {
-                      if(navigator.share) await navigator.share({title:'Северные тропы',text:'Наперегонки до финиша?',url:location.href});
+                      if(navigator.share) await navigator.share({title:'Северные тропы',text:cooperative ? 'Зажжём два огня вместе?' : 'Наперегонки до финиша?',url:location.href});
                       else {await navigator.clipboard.writeText(location.href); setCopied('Скопировано');}
                     } catch {setLink(location.href);}
                   }}><Share2 size={17}/>{copied || 'Позвать друга'}</button>
@@ -394,7 +407,7 @@ export function LanternTrail() {
                 <p>{duel.peerReady ? 'Друг готов!' : 'Без паузы · оставайся в игре'}</p>
                 <button className="lt-primary" disabled={!loaded || duel.ready}
                   onClick={()=>{sound.unlock();duel.prepare();}}>
-                  {!loaded ? 'Готовим трассу…' : duel.ready ? 'Ждём друга…' : duel.score ? 'Реванш' : 'Я готов'}
+                  {!loaded ? 'Готовим трассу…' : duel.ready ? 'Ждём друга…' : duel.score ? cooperative ? 'Ещё заезд' : 'Реванш' : 'Я готов'}
                 </button>
               </>}
             </>}
@@ -431,16 +444,17 @@ export function LanternTrail() {
                 {loaded ? (
                   <>
                     <Play fill="currentColor" size={21} />
-                    Старт · {sprint ? '910 м' : '3,9 км'}
+                    Одиночный заезд · {sprint ? '910 м' : '3,9 км'}
                   </>
                 ) : (
                   'Готовим трассу…'
                 )}
               </button>
             )}
-            {available && <button className="lt-other" onClick={()=>location.assign(gameLink(sprint,crypto.randomUUID().replaceAll('-','')))}>
-              <Share2 size={16}/> Дуэль с другом
-            </button>}
+            {available && <div className="lt-online-modes">
+              <button className="lt-other" onClick={() => invite()}><Share2 size={16}/> Дуэль с другом</button>
+              {coopAvailable && <button className="lt-other" onClick={() => invite(true)}><Sparkles size={16}/> Два огня</button>}
+            </div>}
             {switchMode}
             <small className="lt-desktop">← → или мышь для поворота · Пробел для ускорения и сальто</small>
           </footer>
@@ -450,6 +464,7 @@ export function LanternTrail() {
         <>
           <section className="lt-status">
             <b>{laneZName(state.z)}</b>
+            {cooperative && duel && <div className="lt-gap">Общие ворота · {duel.pairs} · Цель {TEAM_GOAL}</div>}
             {duel && <div className="lt-gap">{duel.pose.done ? 'Друг на финише' :
               Math.abs(duel.pose.z-state.z)<1 ? 'Ноздря в ноздрю' :
               (duel.pose.z > state.z ? 'Друг впереди · ' : 'Ты впереди · ') + Math.round(Math.abs(duel.pose.z-state.z))+' м'}</div>}

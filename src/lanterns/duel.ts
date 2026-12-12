@@ -1,5 +1,5 @@
 import { FINISH, STEP, SPRINT, clamp, mix, roadY } from './course';
-import { type Race, action, tick, type Effect } from './race';
+import { type Race, action, tick, type Effect, TEAM_BOOST_INPUT, teamBoost } from './race';
 
 export type Pose = {
   z: number;
@@ -10,12 +10,14 @@ export type Pose = {
   spin: number;
   done: boolean;
 };
-export const invited = /^#duel=([0-9a-f]{32})$/.exec(location.hash)?.[1];
-export function gameLink(sprint: boolean, id?: string) {
+const invitation = /^#(duel|coop)=([0-9a-f]{32})$/.exec(location.hash);
+export const invited = invitation?.[2];
+export const cooperative = invitation?.[1] === 'coop';
+export function gameLink(sprint: boolean, id?: string, coop = false) {
   const url = new URL(location.pathname, location.origin);
   url.searchParams.set('track', 'lanterns');
-  if (sprint) url.searchParams.set('run', 'bridge');
-  if (id) url.hash = 'duel=' + id;
+  if (sprint || coop) url.searchParams.set('run', 'bridge');
+  if (id) url.hash = (coop ? 'coop=' : 'duel=') + id;
   return String(url);
 }
 
@@ -28,6 +30,7 @@ export class FriendRace {
   round = 0;
   startAt = 0;
   countdown = 0;
+  pairs = 0;
   score?: { own: number; peer: number };
   pose: Pose;
   private target?: Pose;
@@ -36,6 +39,7 @@ export class FriendRace {
   private samples: number[] = [];
   private sent = 0;
   private tap = false;
+  private boosts = 0;
   private startTimer = 0;
   private heartbeat = 0;
 
@@ -44,11 +48,12 @@ export class FriendRace {
     id: string,
     private refresh: () => void,
     private start: () => void,
+    coop = false,
   ) {
     this.pose = this.initial();
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = (this.socket = new WebSocket(
-      protocol + '//' + location.host + '/duel/' + (sprint ? 'bridge' : 'full') + '/' + id,
+      protocol + '//' + location.host + '/duel/' + (coop ? 'coop' : sprint ? 'bridge' : 'full') + '/' + id,
     ));
     const ping = () => this.send({ type: 'ping', sent: performance.now() });
     socket.onopen = () => {
@@ -86,6 +91,10 @@ export class FriendRace {
         this.ready = m.ready;
         this.peerReady = m.peerReady;
       }
+      if (m.type === 'team' && coop && m.round === this.round) {
+        this.boosts += Math.max(0, m.pairs - this.pairs);
+        this.pairs = m.pairs;
+      }
       if (m.type === 'result') {
         this.score = { own: m.own, peer: m.peer };
         this.ready = this.peerReady = false;
@@ -96,6 +105,8 @@ export class FriendRace {
         this.samples = [];
         this.sent = 0;
         this.tap = false;
+        this.pairs = 0;
+        this.boosts = 0;
         this.target = undefined;
         this.pose = this.initial();
         this.startTimer = window.setInterval(() => {
@@ -128,7 +139,13 @@ export class FriendRace {
 
   step(r: Race, steer: number, fx: (e: Effect) => void) {
     const s = Math.round(steer * 1000);
-    this.samples.push((s + 1000) * 2 + Number(this.tap));
+    const boost = this.boosts > 0;
+    this.samples.push((s + 1000) * 2 + Number(this.tap) + (boost ? TEAM_BOOST_INPUT : 0));
+    if (boost) {
+      this.boosts--;
+      teamBoost(r);
+      fx('boost');
+    }
     if (this.tap) action(r, fx);
     this.tap = false;
     tick(r, s / 1000, fx);
