@@ -206,6 +206,7 @@ export function LanternTrail() {
       if (e.code === 'Escape') return race.current.phase === 'paused' ? resume() : pause();
       if (race.current.phase !== 'run') return;
       if (e.code === 'Space') {
+        if (e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
         action(race.current, effects);
       }
