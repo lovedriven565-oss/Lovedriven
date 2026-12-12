@@ -38,6 +38,12 @@ export const kiraTime = 63.2;
 export const TEAM_GOAL = 3;
 export const TEAM_WINDOW = 1.25;
 export const TEAM_BOOST_INPUT = 4096;
+export type TeamCrossing = { frame: number; high: boolean };
+
+export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing) {
+  return Math.abs(a.frame - b.frame) <= Math.round(TEAM_WINDOW / STEP) &&
+    (!sprintGates[index].fork || a.high === b.high);
+}
 
 export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom) {
   return {

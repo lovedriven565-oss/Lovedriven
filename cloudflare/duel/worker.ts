@@ -1,6 +1,5 @@
-import { newRace, tick, action, riderY, type Race, TEAM_BOOST_INPUT, TEAM_WINDOW, teamBoost } from '../../src/lanterns/race';
+import { newRace, tick, action, riderY, type Race, TEAM_BOOST_INPUT, teamGateMatches, teamBoost, type TeamCrossing } from '../../src/lanterns/race';
 import { STEP } from '../../src/lanterns/course';
-import { sprintGates } from '../../src/lanterns/slalom';
 
 type Player = {
   ws: WebSocket;
@@ -9,7 +8,7 @@ type Player = {
   frames: number;
   last: number;
   tokens: number;
-  gates: Map<number, { frame: number; high: boolean }>;
+  gates: Map<number, TeamCrossing>;
   boosts: number;
 };
 
@@ -85,8 +84,7 @@ export class Duel {
     const crossing = { frame: p.frames, high: p.race.high };
     p.gates.set(index, crossing);
     const other = peer.gates.get(index);
-    if (!other || Math.abs(crossing.frame - other.frame) * STEP > TEAM_WINDOW) return;
-    if (sprintGates[index].fork && crossing.high !== other.high) return;
+    if (!other || !teamGateMatches(index, crossing, other)) return;
     this.pairs++;
     for (const q of this.players) {
       q.boosts++;
