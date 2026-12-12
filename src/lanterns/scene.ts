@@ -1,3 +1,5 @@
+import type { Pose } from './duel';
+import { gateView } from './gateView';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLB_ASSET_PATHS, loadNormalizedGlbScene, disposeGlbObject } from '../engine/glbAssets';
@@ -6,7 +8,7 @@ import { createContactShadowTexture, createSnowParticleTexture } from '../engine
 import { createRng } from '../data/gameData';
 import { alpineSky } from './sky';
 import { landscape } from './landscape';
-import { altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
+import { grotto, altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
 import { Race, riderY, rival } from './race';
 
 function shadow(scene: THREE.Scene) {
@@ -53,7 +55,7 @@ function snowSpray(scene: THREE.Scene) {
         particles[i * 3 + 2] = pos.z + ((c * 47 - (r.z % 47) + 47) % 47) - 5;
       } else {
         const p = (t * 3 + c) % 1;
-        const force = 0.5 + Math.abs(r.vx) / 12;
+        const force = 0.5 + Math.abs(r.vx) / 12 + r.pressure * 0.75 + r.pulse;
         particles[i * 3] = pos.x + (a > 0.5 ? 1 : -1) * (0.46 + p * b * force);
         particles[i * 3 + 1] = pos.y + Math.sin(p * Math.PI) * b * force + 0.17;
         particles[i * 3 + 2] = pos.z - 1 - p * 3;
@@ -201,6 +203,25 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   flame.add(hook);
   flame.position.set(-0.51, 0.53, -0.96);
   hero.add(flame);
+  // A pair of lanterns, linked only when friends are riding together.
+  const twin = flame.clone();
+  twin.material = new THREE.MeshBasicMaterial({ color: 0x7dfffc });
+  kira.add(twin);
+  const thread = new THREE.BufferGeometry();
+  const arc = new THREE.BufferAttribute(new Float32Array(17 * 3), 3);
+  const hues = new THREE.BufferAttribute(new Float32Array(17 * 3), 3);
+  for (let i=0; i<17; i++) {
+    const color = flame.material.color.clone().lerp(twin.material.color, i/16);
+    hues.setXYZ(i, color.r, color.g, color.b);
+  }
+  thread.setAttribute('position', arc);
+  thread.setAttribute('color', hues);
+  const glowLine = new THREE.Line(thread, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  glowLine.frustumCulled = false;
+  scene.add(glowLine);
+  const from = new THREE.Vector3(), to = new THREE.Vector3();
   const lanternLight = new THREE.PointLight(0xff8420, 1.9, 3);
   flame.add(lanternLight);
   const glow = new THREE.SpriteMaterial({
@@ -223,6 +244,29 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   halo.scale.setScalar(2.8);
   bulb.add(welcome, halo);
   scene.add(bulb);
+  const embers = new THREE.BufferGeometry();
+  const sparks = new THREE.BufferAttribute(new Float32Array(96 * 3), 3);
+  embers.setAttribute('position', sparks);
+  const trail = new THREE.Points(embers, new THREE.PointsMaterial({
+    color: 0xff951d, size: 0.13, transparent: true, depthWrite: false,
+  }));
+  trail.frustumCulled = false;
+  scene.add(trail);
+  const summitFire = new THREE.Sprite(glow);
+  summitFire.position.set(center(3954)-12,altitude(3954)+31,3954);
+  scene.add(summitFire);
+  // A low cloud bank off the edge of the first ledge, below the player.
+  const mist = new THREE.Group();
+  const vapor = new THREE.SpriteMaterial({map: glow.map, color:0xfff0eb, opacity:0.43, depthWrite:false});
+  const random = createRng(903);
+  for (let i=0;i<32;i++) {
+    const cloud = new THREE.Sprite(vapor);
+    const z=165+random()*320;
+    cloud.position.set(center(z)-68-random()*130,altitude(z)-37-random()*16,z);
+    cloud.scale.set(145+random()*62,48+random()*33,1);
+    mist.add(cloud);
+  }
+  scene.add(mist);
   const beacon = new THREE.Sprite(glow);
   beacon.position.set(center(461) - 27, altitude(461) + 31, 461);
   scene.add(beacon);
@@ -242,6 +286,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   scene.add(foxBody);
   const foxBlob = shadow(scene);
   foxBlob.scale.setScalar(0.56);
+  const drawGates = gateView(scene);
   const spray = snowSpray(scene);
   const highFog = new THREE.Color(0xc9e1ef),
     coldFog = new THREE.Color(0x537da1),
@@ -249,12 +294,13 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   const aim = new THREE.Vector3();
   const view = new THREE.Vector3();
   const projected = new THREE.Vector3();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let currentFov = 60;
   let roll = 0;
   let clock = 0;
   let cameraY = 0;
   let lastZ = -1;
-  function render(r: Race, dt: number, lit: boolean) {
+  function render(r: Race, dt: number, lit: boolean, friend?: Pose) {
     clock += dt;
     const { z, x, high } = r;
     const ready = r.phase === 'ready';
@@ -262,41 +308,75 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     const ending = arrived && !r.sprint ? ease(0.1, 2.5, r.arrival) : 0;
     const runningStart = ready ? 0 : ease(0, 1.2, r.time);
     const daylight = 1 - ease(2380, 3470, z);
+    mist.visible = z<530;
+    mist.position.x = Math.sin(clock*0.16)*6;
+    const cave = grotto(z);
     const canyon = windowAt(z, 1230, 2690, 210);
     scene
       .fog!.color.copy(highFog)
       .lerp(coldFog, canyon)
       .lerp(nightFog, 1 - daylight);
     (scene.fog as THREE.FogExp2).density = 0.0043 + 0.0012 * canyon;
-    sun.intensity = 0.95 + daylight * 1.28 - 0.75 * canyon;
-    ambient.intensity = 1.02 + 0.64 * daylight;
+    sun.intensity = 0.95 + daylight * 1.28 - 0.75 * canyon - 1.15*cave;
+    ambient.intensity = 1.02 + 0.64 * daylight - 0.88*cave;
     sun.color.setRGB(1, 0.56 + 0.32 * daylight, 0.31 + 0.4 * daylight);
     ambient.color.setRGB(0.49, 0.69 + 0.12 * daylight, 1);
     const px = roadX(z, x, high),
       py = riderY(r);
 
+    trail.visible = r.phase === 'run' && (r.boost > 0 || r.surge > 0);
+    if (trail.visible) {
+      trail.material.size = r.surge > 0 ? 0.18 : 0.11;
+      for (let i=0; i<sparks.count; i++) {
+        const a = (clock*2.7 + i*0.618) % 1;
+        const dz = 1 + 6*a;
+        const dx = (i%2 ? 1 : -1)*(0.43 + a*(0.65+0.45*Math.sin(i)));
+        const y = r.air ? py : roadY(z-dz,x,high);
+        sparks.setXYZ(i,roadX(z-dz,x,high)+dx-r.vx*a*0.12,y+0.2+a*(0.95+Math.sin(7*i)),z-dz);
+      }
+      sparks.needsUpdate = true;
+    }
     const pitchX = high || r.air ? 0 : x;
     const tangent = Math.atan2(center(z + 3) - center(z - 3), 6);
     const slope = Math.atan2(altitude(z - 3) - altitude(z + 3), 6);
     const bank = Math.atan2(ground(z, pitchX + 0.2) - ground(z, pitchX - 0.2), 0.4);
-    const lean = clamp(bank * 0.6 - r.vx * 0.016, -0.62, 0.62);
+    const bite = r.classic || r.air || arrived ? 0 : r.edge - r.vx / 19;
+    const lean = clamp(bank * 0.6 - r.vx * 0.016 - bite * 0.14, -0.62, 0.62);
+    const flare = r.phase === 'run' ? r.pressure * 0.6 + r.pulse * 1.6 + r.surge : 0;
+    torch.scale.setScalar(0.81 + flare);
+    lanternLight.intensity = 1.9 + flare * 4 + 8*cave;
+    const kick = reducedMotion.matches || arrived ? 0 : Math.max(r.pulse, Math.min(1, r.surge));
     body.position.set(px, py + 0.045, z);
-    body.rotation.set(slope, tangent + r.vx * 0.013, lean, 'YXZ');
+    body.rotation.set(slope, tangent + r.vx * 0.013 + bite * 0.09, lean, 'YXZ');
     pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
     blob.position.set(px, roadY(z, x, high) + 0.095, z);
     blob.rotation.set(slope, tangent, bank, 'YXZ');
     blob.material.opacity = r.air ? 0.26 : 0.68;
-    const opponent = rival(r);
+    const opponent = friend ?? rival(r);
     kira.position.set(roadX(opponent.z, opponent.x, opponent.high), opponent.y + 0.08, opponent.z);
     kira.rotation.set(
-      0.15,
+      0.15 + (friend?.spin ?? 0)*Math.PI*2,
       Math.atan2(center(opponent.z + 2) - center(opponent.z - 2), 4),
       -opponent.x * 0.025,
       'YXZ',
     );
     const gap = opponent.z - z;
-    kira.visible = !arrived && !ready && gap > -2 && gap < 260;
-    wake.visible = kira.visible && gap > 1;
+    kira.visible = !arrived && (!ready || !!friend) && gap > -2 && gap < 260;
+    twin.visible = !!friend;
+    glowLine.visible = !!friend && kira.visible && r.phase === 'run' && gap < 16;
+    if (glowLine.visible) {
+      flame.getWorldPosition(from);
+      twin.getWorldPosition(to);
+      const distance = from.distanceTo(to);
+      glowLine.material.opacity = 0.85 * ease(0.7, 2, distance) * (1 - ease(8, 16, distance)) * ease(-2, 0, gap);
+      for (let i=0; i<17; i++) {
+        const t = i/16;
+        const lift = Math.sin(Math.PI*t) * Math.min(1.3, distance*0.14);
+        arc.setXYZ(i, mix(from.x,to.x,t), mix(from.y,to.y,t)+lift, mix(from.z,to.z,t));
+      }
+      arc.needsUpdate = true;
+    }
+    wake.visible = !friend && kira.visible && gap > 1;
     if (wake.visible) {
       for (let row = 0; row <= 12; row++) {
         const point = rival({ ...r, time: Math.max(0, r.time - row * 0.022) });
@@ -307,7 +387,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
       }
       wakeVertices.needsUpdate = true;
     }
-    for (const mat of kiraMaterials) mat.opacity = 0.68 * ease(-1, 4, gap);
+    for (const mat of kiraMaterials) mat.opacity = friend ? 0.82 * ease(-2,0,gap) * clamp(Math.abs(gap)/4 + Math.abs(x-opponent.x)/2,0.2,1) : 0.68 * ease(-1, 4, gap);
     trailShadow.visible = kira.visible;
     trailShadow.position.copy(kira.position);
     trailShadow.rotation.copy(kira.rotation);
@@ -316,7 +396,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     kiraScarf(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
-    const foxVisible = !r.sprint && (z < 105 || windowAt(z, 472, 835, 50) > 0 || z > FINISH - 185);
+    const foxVisible = !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
     foxBody.visible = foxBlob.visible = foxVisible;
     if (foxVisible) {
       const moving = !ready && !arrived;
@@ -327,14 +407,14 @@ export async function buildScene(canvas: HTMLCanvasElement) {
         if (clip) foxMixer.clipAction(clip).play();
       }
       foxMixer.update(dt * (moving ? 1.6 : 1));
-      const guiding = z > 450 && z < 850;
+      const guiding = z > 450 && z < 1000;
       const fx = guiding
-        ? -9.75
+        ? -9.75 + ease(700,780,z)*2.15
         : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
-      const fz = guiding ? z + 16 : z + 1.45 + 2 * runningStart * (1 - ending);
+      const fz = guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
       foxBody.position.set(center(fz) + fx, ground(fz, fx), fz);
       foxBody.rotation.y = moving ? tangent : 2.28;
-      foxBody.scale.setScalar(guiding ? windowAt(z, 472, 835, 50) : 1);
+      foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
       if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
       foxBlob.position.copy(foxBody.position);
       foxBlob.position.y += 0.05;
@@ -357,20 +437,28 @@ export async function buildScene(canvas: HTMLCanvasElement) {
       bulb.visible = lit || r.arrival > 1.25;
       welcome.intensity = lit ? 28 : 42 * ease(1.15, 1.6, r.arrival);
     } else bulb.visible = false;
+    summitFire.visible = z>3600 && (lit || r.arrival>0.4);
+    summitFire.scale.setScalar((lit ? 14 : 19*ease(.4,1.25,r.arrival))+1.4*Math.sin(clock*5));
     beacon.visible = lit && z > 125 && z < 461;
     beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
+    drawGates(r);
     world(z, clock, r.earned);
     spray(r, clock, body.position);
 
     const farX = roadX(z + 22, x * 0.8, high);
-    const height = py + 3.95;
+    const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
+    const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
+    const height = py + 3.95 + 2.45*crest - kick * 0.42 - rush * 0.52;
     const grade = (altitude(z + 22) - altitude(z)) / 22;
+    const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
     cameraY = mix(cameraY, height, 1 - Math.exp(-dt * 21));
     lastZ = z;
     const distance = mix(5.8, 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
-    view.set(px - Math.sin(tangent) * distance, cameraY, z - Math.cos(tangent) * distance);
-    aim.set(farX, py + grade * 22 - 0.8, z + 22);
+    const camZ = z - Math.cos(tangent) * distance;
+    const camFloor = roadY(camZ, x, high) + 1.8;
+    view.set(px - Math.sin(tangent)*distance, Math.max(cameraY,camFloor), camZ);
+    aim.set(farX, py + grade * 22 - 0.8 - flight * 2.6, z + 22);
     if (runningStart < 1) {
       const angle = r.sprint ? tangent : 0.423;
       view.lerp(
@@ -387,17 +475,17 @@ export async function buildScene(canvas: HTMLCanvasElement) {
       view.lerp(new THREE.Vector3(px - 0.3, py + 2.05, z - 9.65), ending);
       aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
-    const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 : 62;
-    const fov = portraitFov * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
+    const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();
     camera.position.copy(view);
     camera.up.set(0, 1, 0);
     camera.lookAt(aim);
-    roll = mix(roll, r.phase === 'run' ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
+    roll = mix(roll, r.phase === 'run' && !reducedMotion.matches ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
     camera.rotateZ(roll);
-    sky(camera, z);
+    sky(camera, z, clock);
     renderer.render(scene, camera);
     projected.copy(kira.position);
     projected.y += 2.45;
@@ -411,8 +499,11 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     render,
     resize,
     dispose: () => {
+      thread.dispose();
+      glowLine.material.dispose();
       glow.map?.dispose();
       glow.dispose();
+      vapor.dispose();
       disposeGlbObject(scene);
       scene.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh) obj.dispose();

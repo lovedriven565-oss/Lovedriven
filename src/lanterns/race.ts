@@ -1,4 +1,6 @@
+import { gates, sprintGates, gatePose } from './slalom';
 import {
+  blueIce, foxChannel, windowAt,
   bankAt,
   clamp,
   ease,
@@ -18,6 +20,8 @@ import {
 
 export type Phase = 'ready' | 'run' | 'paused' | 'arrival' | 'result';
 export type Effect =
+  | 'gate'
+  | 'chain'
   | 'jump'
   | 'flip'
   | 'land'
@@ -29,13 +33,29 @@ export type Effect =
   | 'bridge'
   | 'canyon'
   | 'village';
-export const sprintTime = 14.8;
+export const sprintTime = 14.1;
 export const kiraTime = 63.2;
 
-export function newRace(sprint: boolean) {
+export function newRace(sprint: boolean, classic = false, slalom = !classic) {
   return {
     phase: 'ready' as Phase,
     sprint,
+    classic,
+    slalom,
+    foxMeters: 0,
+    foundFox: false,
+    gatesHit: 0,
+    nextGate: 0,
+    streak: 0,
+    longest: 0,
+    brace: false,
+    landings: 0,
+    surge: 0,
+    pressure: 0,
+    releaseWindow: false,
+    perfects: 0,
+    pulse: 0,
+    edge: 0,
     z: sprint ? SPRINT.start : 0,
     end: sprint ? SPRINT.end : FINISH,
     time: 0,
@@ -71,10 +91,19 @@ function notice(r: Race, text: string) {
   r.noticeUntil = r.time + 1.35;
 }
 
+export function canBrace(r: Race) {
+  return r.slalom && r.air > 0 && !r.brace && r.spin >= r.flips - 0.04 &&
+    r.lip + r.jumpLength - r.z <= r.speed * 0.43;
+}
+
 export function action(r: Race, effect: (id: Effect) => void) {
   if (r.phase !== 'run') return;
   if (r.air > 0) {
-    if (r.flips < 2 && r.spin >= r.flips - 0.12) {
+    if (canBrace(r)) {
+      r.brace = true;
+      return;
+    }
+    if (!r.brace && r.flips < 2 && r.spin >= r.flips - 0.12) {
       r.flips++;
       effect('flip');
     }
@@ -98,9 +127,13 @@ export function riderY(r: Race) {
   return mix(roadY(r.lip, guide(r.lip), false), landing, progress) + height * 4 * progress * (1 - progress);
 }
 
+export function rivalTime(r: Race) {
+  return r.sprint ? (r.slalom ? sprintTime : 14.8) : kiraTime;
+}
+
 export function rival(r: Race) {
   const start = r.sprint ? SPRINT.start : 0;
-  const goal = r.sprint ? sprintTime : kiraTime;
+  const goal = rivalTime(r);
   const distance = r.end - start;
   // A short launch acceleration, followed by the same fixed time trial on every run.
   const progress = r.sprint ? r.time / goal : (r.time - 1.2 * (1 - Math.exp(-r.time / 1.2))) / (goal - 1.2);
@@ -134,10 +167,18 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   r.skid = Math.max(0, r.skid - STEP);
   r.charge = Math.min(1, r.charge + STEP * (onLine ? 0.068 : 0.006));
 
+  r.surge = Math.max(0, r.surge - STEP);
+  r.pulse = Math.max(0, r.pulse - STEP);
+  r.releaseWindow = false;
   if (bank) {
     const height = r.x * bank.side;
     if (r.lastBank !== bank.start && height > 7.5 && r.z > bank.start + 40 && r.z < bank.end - 50)
       r.bankReady = true;
+    // Load the runners on the bank. Speed affects the available release time.
+    const progress = (r.z - bank.start) / (bank.end - bank.start);
+    if (!r.classic && r.bankReady && height > 7 && !r.air)
+      r.pressure = Math.min(1, r.pressure + STEP / 0.38);
+    r.releaseWindow = r.pressure >= 1 && progress >= 0.46 && progress <= 0.72;
     if (r.bankReady && height < 6.8) {
       r.bankReady = false;
       if (r.z > bank.start + 83 && r.z < bank.end - 2) {
@@ -145,24 +186,53 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
         r.banksWon++;
         r.boost = Math.max(r.boost, 2);
         effect('carve');
-        notice(r, 'Чистый вираж');
+        // Allow for time spent sliding back inwards after the release cue.
+        if (r.pressure >= 1 && progress >= 0.46 && progress <= 0.86) {
+          r.perfects++;
+          r.pulse = 0.85;
+          r.charge = Math.min(1, r.charge + 0.18);
+          notice(r, 'Идеальная дуга!');
+        } else notice(r, 'Чистый вираж');
       }
     }
   } else r.bankReady = false;
 
+  if (!r.bankReady) {
+    r.pressure = 0;
+    r.releaseWindow = false;
+  }
+
   const branchBonus = (r.high ? 9 : -9) * forkWidth(r.z);
+  const ice = blueIce(r.z);
+  const descent = windowAt(r.z, 211, 445, 83) + windowAt(r.z, 3450, 3680, 84);
+  const inChannel = foxChannel(r.z,r.x) > 0.6 && !r.air;
   const targetSpeed =
-    56 +
+    56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
     (onLine ? 8 : 0) +
     (r.boost > 0 ? 24 : 0) +
-    branchBonus -
+    (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
-  r.speed += clamp(targetSpeed - r.speed, -36 * STEP, 26 * STEP);
+  r.speed += clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
+  if (inChannel) {
+    r.foxMeters += r.z - before;
+    if (!r.foundFox && r.foxMeters >= 78) {
+      r.foundFox = true;
+      r.charge = 1;
+      r.surge = 1.1;
+      r.boost = Math.max(1.7, r.boost);
+      notice(r, 'За Искрой · Северный ветер!');
+      effect('chain');
+    }
+  }
 
   const edgePull = bank && Math.abs(steer) < 0.12 ? -bank.side * Math.max(0, r.x * bank.side - 1) * 1.9 : 0;
-  r.vx = mix(r.vx, steer * (r.air ? 13 : 19) + edgePull, STEP * (r.air ? 5 : 10));
+  // The sled turns before its sideways momentum catches up. Counter-steering bites faster.
+  const reversing = steer * r.vx < 0;
+  r.edge = r.classic ? steer : mix(r.edge, steer, STEP * (reversing ? 26 : 19));
+  const grip = r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
+  r.vx = mix(r.vx, r.edge * (r.air ? 13 : 19) + edgePull, STEP * (r.air ? 5 : grip));
   r.x += r.vx * STEP;
   // Funnel both sides through the centre of the finish arch and into the reunion.
   if (!r.sprint && r.z > r.end - 62) {
@@ -187,6 +257,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
       r.lip = lip;
       r.jumpLength = lip === FORK.lip ? 120 : 92;
+      r.brace = false;
       r.air = STEP;
       r.spin = 0;
       r.flips = 0;
@@ -208,8 +279,37 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
           r.boost = Math.max(r.boost, 0.55 * r.flips);
           notice(r, r.flips === 2 ? 'Двойное сальто' : 'Чистое сальто');
         }
-        effect(r.high ? 'bridge' : 'land');
+        if (r.brace) {
+          r.landings++;
+          r.surge = 0.85;
+          r.boost = Math.max(r.boost, 1.1);
+          notice(r, 'Мягкая посадка!');
+          effect('bridge');
+        } else effect(r.high ? 'bridge' : 'land');
+        r.brace = false;
       }
+    }
+  }
+  const gate = (r.sprint ? sprintGates : gates)[r.nextGate];
+  if (r.slalom && gate && before < gate.z && r.z >= gate.z) {
+    r.nextGate++;
+    const target = gatePose(gate, r.high, r.time);
+    if (Math.abs(r.x - target.x) <= target.width) {
+      r.gatesHit++;
+      r.streak++;
+      r.longest = Math.max(r.longest, r.streak);
+      r.charge = Math.min(1, r.charge + 0.12);
+      if (r.streak % 3 === 0) {
+        r.surge = 1.35;
+        r.boost = Math.max(r.boost, 1.65);
+        notice(r, 'Северный ветер!');
+        effect('chain');
+      } else {
+        r.speed += 5;
+        effect('gate');
+      }
+    } else {
+      r.streak = 0;
     }
   }
   lights.forEach((z, i) => {
@@ -231,11 +331,21 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
 }
 
 export function hint(r: Race) {
+  if (canBrace(r)) return 'Жми «Посадка»!';
+  if (r.air && r.brace) return '';
+  if (r.slalom && r.surge > 0 && r.time < r.noticeUntil) return r.notice;
   const bank = bankAt(r.z);
+  if (r.pulse > 0) return r.notice;
+  if (!r.classic && r.bankReady) {
+    if (r.releaseWindow) return 'Отпусти палец!';
+    return bank && r.z > bank.start + 0.72 * (bank.end - bank.start) ? 'Вернись к центру' : 'Держи дугу';
+  }
+  if (r.z > 730 && r.z < 838 && !r.foundFox) return 'Искра справа · трамплин слева';
+  if (r.z > 2350 && r.z < 2430 && !r.sprint) return 'На льду поворачивай раньше';
   if (r.z >= 1690 && r.z < 1810) return 'Слева объезд · справа мост';
   if (r.time < r.noticeUntil) return r.notice;
   if (r.z < 145 || (r.sprint && r.z < 1520)) return 'Веди пальцем влево и вправо';
-  if (r.z > 158 && r.z < 245) return 'Голубая линия заряжает нитро';
+  if (r.z > 158 && r.z < 245) return 'След на снегу заряжает фонарь';
   if (r.air && !r.flips && r.z < 400) return 'В воздухе нажми «Сальто»';
   if (bank && r.z < bank.end - 40) {
     if (r.bankReady) return r.z > bank.start + 94 ? 'Отпусти палец' : 'Удерживай линию';

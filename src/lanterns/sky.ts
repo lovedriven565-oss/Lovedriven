@@ -7,7 +7,7 @@ export function alpineSky(scene: THREE.Scene) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { dusk: { value: 0 } },
+    uniforms: { clock: { value: 0 }, dusk: { value: 0 } },
     vertexShader: `
       varying vec3 dir;
       void main() {
@@ -16,18 +16,27 @@ export function alpineSky(scene: THREE.Scene) {
       }`,
     fragmentShader: `
       varying vec3 dir;
-      uniform float dusk;
+      uniform float dusk, clock;
       void main(){
         vec3 d = normalize(dir);
         vec3 sun = normalize(vec3(.27, .165, 1.));
         float dist = length(d - sun);
-        vec3 horizon = mix(vec3(1., .81, .57), vec3(1., .37, .19), dusk);
-        vec3 blue = mix(vec3(.065, .37, .79), vec3(.028, .038, .16), dusk);
+        vec3 horizon = mix(vec3(1., .81, .57), vec3(.16, .075, .19), dusk);
+        vec3 blue = mix(vec3(.065, .37, .79), vec3(.006, .014, .072), dusk);
         vec3 c = mix(horizon, blue, smoothstep(-.08, .44, d.y));
         c += vec3(1., .60, .21) * (.025 / (.022 + dist)) * (1. - dusk);
-        c = mix(c, vec3(2., 1.85, 1.35), 1. - smoothstep(.036, .038, dist));
-        float cloud = sin(d.x*19. + sin(d.y*51.)) + sin(55.*d.y + d.x*8.);
-        c += .105 * smoothstep(.68, 1.96, cloud) * smoothstep(.43,.06+0.38, .6-d.y);
+        c = mix(c, mix(vec3(2., 1.85, 1.35),vec3(.83,.94,1.),dusk), 1. - smoothstep(.036, .038, dist));
+        float u = atan(d.x,d.z);
+        float waves = sin(6.*u + clock*.15) + 0.42*sin(16.*u-clock*.22);
+        float veil = d.y - .24 - waves*.068;
+        float folds = .66 + .21*sin(63.*u+waves*6.) + .13*cos(122.*u-waves);
+        float curtain = smoothstep(-.018,.024,veil)*exp(-max(0.,veil)*8.);
+        c += dusk * folds * curtain * mix(vec3(.055,.81,.58),vec3(.25,.07,.61),smoothstep(.0,.17,veil));
+        vec2 cell = floor(vec2(u,d.y)*360.);
+        float star = fract(sin(dot(cell,vec2(35.18,7.37)))*917.24);
+        c += vec3(step(.997,star)*dusk*smoothstep(.04,.23,d.y)*.65);
+        float cloud = sin(u*11.+sin(d.y*42.)) + sin(62.*d.y+u*5.);
+        c += vec3(.32,.23,.21) * smoothstep(.3,1.96,cloud) * (1.-dusk);
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -48,29 +57,29 @@ export function alpineSky(scene: THREE.Scene) {
       const radius = 580 - 140 * layer;
       const ridge =
         (0.09 +
-          Math.abs(Math.sin(angle * 6 + layer)) * 0.235 +
-          0.068 * Math.cos(angle * 23 + 2 * layer) +
-          rng() * 0.06) *
+          (1 - Math.abs(Math.sin(angle * 4 + layer))) * 0.29 +
+          0.028 * Math.cos(angle * 16 + 2 * layer) +
+          rng() * 0.028) *
           (0.38 + 0.62 * Math.min(1, Math.abs(angle - 0.23) * 2)) -
         layer * 0.11;
       const column: THREE.Vector3[] = [];
       for (let j = 0; j <= 4; j++) {
-        const r = radius - (16 + rng() * 22) * j;
+        const r = radius - (28 + rng() * 15) * j;
         column.push(
           new THREE.Vector3(
-            Math.sin(angle) * r,
+            Math.sin(angle + 0.043 * j * Math.sin(6*angle+layer)) * r,
             radius * (ridge - j * 0.137 - rng() * 0.046),
-            Math.cos(angle) * r,
+            Math.cos(angle + 0.043 * j * Math.sin(6*angle+layer)) * r,
           ),
         );
       }
       ring.push(column);
     }
     const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, snowy: boolean) => {
-      const tint = snowy ? [0xffedcf, 0xbed4eb] : [0x9db4cb, 0x6685a4];
+      const tint = snowy ? [0xffedcf, 0xbed4eb] : [0x6a87ab, 0x364f77];
       const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
       const shade = new THREE.Color(tint[normal.x > 0 ? 0 : 1]);
-      shade.lerp(new THREE.Color(0xfcd5bc), layer ? 0.05 : 0.35);
+      shade.lerp(new THREE.Color(0xfcd5bc), layer ? 0.04 : 0.21);
       for (const p of [a, b, c]) {
         positions.push(p.x, p.y, p.z);
         colors.push(shade.r, shade.g, shade.b);
@@ -100,7 +109,8 @@ export function alpineSky(scene: THREE.Scene) {
     sky.add(peaks);
   }
   scene.add(sky);
-  return (camera: THREE.Camera, z: number) => {
+  return (camera: THREE.Camera, z: number, clock: number) => {
+    skyMat.uniforms.clock.value = clock;
     sky.position.copy(camera.position);
     const dusk = ease(2240, 3400, z);
     skyMat.uniforms.dusk.value = dusk;

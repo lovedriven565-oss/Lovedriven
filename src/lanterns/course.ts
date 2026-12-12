@@ -31,7 +31,9 @@ export function altitude(z: number) {
   return (
     -z * 0.145 +
     3.6 * Math.sin(z / 71) -
-    28 * ease(267, 455, z) -
+    58 * ease(200, 400, z) -
+    20 * ease(1160, 1300, z) -
+    33 * ease(3430, 3620, z) -
     15 * ease(2380, 2540, z) +
     0.145 * Math.max(0, z - 3850)
   );
@@ -57,11 +59,18 @@ export function bankAt(z: number) {
   return banks.find((b) => z >= b.start && z < b.end);
 }
 
+// Side channel under the firs. Its lip fades out before the second bank.
+export function foxChannel(z: number, x: number) {
+  return windowAt(z, 780, 1000, 68) * ease(1, 6, -x);
+}
+export const blueIce = (z: number) => windowAt(z, 2360, 2750, 65);
+export const grotto = (z: number) => windowAt(z, 2340, 2650, 55);
+
 export function ground(z: number, x: number) {
   const bank = bankAt(z);
   const extra = bank && x * bank.side > 0 ? 4.6 * windowAt(z, bank.start, bank.end, 65) : 0;
   const edge = Math.max(0, (Math.abs(x) - 4) / 7);
-  return altitude(z) - 8 * forkWidth(z) + (1.5 + extra) * edge * edge;
+  return altitude(z) - 4.5 * foxChannel(z,x) - 8 * forkWidth(z) + (1.5 + extra) * edge * edge;
 }
 
 export const jumps = [270, 890, 1380, FORK.lip, 2440, 3030, 3570];
@@ -81,11 +90,14 @@ export function guide(z: number) {
 }
 
 export function laneZName(z: number) {
-  if (z < 350) return 'Над облаками';
+  if (z < 420) return 'Над облаками';
+  if (z > 775 && z < 1000) return 'Лисья тропа';
   if (z < 1325) return 'Лесной вираж';
   if (z < 1670) return 'Водопад';
   if (z < 2300) return 'Лисий мост';
-  if (z < 2650) return 'Ущелье';
+  if (z < 2630) return 'Синий грот';
+  if (z < 2770) return 'Ледяная река';
+  if (z > 3750) return 'Первый маяк';
   return 'Огни деревни';
 }
 
