@@ -24,10 +24,11 @@ const query = new URLSearchParams(location.search);
 const measureFrames = query.get('stats') === '1';
 const classic = !invited && (query.get('feel') === 'classic' || (!query.has('feel') && query.has('beat')));
 const slalom = !!invited || !classic && query.get('feel') !== '2';
+const links = !!invited || slalom && query.get('feel') !== '3';
 const short = query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
 const recordKey = (sprint: boolean) =>
-  (classic ? 'lanterns-best-' : slalom ? 'lanterns-v3-best-' : 'lanterns-v2-best-') + (sprint ? 'bridge' : 'full');
+  (classic ? 'lanterns-best-' : links ? 'lanterns-v41-best-' : slalom ? 'lanterns-v3-best-' : 'lanterns-v2-best-') + (sprint ? 'bridge' : 'full');
 const seconds = (t: number) => t.toFixed(2).replace('.', ',') + ' с';
 
 function best(sprint: boolean) {
@@ -98,7 +99,7 @@ export function LanternTrail() {
     return () => window.removeEventListener('hashchange',reload);
   }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const race = useRef(newRace(short, classic, slalom));
+  const race = useRef(newRace(short, classic, slalom, links));
   const frames = useRef({ last: 0, count: 0, total: 0, slow: 0 });
   const keys = useRef(new Set<string>());
   const drag = useRef<{ id: number; origin: number; start: number; target: number } | null>(null);
@@ -124,7 +125,7 @@ export function LanternTrail() {
     history.replaceState(null, '', address);
     keys.current.clear();
     drag.current = null;
-    const r = newRace(mode, classic, slalom);
+    const r = newRace(mode, classic, slalom, links);
     frames.current = { last: 0, count: 0, total: 0, slow: 0 };
     race.current = r;
     if (!mode && best(false)) lit.current = true;
@@ -300,7 +301,7 @@ export function LanternTrail() {
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('track', 'lanterns');
     url.searchParams.set('run', 'bridge');
-    url.searchParams.set('feel', classic ? 'classic' : slalom ? '3' : '2');
+    url.searchParams.set('feel', classic ? 'classic' : links ? '4.1' : slalom ? '3' : '2');
     // Only compare standing sprint starts. A full descent carries speed and nitro into the segment.
     if (sprint) url.searchParams.set('beat', time.toFixed(2));
     const text = sprint ? 'Лисий мост за ' + seconds(time) + '. Обгони меня!' : 'Лисий мост · 910 м. Кто быстрее?';
@@ -406,7 +407,7 @@ export function LanternTrail() {
           <header>
             <div className="lt-eyebrow">
               <Sparkles size={16} />
-              {classic ? 'Классика' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
+              {classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
             </div>
             <h1>{sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
             <p>{sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
@@ -464,8 +465,9 @@ export function LanternTrail() {
             </div>
           </section>
           {state.tip && (
-            <div className={`lt-tip${canBrace(state) || state.releaseWindow || state.pulse > 0 || state.surge > 0 ? ' lt-lit' : ''}`}>
+            <div className={`lt-tip${state.turnDir || canBrace(state) || state.releaseWindow || state.pulse > 0 || state.surge > 0 ? ' lt-lit' : ''}`}>
               {state.tip}
+              {!!state.turnDir && <span className="lt-pressure"><i style={{transform: 'scaleX(' + clamp((state.turnUntil-state.time)/0.95,0,1) + ')'}} /></span>}
               {!classic && state.bankReady && (
                 <span className="lt-pressure"><i style={{transform: 'scaleX(' + state.pressure + ')'}} /></span>
               )}
@@ -533,7 +535,7 @@ export function LanternTrail() {
                   </small>
                 )}
                 {!sprint && <small>{state.foundFox ? 'Лисья тропа пройдена' : 'После первого виража ищи Искру справа'}</small>}
-                {slalom && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}</small>}
+                {slalom && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}{links && ' · Перекладки ' + state.turns}</small>}
                 <div className="lt-stats">
                   <span>
                     {state.crossed ? 'Мост' : 'Объезд'}

@@ -44,7 +44,8 @@ async function ride(c: typeof a, right: boolean) {
     const steps: number[] = [];
     const from = n;
     for (let i = 0; i < 8 && r.phase === 'run'; i++) {
-      const steer = right ? Math.round(Math.max(-1, Math.min(1, (-6.5 - r.x) * 0.39)) * 1000) : 0;
+      const target = !sprint && r.z < 130 ? 4 : -6.5;
+      const steer = right ? Math.round(Math.max(-1, Math.min(1, (target - r.x) * 0.39)) * 1000) : 0;
       const tap = right && n === 0;
       if (tap) action(r, () => {});
       tick(r, steer / 1000, () => {});
@@ -54,6 +55,7 @@ async function ride(c: typeof a, right: boolean) {
     await new Promise((res) => setTimeout(res, Math.max(0, m.at + n * STEP * 1000 - Date.now())));
     c.send({ type: 'input', round: m.round, from, steps });
   }
+  if (!sprint && right) assert.ok(r.turns > 0);
   return Math.round(n * STEP * 100);
 }
 const [own, peer] = await Promise.all([ride(a, true), ride(b, false)]);

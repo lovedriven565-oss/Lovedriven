@@ -65,6 +65,7 @@ for (const route of ['bridge','lower','right','idle','classic']){
  if (route === 'bridge' || route === 'lower') {
    assert.equal(r.gatesHit, 4);
    assert.equal(r.longest, 4);
+   assert.ok(r.turns >= 1, route);
    assert.equal(r.crossed, route === 'bridge');
    assert.equal(r.landings, route === 'bridge' ? 1 : 0);
    assert.equal(effects.filter(e => e === 'chain').length, 1);
@@ -74,6 +75,24 @@ for (const route of ['bridge','lower','right','idle','classic']){
    else assert.ok(r.time > sprintTime);
  }
 }
+
+// Approach the first gate, then vary only the timing of the change of edge.
+function firstTurn(delay: number, hold: number, links = true) {
+  const race = newRace(false, false, true, links);
+  race.phase = 'run';
+  while (race.z < 130) tick(race, clamp((4 - race.x) * .39, -1, 1), () => {});
+  assert.equal(race.gatesHit, 1);
+  for (let i = 0; i < 1.2 / STEP; i++) {
+    tick(race, i * STEP >= delay && i * STEP < delay + hold ? -1 : 0, () => {});
+  }
+  return race;
+}
+const linked = firstTurn(.3, .45);
+assert.equal(linked.turns, 1);
+assert.equal(firstTurn(.3, .04).turns, 0);
+assert.equal(firstTurn(1, .45).turns, 0);
+assert.equal(firstTurn(.3, .45, false).turns, 0);
+assert.ok(linked.z > firstTurn(.3, .45, false).z + 2);
 
 // Profile continuity, both forest routes and the landing under the glacier.
 for (const followFox of [true, false]) {

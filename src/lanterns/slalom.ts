@@ -1,6 +1,19 @@
 import { FORK, SPRINT } from './course';
 
-// The deck and lower trail are two physical targets for one checkpoint.
+// Only cue turns with room to change edges before the next ramp or bank.
+// Positive X is screen-left. The bridge and bypass have mirrored turns.
+export function exitDirection(z: number, high: boolean, sprint: boolean) {
+  switch (z) {
+    case 130:
+    case 460: return -1;
+    case 2000: return high ? 1 : -1;
+    case 2330: return sprint ? -1 : 0;
+    case 2600:
+    case 3740: return 1;
+    default: return 0;
+  }
+}
+
 export const gates = [
   [130, 4, 0], [242, -3, 0], [460, 5, 1.5],
   [664, -8, 0], [854, 4, 1], [1106, 8, 0], [1305, -5, 2],

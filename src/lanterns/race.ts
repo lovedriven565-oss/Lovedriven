@@ -1,4 +1,4 @@
-import { gates, sprintGates, gatePose } from './slalom';
+import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
   blueIce, foxChannel, windowAt,
   bankAt,
@@ -36,12 +36,17 @@ export type Effect =
 export const sprintTime = 14.1;
 export const kiraTime = 63.2;
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic) {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom) {
   return {
     phase: 'ready' as Phase,
     sprint,
     classic,
     slalom,
+    links,
+    turnDir: 0,
+    turnX: 0,
+    turnUntil: 0,
+    turns: 0,
     foxMeters: 0,
     foundFox: false,
     gatesHit: 0,
@@ -231,9 +236,21 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   // The sled turns before its sideways momentum catches up. Counter-steering bites faster.
   const reversing = steer * r.vx < 0;
   r.edge = r.classic ? steer : mix(r.edge, steer, STEP * (reversing ? 26 : 19));
-  const grip = r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
+  if (r.time >= r.turnUntil || r.air || r.skid > 0) r.turnDir = 0;
+  const catching = r.turnDir * steer > 0.55;
+  const grip = catching ? mix(15, 10, ice) : r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
   r.vx = mix(r.vx, r.edge * (r.air ? 13 : 19) + edgePull, STEP * (r.air ? 5 : grip));
   r.x += r.vx * STEP;
+  // Reward actual sideways travel, never a tap or passive slide.
+  if (catching && (r.x - r.turnX) * r.turnDir >= 1.5 && r.vx * r.turnDir > 6) {
+    r.turnDir = 0;
+    r.turns++;
+    r.speed += 6;
+    r.boost = Math.max(r.boost, 0.75);
+    r.pulse = 0.65;
+    notice(r, 'Перекладка!');
+    effect('carve');
+  }
   // Funnel both sides through the centre of the finish arch and into the reunion.
   if (!r.sprint && r.z > r.end - 62) {
     r.x *= 1 - STEP * 15 * ease(r.end - 62, r.end - 10, r.z);
@@ -296,6 +313,11 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     const target = gatePose(gate, r.high, r.time);
     if (Math.abs(r.x - target.x) <= target.width) {
       r.gatesHit++;
+      if (r.links && !r.air && !r.skid) {
+        r.turnDir = exitDirection(gate.z, r.high, r.sprint);
+        r.turnX = r.x;
+        r.turnUntil = r.time + 0.95;
+      }
       r.streak++;
       r.longest = Math.max(r.longest, r.streak);
       r.charge = Math.min(1, r.charge + 0.12);
@@ -333,6 +355,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
 export function hint(r: Race) {
   if (canBrace(r)) return 'Жми «Посадка»!';
   if (r.air && r.brace) return '';
+  if (r.turnDir) return r.turnDir > 0 ? '← Резко влево' : 'Резко вправо →';
   if (r.slalom && r.surge > 0 && r.time < r.noticeUntil) return r.notice;
   const bank = bankAt(r.z);
   if (r.pulse > 0) return r.notice;
