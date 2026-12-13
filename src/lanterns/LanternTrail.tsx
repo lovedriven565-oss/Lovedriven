@@ -228,7 +228,7 @@ export function LanternTrail() {
           else {
             const hits = r.gatesHit;
             const running = r.phase === 'run';
-            tick(r, steer, effects);
+            tick(r, steer, effects, !!drag.current);
             if (running && training.current?.step(r, hits)) effects('boost');
           }
           accumulator -= STEP;

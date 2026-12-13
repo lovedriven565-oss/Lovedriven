@@ -1,3 +1,8 @@
+import { canBrace, jumpLength } from './flight';
+import { glideSpeed } from './pace';
+import { approachSteer } from './steering';
+export { canBrace, riderY } from './flight';
+export { dragSteer } from './steering';
 import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
   blueIce, foxChannel, windowAt,
@@ -45,14 +50,16 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3') {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4') {
   const winter = sprint && !!outing;
-  const glide = winter && outing === '5.3';
+  const is54 = winter && outing === '5.4';
+  const glide = is54 || (winter && outing === '5.3');
   return {
     phase: 'ready' as Phase,
     sprint,
     winter,
     glide,
+    is54,
     classic,
     slalom,
     links,
@@ -116,11 +123,6 @@ export function teamBoost(r: Race) {
   notice(r, 'Два огня · общий разгон!');
 }
 
-export function canBrace(r: Race) {
-  return r.slalom && r.air > 0 && !r.brace && r.spin >= r.flips - 0.04 &&
-    r.lip + r.jumpLength - r.z <= r.speed * (r.winter ? 0.8 : 0.43);
-}
-
 export function action(r: Race, effect: (id: Effect) => void) {
   if (r.phase !== 'run' || r.glide) return;
   if (r.air > 0) {
@@ -137,19 +139,6 @@ export function action(r: Race, effect: (id: Effect) => void) {
     r.boost = 1.65;
     effect('boost');
   }
-}
-
-export function riderY(r: Race) {
-  if (!r.air) return roadY(r.z, r.x, r.high);
-  const progress = clamp((r.z - r.lip) / r.jumpLength, 0, 1);
-  const height = r.lip === FORK.lip ? 8 : 6;
-  // Aim for the deck while airborne. Blend down to the bypass after a miss.
-  const end = r.lip + r.jumpLength;
-  const landing =
-    r.lip === FORK.lip && !r.high
-      ? mix(roadY(end, r.x, true), roadY(end, r.x, false), ease(FORK.decision, end, r.z))
-      : roadY(end, r.x, r.high);
-  return mix(roadY(r.lip, guide(r.lip), false), landing, progress) + height * 4 * progress * (1 - progress);
 }
 
 export function rivalTime(r: Race) {
@@ -177,22 +166,7 @@ export function rival(r: Race) {
   return { x, z, y, high };
 }
 
-// Brake the sideways motion before the target, so short swipes settle without a correction.
-export function dragSteer(r: Race, target: number) {
-  const offset = target - r.x;
-  if (!r.glide) return clamp(offset * 0.39, -1, 1);
-  return clamp((offset - r.vx * (r.air ? 0.14 : 0.09)) * 0.34, -1, 1);
-}
-
-function glideSpeed(r: Race) {
-  // Rolling hills, a short rush over the lip and a gentle run into the village.
-  const hill = 4 * windowAt(r.z, 1510, 1705, 65) + 5 * windowAt(r.z, 2020, 2260, 90);
-  const lip = 12 * windowAt(r.z, 1750, 1960, 58);
-  const home = 6 * ease(2310, 2390, r.z);
-  return 25 + hill + lip - home + 7 * ease(0, 0.7, r.boost) - 6 * ease(0, 0.5, r.skid);
-}
-
-export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
+export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragging = false) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
     if (r.arrival > (r.winter ? 2.4 : r.sprint ? 0.7 : 3.25)) r.phase = 'result';
@@ -273,16 +247,9 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     }
   }
 
-  // Assist only an approach already aimed at the opening. The player chooses the route.
-  const upcoming = r.glide && !r.air && Math.abs(r.x) > 0.6 ? sprintGates[r.nextGate] : undefined;
-  if (upcoming && upcoming.z - r.z < 32 && Math.abs(steer) < 0.22) {
-    const target = gatePose(upcoming, r.high, r.time);
-    const dx = target.x - r.x;
-    if (Math.abs(dx) < target.width + 1.05) {
-      steer += clamp(dx * 0.095, -0.18, 0.18) * ease(32, 8, upcoming.z - r.z);
-    }
-  }
-  const edgePull = bank && Math.abs(steer) < 0.12 ? -bank.side * Math.max(0, r.x * bank.side - 1) * 1.9 : 0;
+  steer = approachSteer(r, steer);
+  // A held finger sets a position. Let the bank pull the sled back only on release.
+  const edgePull = bank && !(r.is54 && dragging) && Math.abs(steer) < 0.12 ? -bank.side * Math.max(0, r.x * bank.side - 1) * 1.9 : 0;
   // The sled turns before its sideways momentum catches up. Counter-steering bites faster.
   const reversing = steer * r.vx < 0;
   r.edge = r.classic ? steer : mix(r.edge, steer, STEP * (reversing ? 26 : 19));
@@ -323,7 +290,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   for (const lip of jumps) {
     if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
       r.lip = lip;
-      r.jumpLength = lip === FORK.lip ? 120 : 92;
+      r.jumpLength = jumpLength(lip, r.is54);
       r.brace = false;
       r.air = STEP;
       r.spin = 0;

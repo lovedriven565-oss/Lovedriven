@@ -46,7 +46,7 @@ export function gateView(scene: THREE.Scene) {
   return (r: Race) => {
     for (const mesh of meshes) mesh.count = 0;
     const deck = FORK.deck + 6;
-    if (r.z > deck - 260 && r.z < deck + 10) pair(deck, -6.5, 4.12, true, true, true);
+    if (r.z > deck - 260 && r.z < deck + (r.is54 ? 1 : 10)) pair(deck, -6.5, 4.12, true, true, true);
     const list = r.sprint ? sprintGates : gates;
     for (let i = Math.max(0, r.nextGate - 1); r.slalom && i < list.length && list[i].z < r.z + 250; i++) {
       const g = list[i];
