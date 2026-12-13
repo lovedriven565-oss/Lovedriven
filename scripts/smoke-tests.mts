@@ -102,42 +102,61 @@ assert.equal(outing54.outing, '5.4');
 assert.notEqual(outing54.recordKey(true), glide.recordKey(true));
 assert.equal(mode('run=bridge&feel=5.4', true).outing, undefined);
 assert.equal(mode('feel=5.4').outing, undefined);
-for (const route of ['forest', 'bridge', 'miss', 'idle']) {
-  const high = route === 'bridge';
-  const r = newRace(true, outing54.classic, outing54.slalom, outing54.links, outing54.outing);
-  r.phase = 'run';
-  let flight = 0;
-  let peak = 0;
-  while (r.phase === 'run' && r.time < 40) {
-    const ramp = high || (route === 'miss' && r.z < FORK.lip + 2);
-    const target = r.z < 1630 ? -8 : r.z < 2030 ? (ramp ? -6.5 : 8) : r.z < 2190 ? (high ? -4.7 : 2) : 5;
-    const held = route !== 'idle';
-    const y = riderY(r);
-    tick(r, held ? dragSteer(r, target) : 0, () => {}, held);
-    if (held && r.z > 1570 && r.z < 1610) assert.ok(Math.abs(r.x + 8) < 0.1);
-    if (r.z >= FORK.lip && r.z <= FORK.deck + 10) assert.ok(Math.abs(riderY(r) - y) < 0.2);
-    if (r.air) {
-      flight += STEP;
-      const t = (r.z - r.lip) / r.jumpLength;
-      const start = roadY(r.lip, guide(r.lip), false);
-      const end = roadY(r.lip + r.jumpLength, r.x, true);
-      peak = Math.max(peak, riderY(r) - (start + (end - start) * t));
+const outing55 = mode('run=bridge&feel=5.5');
+assert.equal(outing55.outing, '5.5');
+assert.equal(mode('run=bridge&feel=5.5', true).outing, undefined);
+assert.notEqual(outing55.recordKey(true), outing54.recordKey(true));
+for (const outing of [outing54, outing55]) {
+  for (const route of ['forest', 'bridge', 'miss', 'idle']) {
+    const high = route === 'bridge';
+    const r = newRace(true, outing.classic, outing.slalom, outing.links, outing.outing);
+    r.phase = 'run';
+    let flight = 0;
+    let peak = 0;
+    while (r.phase === 'run' && r.time < 40) {
+      const ramp = high || (route === 'miss' && r.z < FORK.lip + 2);
+      const target = r.z < 1630 ? -8 : r.z < 2030 ? (ramp ? -6.5 : 8) : r.z < 2190 ? (high ? -4.7 : 2) : 5;
+      const held = route !== 'idle';
+      const y = riderY(r);
+      tick(r, held ? dragSteer(r, target) : 0, () => {}, held);
+      if (held && r.z > 1570 && r.z < 1610) assert.ok(Math.abs(r.x + 8) < 0.1);
+      if (r.z >= FORK.lip && r.z <= FORK.deck + 10) assert.ok(Math.abs(riderY(r) - y) < 0.2);
+      if (r.air) {
+        flight += STEP;
+        const t = (r.z - r.lip) / r.jumpLength;
+        const start = roadY(r.lip, guide(r.lip), false);
+        const end = roadY(r.lip + r.jumpLength, r.x, true);
+        peak = Math.max(peak, riderY(r) - (start + (end - start) * t));
+      }
+    }
+    assert.equal(r.phase, 'arrival');
+    assert.equal(r.crossed, high);
+    assert.equal(r.landings, Number(high));
+    if (high || route === 'miss') {
+      assert.ok(flight > 2.3 && flight < 2.55);
+      assert.ok(peak > 4 && peak < 4.5);
+      assert.ok(r.lip + r.jumpLength >= FORK.deck);
+    } else assert.equal(flight, 0);
+    if (route === 'idle') assert.ok(r.gatesHit <= 1);
+    if (high || route === 'forest') {
+      assert.equal(r.gatesHit, 4);
+      assert.ok(r.time >= 28 && r.time < 30);
     }
   }
-  assert.equal(r.phase, 'arrival');
-  assert.equal(r.crossed, high);
-  assert.equal(r.landings, Number(high));
-  if (high || route === 'miss') {
-    assert.ok(flight > 2.3 && flight < 2.55);
-    assert.ok(peak > 4 && peak < 4.5);
-    assert.ok(r.lip + r.jumpLength >= FORK.deck);
-  } else assert.equal(flight, 0);
-  if (route === 'idle') assert.ok(r.gatesHit <= 1);
-  if (high || route === 'forest') {
-    assert.equal(r.gatesHit, 4);
-    assert.ok(r.time >= 28 && r.time < 30);
-  }
 }
+
+// Identical line and release, stronger reward in the new solo variant.
+function carveSpeed(version: '5.4' | '5.5') {
+  const r = newRace(true, false, true, false, version);
+  r.phase = 'run';
+  while (r.z < 1640 && r.time < 10) {
+    const held = r.z < 1616;
+    tick(r, held ? dragSteer(r, -8) : 0, () => {}, held);
+  }
+  assert.equal(r.perfects, 1);
+  return r.speed;
+}
+assert.ok(carveSpeed('5.5') > carveSpeed('5.4'));
 
 for (const bridge of [true, false]) {
   const r = newRace(true, trial.classic, trial.slalom, trial.links);

@@ -11,5 +11,6 @@ export function glideSpeed(r: Race) {
     ? 2 * windowAt(r.z, 1480, 1705, 48) + 7 * windowAt(r.z, 1760, 1960, 44)
       + 2.5 * windowAt(r.z, 1960, 2340, 60)
     : 0;
-  return 25 + hill + lip + carry - home + 7 * ease(0, 0.7, r.boost) - 6 * ease(0, 0.5, r.skid);
+  const reward = r.winterRun ? 5 * ease(0, 0.6, Math.max(r.pulse, r.surge)) : 0;
+  return reward + 25 + hill + lip + carry - home + 7 * ease(0, 0.7, r.boost) - 6 * ease(0, 0.5, r.skid);
 }

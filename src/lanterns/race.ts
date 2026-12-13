@@ -50,9 +50,10 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4') {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5') {
   const winter = sprint && !!outing;
-  const is54 = winter && outing === '5.4';
+  const winterRun = winter && outing === '5.5';
+  const is54 = winterRun || (winter && outing === '5.4');
   const glide = is54 || (winter && outing === '5.3');
   return {
     phase: 'ready' as Phase,
@@ -60,6 +61,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     winter,
     glide,
     is54,
+    winterRun,
     classic,
     slalom,
     links,
@@ -205,7 +207,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
           r.perfects++;
           r.pulse = 0.85;
           r.charge = Math.min(1, r.charge + 0.18);
-          notice(r, 'Идеальная дуга!');
+          notice(r, r.winterRun ? 'Идеальная дуга · Разгон!' : 'Идеальная дуга!');
         } else notice(r, 'Чистый вираж');
       }
     }
@@ -316,9 +318,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
         }
         if (r.brace) {
           r.landings++;
+          if (r.winterRun) r.speed += 3;
           r.surge = 0.85;
           r.boost = Math.max(r.boost, 1.1);
-          notice(r, 'Мягкая посадка!');
+          notice(r, r.winterRun ? 'Мягкая посадка · Разгон!' : 'Мягкая посадка!');
           effect('bridge');
         } else effect(r.high ? 'bridge' : 'land');
         r.brace = false;
@@ -376,6 +379,8 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
 export function hint(r: Race, experiment = false) {
   if (r.glide) {
     if (r.z < 1530) return 'Веди пальцем за Искрой';
+    if (r.winterRun && r.releaseWindow && r.z > 1612) return 'Отпусти для разгона';
+    if (r.winterRun && (r.pulse > 0 || r.surge > 0) && r.time < r.noticeUntil) return r.notice;
     if (r.z >= 1700 && r.z < 1780) return 'Лес слева · мост справа';
     return '';
   }

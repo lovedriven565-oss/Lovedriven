@@ -1,3 +1,4 @@
+import { winterWildlife } from './wildlife';
 import type { RaceMode } from './feel';
 import type { Pose } from './duel';
 import { gateView } from './gateView';
@@ -122,13 +123,14 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   scene.add(ambient, sun);
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
-  const [world, sled, rider, fox, resident, lantern] = await Promise.all([
+  const [world, sled, rider, fox, resident, lantern, hare] = await Promise.all([
     landscape(scene, settings),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
     load('villageSpectator', 1.85),
     load('villageLantern', 3.25),
+    settings.feel === '5.5' ? loadNormalizedGlbScene('/models/winter_hare.glb', 0.94) : null,
   ]);
   const hero = new THREE.Group();
   const mixers: THREE.AnimationMixer[] = [];
@@ -306,6 +308,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   const foxBlob = shadow(scene);
   foxBlob.scale.setScalar(0.56);
   const drawGates = gateView(scene);
+  const wildlife = settings.feel === '5.5' ? winterWildlife(scene, hare?.object) : null;
   const spray = snowSpray(scene);
   const highFog = new THREE.Color(0xc9e1ef),
     coldFog = new THREE.Color(0x537da1),
@@ -482,6 +485,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     beacon.visible = lit && z > 125 && z < 461;
     beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
     drawGates(r);
+    wildlife?.(r);
     world(z, clock, r.earned, r.banksWon > 0);
     spray(r, clock, body.position);
 
