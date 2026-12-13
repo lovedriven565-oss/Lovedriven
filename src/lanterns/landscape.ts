@@ -367,6 +367,7 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
     );
     start = end;
   }
+  const railEnd = FORK.merge - 26;
   for (let z = FORK.deck; z < FORK.merge; z += 4) {
     for (const side of [-1, 1]) {
       const x = center(z) - 6.5 + side * 4.12;
@@ -376,8 +377,8 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
         prop('timber', [x, y-25, z], [0.86, 50, 0.86], 0x543a35);
         prop('timber', [x, y-4, z], [0.58, 10, 0.58], 0x875233, facing(z), side*0.61);
       }
-      if (z < 2224) prop('timber', [x, y + 0.92, z], [0.16, 0.18, 4.9], 0x8c4027, facing(z), 0.15);
-      if (z % 12 === 2) {
+      if (z < railEnd) prop('timber', [x, y + 0.92, z], [0.16, 0.18, 4.9], 0x8c4027, facing(z), 0.15);
+      if (z < railEnd && z % 12 === 2) {
         prop('timber', [x, y + 0.56, z], [0.32, 2.4, 0.34], 0x794632);
         prop('glow', [x, y + 1.9, z], [0.26, 0.32, 0.26], 0xffc457);
       }
