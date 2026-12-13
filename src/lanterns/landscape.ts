@@ -78,7 +78,7 @@ type Prop = { matrix: THREE.Matrix4; tint: THREE.Color };
 type Shape = keyof typeof shapes;
 const chunkLength = 180;
 
-export async function landscape(scene: THREE.Scene) {
+export async function landscape(scene: THREE.Scene, experiment = false) {
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -125,7 +125,7 @@ export async function landscape(scene: THREE.Scene) {
   const racingLine = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.36,
+    opacity: experiment ? 0.84 : 0.36,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -243,6 +243,8 @@ export async function landscape(scene: THREE.Scene) {
             return [roadX(s, x, false), ground(s, x) + 0.058, s];
           },
           (s, t) => {
+            if (experiment && s >= 1480 && s < FORK.lip)
+              return new THREE.Color(t === 0 || t === 1 ? 0xb44208 : 0xffb019);
             const main = bankAt(s) || (s >= 1720 && s < FORK.lip) ? 0xffad43 : 0x72a7d6;
             return new THREE.Color(main).lerp(new THREE.Color(0xffffff), t === 0 || t === 1 ? 0.01 : 0.32);
           },
@@ -265,7 +267,7 @@ export async function landscape(scene: THREE.Scene) {
           const x = 4.7 * windowAt(s, 1720, FORK.merge, 82) + (t - 0.5) * 2;
           return [roadX(s, x, false), ground(s, x) + 0.057, s];
         },
-        (_, t) => new THREE.Color(t === 0 || t === 1 ? 0x15a2da : 0x80dfeb),
+        (_, t) => new THREE.Color(t === 0 || t === 1 ? 0x15a2da : experiment ? 0x0085ce : 0x80dfeb),
       ),
       racingLine,
       a,

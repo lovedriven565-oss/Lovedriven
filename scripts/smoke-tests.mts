@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';
-import { action, canBrace, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
+import { raceMode } from '../src/lanterns/feel';
+import { action, canBrace, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -21,6 +22,45 @@ import {
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
 import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
 import type { GhostRun, RunSummary } from '../src/types/game';
+
+// Keep old challenges, multiplayer and full descents out of the solo experiment.
+const mode = (params: string, team = false) => raceMode(new URLSearchParams(params), team);
+const trial = mode('run=bridge&feel=5');
+assert.equal(trial.recordKey(true), 'lanterns-v5-best-bridge');
+assert.equal(mode('run=bridge&feel=4.1').recordKey(true), 'lanterns-v41-best-bridge');
+assert.equal(mode('beat=14').recordKey(true), 'lanterns-best-bridge');
+assert.equal(mode('feel=3').recordKey(false), 'lanterns-v3-best-full');
+assert.equal(mode('feel=2').recordKey(false), 'lanterns-v2-best-full');
+assert.equal(mode('feel=5').feel, '4.1');
+assert.equal(mode('run=bridge&feel=5', true).links, true);
+assert.equal(mode('run=bridge&feel=5&beat=14').feel, '5');
+
+for (const bridge of [true, false]) {
+  const r = newRace(true, trial.classic, trial.slalom, trial.links);
+  r.phase = 'run';
+  const events: string[] = [];
+  const emit = (event: string) => events.push(event);
+  let forkCue = 0;
+  let released = false;
+  assert.equal(hint(r, trial.experiment), 'На правый борт');
+  while (r.phase === 'run' && r.time < 30) {
+    const tip = hint(r, trial.experiment);
+    if (tip === 'Отпусти палец!') released = true;
+    if (tip === 'Объезд слева · мост справа') forkCue += STEP;
+    const target = bridge ? -6.5 : 5;
+    const steer = r.z >= 1690 ? clamp((target - r.x) * .39, -1, 1)
+      : released ? 0 : clamp((-8.5 - r.x) * .39, -1, 1);
+    if (canBrace(r)) action(r, emit);
+    tick(r, steer, emit);
+    assert.equal(r.turnDir, 0);
+  }
+  assert.equal(r.phase, 'arrival');
+  assert.equal(r.perfects, 1);
+  assert.ok(forkCue > 1.5);
+  assert.ok(events.includes('carve'));
+  assert.equal(r.crossed, bridge);
+  assert.equal(r.landings, Number(bridge));
+}
 
 // Cover both physical lanes, including a change of mind in midair at the fork.
 function rideTrail(sprint: boolean, route: 'guided' | 'bypass' | 'miss') {

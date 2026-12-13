@@ -1,3 +1,4 @@
+import { raceMode } from './feel';
 import { FriendRace, invited, gameLink, cooperative } from './duel';
 import { gates, sprintGates } from './slalom';
 import { useEffect, useRef, useState } from 'react';
@@ -24,13 +25,9 @@ import './trail.css';
 const query = new URLSearchParams(location.search);
 const measureFrames = query.get('stats') === '1';
 const practice = !invited && query.get('practice') === 'team';
-const classic = !practice && !invited && (query.get('feel') === 'classic' || (!query.has('feel') && query.has('beat')));
-const slalom = practice || !!invited || !classic && query.get('feel') !== '2';
-const links = practice || !!invited || slalom && query.get('feel') !== '3';
+const { classic, experiment, slalom, links, feel, recordKey } = raceMode(query, practice || !!invited);
 const short = practice || cooperative || query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
-const recordKey = (sprint: boolean) =>
-  (classic ? 'lanterns-best-' : links ? 'lanterns-v41-best-' : slalom ? 'lanterns-v3-best-' : 'lanterns-v2-best-') + (sprint ? 'bridge' : 'full');
 const seconds = (t: number) => t.toFixed(2).replace('.', ',') + ' с';
 
 function best(sprint: boolean) {
@@ -56,6 +53,7 @@ function effects(id: Effect) {
       break;
     case 'jump':
       sound.playJump();
+      if (experiment) sound.playSlipstream();
       break;
     case 'flip':
       sound.playTrick();
@@ -67,13 +65,15 @@ function effects(id: Effect) {
       sound.playCrash();
       break;
     case 'carve':
-      sound.playBoostPad();
+      if (experiment) sound.playBoost();
+      else sound.playBoostPad();
       if (!classic) navigator.vibrate?.(14);
       break;
     case 'boost':
       sound.playBoost();
       break;
     case 'bridge':
+      if (experiment) sound.playLandingSnow();
       sound.playLandingBoost();
       break;
     case 'finish':
@@ -87,7 +87,7 @@ function effects(id: Effect) {
 }
 
 function hud(r: Race) {
-  return { ...r, count: r.earned.size, tip: hint(r) };
+  return { ...r, count: r.earned.size, tip: hint(r, experiment) };
 }
 
 export function LanternTrail() {
@@ -263,7 +263,7 @@ export function LanternTrail() {
       }
       frame = requestAnimationFrame(draw);
     };
-    buildScene(canvas.current!)
+    buildScene(canvas.current!, experiment)
       .then((value) => {
         if (!active) return value.dispose();
         scene = value;
@@ -315,7 +315,7 @@ export function LanternTrail() {
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('track', 'lanterns');
     url.searchParams.set('run', 'bridge');
-    url.searchParams.set('feel', classic ? 'classic' : links ? '4.1' : slalom ? '3' : '2');
+    url.searchParams.set('feel', feel);
     // Only compare standing sprint starts. A full descent carries speed and nitro into the segment.
     if (sprint) url.searchParams.set('beat', time.toFixed(2));
     const text = sprint ? 'Лисий мост за ' + seconds(time) + '. Обгони меня!' : 'Лисий мост · 910 м. Кто быстрее?';
@@ -331,7 +331,7 @@ export function LanternTrail() {
   }
 
   const switchMode = (
-    <button className="lt-other" onClick={() => change(!sprint, false)}>
+    <button className="lt-other" onClick={() => experiment ? location.assign(gameLink(false)) : change(!sprint, false)}>
       <Flag size={16} />
       {sprint ? 'Весь спуск · 3,9 км' : 'Лисий мост · 910 м'}
       <ChevronRight size={16} />
@@ -430,10 +430,10 @@ export function LanternTrail() {
           <header>
             <div className="lt-eyebrow">
               <Sparkles size={16} />
-              {classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
+              {experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
             </div>
             <h1>{practice ? 'Два огня · тренировка' : sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
-            <p>{practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
+            <p>{practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : experiment ? 'Веди пальцем влево и вправо' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
           </header>
           <footer>
             <div className="lt-times" hidden={practice}>
@@ -508,10 +508,10 @@ export function LanternTrail() {
           {state.boost > 0 && <div className="lt-streaks" />}
           <div className="lt-velocity">
             <b>{Math.round(state.speed * 3.6)}</b> км/ч
-            <div>
+            {!experiment && <div>
               <Sparkles size={16} />
               {slalom ? 'Серия ' + (state.streak && state.streak % 3 === 0 ? 3 : state.streak % 3) + '/3' : state.count}
-            </div>
+            </div>}
           </div>
           <button
             className={'lt-action ' + (canBrace(state) ? 'lt-touchdown' : air || charge >= 0.5 ? 'lt-live' : '')}
@@ -577,7 +577,7 @@ export function LanternTrail() {
                   </small>
                 )}
                 {!sprint && <small>{state.foundFox ? 'Лисья тропа пройдена' : 'После первого виража ищи Искру справа'}</small>}
-                {slalom && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}{links && ' · Перекладки ' + state.turns}</small>}
+                {slalom && !experiment && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}{links && ' · Перекладки ' + state.turns}</small>}
                 <div className="lt-stats">
                   <span>
                     {state.crossed ? 'Мост' : 'Объезд'}
@@ -600,7 +600,7 @@ export function LanternTrail() {
               onClick={() => change(sprint, true)}
             >
               <RefreshCw size={17} />
-              {phase === 'result' ? 'Реванш' : 'Заново'}
+              {phase === 'result' ? experiment ? 'Ещё заезд' : 'Реванш' : 'Заново'}
             </button>
             {phase === 'result' && (
               <button className="lt-other" onClick={share}>

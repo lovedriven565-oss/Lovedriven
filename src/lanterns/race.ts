@@ -368,7 +368,14 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   }
 }
 
-export function hint(r: Race) {
+export function hint(r: Race, experiment = false) {
+  if (experiment && r.sprint && r.z < FORK.lip) {
+    // Keep the fork visible even when a perfect release triggers a notice.
+    if (r.z >= 1660) return 'Объезд слева · мост справа';
+    if (r.banksWon) return 'Разгон на выходе!';
+    if (r.bankReady) return r.releaseWindow || r.z >= 1640 ? 'Отпусти палец!' : 'Держи дугу';
+    return r.z < 1630 ? 'На правый борт' : 'Объезд слева · мост справа';
+  }
   if (canBrace(r)) return 'Жми «Посадка»!';
   if (r.air && r.brace) return '';
   if (r.turnDir) return r.turnDir > 0 ? '← Резко влево' : 'Резко вправо →';

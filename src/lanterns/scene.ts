@@ -90,7 +90,7 @@ function scarf(parent: THREE.Object3D, color: number) {
   };
 }
 
-export async function buildScene(canvas: HTMLCanvasElement) {
+export async function buildScene(canvas: HTMLCanvasElement, experiment = false) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -121,7 +121,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene),
+    landscape(scene, experiment),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
@@ -248,6 +248,9 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   const sparks = new THREE.BufferAttribute(new Float32Array(96 * 3), 3);
   embers.setAttribute('position', sparks);
   const trail = new THREE.Points(embers, new THREE.PointsMaterial({
+    map: experiment ? glow.map : null,
+    opacity: experiment ? 0.62 : 1,
+    blending: experiment ? THREE.AdditiveBlending : THREE.NormalBlending,
     color: 0xff951d, size: 0.13, transparent: true, depthWrite: false,
   }));
   trail.frustumCulled = false;
@@ -326,7 +329,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
 
     trail.visible = r.phase === 'run' && (r.boost > 0 || r.surge > 0);
     if (trail.visible) {
-      trail.material.size = r.surge > 0 ? 0.18 : 0.11;
+      trail.material.size = experiment ? 0.31 : r.surge > 0 ? 0.18 : 0.11;
       for (let i=0; i<sparks.count; i++) {
         const a = (clock*2.7 + i*0.618) % 1;
         const dz = 1 + 6*a;
@@ -345,7 +348,10 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     const flare = r.phase === 'run' ? r.pressure * 0.6 + r.pulse * 1.6 + r.surge : 0;
     torch.scale.setScalar(0.81 + flare);
     lanternLight.intensity = 1.9 + flare * 4 + 8*cave;
-    const kick = reducedMotion.matches || arrived ? 0 : Math.max(r.pulse, Math.min(1, r.surge));
+    const accent = experiment && !reducedMotion.matches && r.phase === 'run';
+    const release = accent && r.banksWon ? ease(1.45, 2, r.boost) : 0;
+    const landing = accent && r.lip && !r.air ? windowAt(z - r.lip - r.jumpLength, 0, 25, 6) : 0;
+    const kick = reducedMotion.matches || arrived ? 0 : Math.max(release, r.pulse, Math.min(1, r.surge));
     body.position.set(px, py + 0.045, z);
     body.rotation.set(slope, tangent + r.vx * 0.013 + bite * 0.09, lean, 'YXZ');
     pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
@@ -448,7 +454,8 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     const farX = roadX(z + 22, x * 0.8, high);
     const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
-    const height = py + 3.95 + 2.45*crest - kick * 0.42 - rush * 0.52;
+    const overview = accent ? windowAt(z, 1640, 1830, 55) : 0;
+    const height = py + 3.95 + 1.65 * overview - 0.8 * landing + 2.45*crest - kick * 0.42 - rush * 0.52;
     const grade = (altitude(z + 22) - altitude(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
@@ -458,7 +465,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     const camZ = z - Math.cos(tangent) * distance;
     const camFloor = roadY(camZ, x, high) + 1.8;
     view.set(px - Math.sin(tangent)*distance, Math.max(cameraY,camFloor), camZ);
-    aim.set(farX, py + grade * 22 - 0.8 - flight * 2.6, z + 22);
+    aim.set(farX, py + grade * 22 - 0.8 - flight * (accent ? 4 : 2.6), z + 22);
     if (runningStart < 1) {
       const angle = r.sprint ? tangent : 0.423;
       view.lerp(
@@ -476,7 +483,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
       aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
-    const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight * (experiment ? 6 : 3))) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();
