@@ -106,7 +106,12 @@ const outing55 = mode('run=bridge&feel=5.5');
 assert.equal(outing55.outing, '5.5');
 assert.equal(mode('run=bridge&feel=5.5', true).outing, undefined);
 assert.notEqual(outing55.recordKey(true), outing54.recordKey(true));
-for (const outing of [outing54, outing55]) {
+const outing56 = mode('run=bridge&feel=5.6');
+assert.equal(outing56.outing, '5.6');
+assert.equal(mode('run=bridge&feel=5.6', true).outing, undefined);
+assert.equal(mode('feel=5.6').outing, undefined);
+assert.notEqual(outing56.recordKey(true), outing55.recordKey(true));
+for (const outing of [outing54, outing55, outing56]) {
   for (const route of ['forest', 'bridge', 'miss', 'idle']) {
     const high = route === 'bridge';
     const r = newRace(true, outing.classic, outing.slalom, outing.links, outing.outing);
@@ -133,17 +138,33 @@ for (const outing of [outing54, outing55]) {
     assert.equal(r.crossed, high);
     assert.equal(r.landings, Number(high));
     if (high || route === 'miss') {
-      assert.ok(flight > 2.3 && flight < 2.55);
+      if (outing === outing56) assert.ok(flight > 2 && flight < 2.3);
+      else assert.ok(flight > 2.3 && flight < 2.55);
       assert.ok(peak > 4 && peak < 4.5);
       assert.ok(r.lip + r.jumpLength >= FORK.deck);
     } else assert.equal(flight, 0);
     if (route === 'idle') assert.ok(r.gatesHit <= 1);
     if (high || route === 'forest') {
       assert.equal(r.gatesHit, 4);
-      assert.ok(r.time >= 28 && r.time < 30);
+      if (outing === outing56) assert.ok(r.time >= 20 && r.time < 23);
+      else assert.ok(r.time >= 28 && r.time < 30);
     }
   }
 }
+
+// Switching from the far left at the end of the cue must still reach the ramp.
+const lateTurn = newRace(true, false, true, false, '5.6');
+lateTurn.phase = 'run';
+let sawFork = false;
+let committed = false;
+while (lateTurn.phase === 'run' && lateTurn.time < 30) {
+  const cue = hint(lateTurn).includes('мост справа');
+  if (cue) sawFork = true;
+  if (sawFork && !cue) committed = true;
+  const target = lateTurn.z < 1630 ? -8 : committed ? -6.5 : 8;
+  tick(lateTurn, dragSteer(lateTurn, target), () => {}, true);
+}
+assert.ok(committed && lateTurn.crossed);
 
 // Identical line and release, stronger reward in the new solo variant.
 function carveSpeed(version: '5.4' | '5.5') {

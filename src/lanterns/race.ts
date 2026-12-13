@@ -50,9 +50,10 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5') {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5' | '5.6') {
   const winter = sprint && !!outing;
-  const winterRun = winter && outing === '5.5';
+  const fastGlide = winter && outing === '5.6';
+  const winterRun = fastGlide || (winter && outing === '5.5');
   const is54 = winterRun || (winter && outing === '5.4');
   const glide = is54 || (winter && outing === '5.3');
   return {
@@ -62,6 +63,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     glide,
     is54,
     winterRun,
+    fastGlide,
     classic,
     slalom,
     links,
@@ -89,7 +91,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     arrival: 0,
     x: 0,
     vx: 0,
-    speed: glide ? 21 : winter ? 10 : sprint ? 57 : 0,
+    speed: fastGlide ? 31 : glide ? 21 : winter ? 10 : sprint ? 57 : 0,
     air: 0,
     jumpLength: 0,
     lip: 0,
@@ -234,7 +236,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
   r.speed += r.winter
-    ? clamp(targetSpeed - r.speed, -10 * STEP, 12 * STEP)
+    ? clamp(targetSpeed - r.speed, -10 * STEP, (r.fastGlide ? 18 : 12) * STEP)
     : clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
   if (inChannel) {
@@ -381,7 +383,8 @@ export function hint(r: Race, experiment = false) {
     if (r.z < 1530) return 'Веди пальцем за Искрой';
     if (r.winterRun && r.releaseWindow && r.z > 1612) return 'Отпусти для разгона';
     if (r.winterRun && (r.pulse > 0 || r.surge > 0) && r.time < r.noticeUntil) return r.notice;
-    if (r.z >= 1700 && r.z < 1780) return 'Лес слева · мост справа';
+    const forkCue = r.fastGlide ? 1680 : 1700;
+    if (r.z >= forkCue && r.z < forkCue + 80) return 'Лес слева · мост справа';
     return '';
   }
   if (r.winter) {

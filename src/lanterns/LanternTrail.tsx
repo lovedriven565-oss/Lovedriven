@@ -242,7 +242,7 @@ export function LanternTrail() {
           }
         }
         sound.updateCarve(
-          r.speed / (glide ? 52 : 86),
+          r.speed / (r.fastGlide ? 58 : glide ? 52 : 86),
           Math.max(Math.abs(r.vx) / 19, r.pressure * 0.8),
           r.z > 2360 && r.z < 2750,
           !!r.air,

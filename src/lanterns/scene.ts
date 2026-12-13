@@ -123,6 +123,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   scene.add(ambient, sun);
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
+  const withWildlife = settings.feel === '5.5' || settings.feel === '5.6';
   const [world, sled, rider, fox, resident, lantern, hare] = await Promise.all([
     landscape(scene, settings),
     load('sledHero', 1),
@@ -130,7 +131,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     load('snowFoxMascot', 0.93),
     load('villageSpectator', 1.85),
     load('villageLantern', 3.25),
-    settings.feel === '5.5' ? loadNormalizedGlbScene('/models/winter_hare.glb', 0.94) : null,
+    withWildlife ? loadNormalizedGlbScene('/models/winter_hare.glb', 0.94) : null,
   ]);
   const hero = new THREE.Group();
   const mixers: THREE.AnimationMixer[] = [];
@@ -308,7 +309,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   const foxBlob = shadow(scene);
   foxBlob.scale.setScalar(0.56);
   const drawGates = gateView(scene);
-  const wildlife = settings.feel === '5.5' ? winterWildlife(scene, hare?.object) : null;
+  const wildlife = withWildlife ? winterWildlife(scene, hare?.object) : null;
   const spray = snowSpray(scene);
   const highFog = new THREE.Color(0xc9e1ef),
     coldFog = new THREE.Color(0x537da1),
@@ -490,10 +491,13 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     spray(r, clock, body.position);
 
     const farX = roadX(z + 22, x * 0.8, high);
-    const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * (glide ? ease(19, 42, r.speed) : ease(34, 91, r.speed)) : 0;
+    const glideRush = r.fastGlide ? ease(29, 54, r.speed) : ease(19, 42, r.speed);
+    const rush = r.slalom && !reducedMotion.matches && !arrived
+      ? runningStart * (glide ? glideRush : ease(34, 91, r.speed))
+      : 0;
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
     const overview = accent ? windowAt(z, 1640, 1830, 55) : 0;
-    const height = py + 3.95 + (r.is54 ? 0.8 : 1.65) * overview - (r.is54 ? 0.35 : 0.8) * landing + 2.45*crest - kick * 0.42 - rush * 0.52;
+    const height = py + 3.95 + (r.is54 ? 0.8 : 1.65) * overview - (r.is54 ? 0.35 : 0.8) * landing + 2.45*crest - kick * 0.42 - rush * (r.fastGlide ? 0.8 : 0.52);
     const grade = (altitude(z + 22) - altitude(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
