@@ -44,6 +44,34 @@ assert.equal(mode('feel=5').feel, '4.1');
 assert.equal(mode('run=bridge&feel=5', true).links, true);
 assert.equal(mode('run=bridge&feel=5&beat=14').feel, '5');
 
+// The winter outing rewards precision on both paths and always lets the player get home.
+const outing = mode('run=bridge&feel=5.2');
+assert.equal(outing.feel, '5.2');
+assert.equal(mode('run=bridge&feel=5.2', true).feel, '4.1');
+assert.equal(mode('feel=5.2').feel, '4.1');
+for (const route of ['forest', 'bridge', 'idle']) {
+  const high = route === 'bridge';
+  const r = newRace(true, outing.classic, outing.slalom, outing.links, true);
+  r.phase = 'run';
+  const effects: string[] = [];
+  const emit = (event: string) => effects.push(event);
+  while (r.phase === 'run' && r.time < 75) {
+    const gate = sprintGates[r.nextGate];
+    let x = gate ? gatePose(gate, high, r.time).x : 0;
+    if (r.z > 1612 && r.z < 1920) x = high ? -6.5 : 6;
+    if (canBrace(r)) action(r, emit);
+    tick(r, route === 'idle' ? 0 : clamp((x-r.x)*0.39,-1,1), emit);
+  }
+  assert.equal(r.phase, 'arrival');
+  assert.equal(r.crossed, high);
+  assert.equal(r.gatesHit, route === 'idle' ? 0 : 4);
+  assert.equal(r.landings, Number(high));
+  assert.ok(r.time > 35 && r.time < 60);
+  assert.equal(effects.filter(e => e === 'finish').length, 1);
+  for (let i=0; i<3/STEP; i++) tick(r, 0, emit);
+  assert.equal(r.phase, 'result');
+}
+
 for (const bridge of [true, false]) {
   const r = newRace(true, trial.classic, trial.slalom, trial.links);
   r.phase = 'run';

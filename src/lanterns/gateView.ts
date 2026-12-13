@@ -12,7 +12,12 @@ export function gateView(scene: THREE.Scene) {
     new THREE.CylinderGeometry(0.17, 0.145, 0.45, 8),
     new THREE.MeshBasicMaterial({ toneMapped: false }), 26,
   );
-  const meshes = [posts, guardians, lamps];
+  // The collectible follows the moving gate on either branch.
+  const sparks = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.47),
+    new THREE.MeshBasicMaterial({ color: 0xffc33e, toneMapped: false }), 8,
+  );
+  const meshes = [posts, guardians, lamps, sparks];
   for (const mesh of meshes) {
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -45,9 +50,16 @@ export function gateView(scene: THREE.Scene) {
     const list = r.sprint ? sprintGates : gates;
     for (let i = Math.max(0, r.nextGate - 1); r.slalom && i < list.length && list[i].z < r.z + 250; i++) {
       const g = list[i];
-      if (g.z < r.z - 10) continue;
+      if (g.z < r.z - (r.winter ? 1 : 10)) continue;
       for (const high of g.fork ? [false, true] : [false]) {
         const { x, width } = gatePose(g, high, r.time);
+        if (r.winter && g.z > r.z) {
+          part.position.set(roadX(g.z,x,high),roadY(g.z,x,high)+1.4,g.z);
+          part.rotation.set(0,r.time*2,0);
+          part.scale.setScalar(1 + 0.15*Math.sin(r.time*4));
+          part.updateMatrix();
+          sparks.setMatrixAt(sparks.count++,part.matrix);
+        }
         pair(g.z, x, width, high, (r.streak + i - r.nextGate) % 3 === 2);
       }
     }

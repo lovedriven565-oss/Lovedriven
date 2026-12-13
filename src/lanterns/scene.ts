@@ -90,7 +90,7 @@ function scarf(parent: THREE.Object3D, color: number) {
   };
 }
 
-export async function buildScene(canvas: HTMLCanvasElement, experiment = false, guidedSprint = false) {
+export async function buildScene(canvas: HTMLCanvasElement, experiment = false, guidedSprint = false, winter = false) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -110,7 +110,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
     camera.updateProjectionMatrix();
   };
   resize();
-  const sky = alpineSky(scene);
+  const sky = alpineSky(scene, winter);
   const sun = new THREE.DirectionalLight(0xffe4b9, 2.1);
   sun.position.set(-34, 47, 20);
   const fill = new THREE.DirectionalLight(0xfff7f2, 1.45);
@@ -121,7 +121,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene, experiment, guidedSprint),
+    landscape(scene, experiment, guidedSprint, winter),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
@@ -244,6 +244,20 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
   halo.scale.setScalar(2.8);
   bulb.add(welcome, halo);
   scene.add(bulb);
+  // Four strings of lights on the village tree, one for each gate.
+  const bulbs: number[] = [];
+  if (winter) {
+    for (let i=0; i<48; i++) {
+      const h = 2 + i * 0.14;
+      const radius = (10-h)*0.37;
+      bulbs.push(center(2401)+Math.cos(i*0.52)*radius, ground(2401,0)+h,2401+Math.sin(i*0.52)*radius);
+    }
+  }
+  const treeLights = winter ? new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(bulbs,3)),
+    new THREE.PointsMaterial({color:0xffcb58, size:0.62, map:glow.map, transparent:true, depthWrite:false})
+  ) : null;
+  if (treeLights) scene.add(treeLights);
   const embers = new THREE.BufferGeometry();
   const sparks = new THREE.BufferAttribute(new Float32Array(96 * 3), 3);
   embers.setAttribute('position', sparks);
@@ -310,11 +324,11 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
     const arrived = r.phase === 'arrival' || r.phase === 'result';
     const ending = arrived && !r.sprint ? ease(0.1, 2.5, r.arrival) : 0;
     const runningStart = ready ? 0 : ease(0, 1.2, r.time);
-    const daylight = 1 - ease(2380, 3470, z);
+    const daylight = winter ? 0.58 - 0.38 * ease(1500,2350,z) : 1 - ease(2380, 3470, z);
     mist.visible = z<530;
     mist.position.x = Math.sin(clock*0.16)*6;
-    const cave = grotto(z);
-    const canyon = windowAt(z, 1230, 2690, 210);
+    const cave = winter ? 0 : grotto(z);
+    const canyon = winter ? 0.38 : windowAt(z, 1230, 2690, 210);
     scene
       .fog!.color.copy(highFog)
       .lerp(coldFog, canyon)
@@ -367,7 +381,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
       'YXZ',
     );
     const gap = opponent.z - z;
-    kira.visible = !arrived && (!ready || !!friend) && gap > -2 && gap < 260;
+    kira.visible = !winter && !arrived && (!ready || !!friend) && gap > -2 && gap < 260;
     twin.visible = !!friend;
     glowLine.visible = !!friend && kira.visible && r.phase === 'run' && gap < 16;
     if (glowLine.visible) {
@@ -404,10 +418,11 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
 
     // Show the line just ahead of the sled, then leave both routes open.
     const leading = guidedSprint && z < 1650;
-    const foxVisible = leading || !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
+    const reunion = winter && z > 2250;
+    const foxVisible = reunion || leading || !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
     foxBody.visible = foxBlob.visible = foxVisible;
     if (foxVisible) {
-      const moving = !ready && !arrived;
+      const moving = !ready && !arrived && !reunion;
       if (moving !== running) {
         running = moving;
         foxMixer.stopAllAction();
@@ -417,10 +432,10 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
       foxMixer.update(dt * (moving ? 1.6 : 1));
       const guiding = z > 450 && z < 1000;
       const leadZ = z + 3 + 10 * runningStart;
-      const fx = leading ? mix(-1.85, guide(leadZ) - 0.9, ease(1480, 1550, z)) : guiding
+      const fx = reunion ? -2.35 : leading ? mix(-1.85, guide(leadZ) - 0.9, ease(1480, 1550, z)) : guiding
         ? -9.75 + ease(700,780,z)*2.15
         : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
-      const fz = leading ? leadZ : guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
+      const fz = reunion ? 2394 : leading ? leadZ : guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
       foxBody.position.set(center(fz) + fx, ground(fz, fx), fz);
       foxBody.rotation.y = moving ? tangent : 2.28;
       foxBody.scale.setScalar(leading ? 1.25 * (1 - ease(1620, 1650, z)) : guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
@@ -433,7 +448,20 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
 
     if (resident) resident.object.visible = !r.sprint && z > 3770;
     if (lantern) lantern.object.visible = !r.sprint && z > 3770;
-    if (!r.sprint) {
+    if (treeLights) {
+      const finish = z > 2240;
+      if (resident) {
+        resident.object.visible = finish;
+        resident.object.position.set(center(2395)+2.4, ground(2395,2.4),2395);
+        resident.object.rotation.y = Math.PI;
+      }
+      bulb.visible = finish && r.gatesHit > 0;
+      bulb.position.set(center(2401), ground(2401,0)+10,2401);
+      welcome.intensity = r.gatesHit * 8;
+      halo.scale.setScalar(1 + r.gatesHit);
+      treeLights.visible = finish;
+      treeLights.geometry.setDrawRange(0, r.gatesHit*12);
+    } else if (!r.sprint) {
       const baseZ = FINISH + 3.5;
 
       const mx = center(baseZ) + 1.45;
@@ -489,6 +517,11 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
     const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight * (experiment ? 6 : 3))) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
+    if (winter && arrived) {
+      const t = ease(0, 1.8, r.arrival);
+      view.lerp(new THREE.Vector3(center(z), ground(z,0)+3.6,z-7),t);
+      aim.lerp(new THREE.Vector3(center(2398),ground(2398,0)+3.6,2398),t);
+    }
     camera.fov = currentFov;
     camera.updateProjectionMatrix();
     camera.position.copy(view);
@@ -496,7 +529,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
     camera.lookAt(aim);
     roll = mix(roll, r.phase === 'run' && !reducedMotion.matches ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
     camera.rotateZ(roll);
-    sky(camera, z, clock);
+    sky(camera, winter ? 2760 + (z-1480)*0.72 : z, clock);
     renderer.render(scene, camera);
     projected.copy(kira.position);
     projected.y += 2.45;

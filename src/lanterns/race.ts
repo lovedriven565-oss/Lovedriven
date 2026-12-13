@@ -45,10 +45,11 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom) {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, winter = false) {
   return {
     phase: 'ready' as Phase,
     sprint,
+    winter,
     classic,
     slalom,
     links,
@@ -76,7 +77,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     arrival: 0,
     x: 0,
     vx: 0,
-    speed: sprint ? 57 : 0,
+    speed: winter ? 10 : sprint ? 57 : 0,
     air: 0,
     jumpLength: 0,
     lip: 0,
@@ -114,7 +115,7 @@ export function teamBoost(r: Race) {
 
 export function canBrace(r: Race) {
   return r.slalom && r.air > 0 && !r.brace && r.spin >= r.flips - 0.04 &&
-    r.lip + r.jumpLength - r.z <= r.speed * 0.43;
+    r.lip + r.jumpLength - r.z <= r.speed * (r.winter ? 0.8 : 0.43);
 }
 
 export function action(r: Race, effect: (id: Effect) => void) {
@@ -176,7 +177,7 @@ export function rival(r: Race) {
 export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
-    if (r.arrival > (r.sprint ? 0.7 : 3.25)) r.phase = 'result';
+    if (r.arrival > (r.winter ? 2.4 : r.sprint ? 0.7 : 3.25)) r.phase = 'result';
     return;
   }
   if (r.phase !== 'run') return;
@@ -227,14 +228,20 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   const ice = blueIce(r.z);
   const descent = windowAt(r.z, 211, 445, 83) + windowAt(r.z, 3450, 3680, 84);
   const inChannel = foxChannel(r.z,r.x) > 0.6 && !r.air;
-  const targetSpeed =
-    56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
+  // The approach is unhurried. Carry momentum over the gap, then settle back
+  // into the forest pace. Steering and the simulation clock stay responsive.
+  const targetSpeed = r.winter
+    ? 17 + 17 * windowAt(r.z, 1760, 1965, 48) + (onLine ? 2 : 0)
+      + (r.boost > 0 ? 7 : 0) + (r.surge > 0 ? 3 : 0) - (r.skid > 0 ? 6 : 0)
+    : 56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
     (onLine ? 8 : 0) +
     (r.boost > 0 ? 24 : 0) +
     (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
-  r.speed += clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
+  r.speed += r.winter
+    ? clamp(targetSpeed - r.speed, -10 * STEP, 12 * STEP)
+    : clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
   if (inChannel) {
     r.foxMeters += r.z - before;
@@ -268,7 +275,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     effect('carve');
   }
   // Funnel both sides through the centre of the finish arch and into the reunion.
-  if (!r.sprint && r.z > r.end - 62) {
+  if ((!r.sprint || r.winter) && r.z > r.end - 62) {
     r.x *= 1 - STEP * 15 * ease(r.end - 62, r.end - 10, r.z);
   }
   if (before < FORK.decision && r.z >= FORK.decision) {
@@ -329,6 +336,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     const target = gatePose(gate, r.high, r.time);
     if (Math.abs(r.x - target.x) <= target.width) {
       r.gatesHit++;
+      if (r.winter) notice(r, `Огонёк зажжён · ${r.gatesHit} из 4`);
       if (r.links && !r.air && !r.skid) {
         r.turnDir = exitDirection(gate.z, r.high, r.sprint);
         r.turnX = r.x;
@@ -340,7 +348,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
       if (r.streak % 3 === 0) {
         r.surge = 1.35;
         r.boost = Math.max(r.boost, 1.65);
-        notice(r, 'Северный ветер!');
+        if (!r.winter) notice(r, 'Северный ветер!');
         effect('chain');
       } else {
         r.speed += 5;
@@ -348,9 +356,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
       }
     } else {
       r.streak = 0;
+      if (r.winter && r.nextGate < sprintGates.length) notice(r, 'Впереди ещё есть огоньки');
     }
   }
-  lights.forEach((z, i) => {
+  if (!r.winter) lights.forEach((z, i) => {
     if (before < z && r.z >= z && Math.abs(r.x - guide(z)) < 2.1 && !r.air) {
       r.earned.add(i);
       r.charge = Math.min(1, r.charge + 0.09);
@@ -369,6 +378,22 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
 }
 
 export function hint(r: Race, experiment = false) {
+  if (r.winter) {
+    if (canBrace(r)) return 'Жми «Посадка»!';
+    if (r.bankReady && r.releaseWindow && r.z > 1612) return 'Отпусти палец!';
+    if (r.time < r.noticeUntil) return r.notice;
+    if (r.z < 1550) return 'За Искрой · веди пальцем';
+    if (r.z < 1612) return 'Между фонарями справа';
+    if (r.z >= 1700 && r.z < FORK.lip) return 'Лес слева · мост справа';
+    if (r.air && !r.brace && !r.flips) return r.z < FORK.decision ? 'Держись справа' : '';
+    const gate = sprintGates[r.nextGate];
+    if (gate && gate.z - r.z < 72 && !r.air) {
+      const dx = gatePose(gate, r.high, r.time).x - r.x;
+      return Math.abs(dx) < 1.3 ? 'Держи курс' : dx < 0 ? 'К фонарям справа' : 'К фонарям слева';
+    }
+    if (r.z > 2330) return 'Мира встречает тебя у ёлки';
+    return '';
+  }
   if (experiment && r.sprint && r.z < FORK.lip) {
     // Keep the fork visible even when a perfect release triggers a notice.
     if (r.z >= 1660) return 'Объезд слева · мост справа';

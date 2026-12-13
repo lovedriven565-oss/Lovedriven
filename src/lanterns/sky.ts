@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRng } from '../data/gameData';
 import { ease } from './course';
 
-export function alpineSky(scene: THREE.Scene) {
+export function alpineSky(scene: THREE.Scene, winter = false) {
   const sky = new THREE.Group();
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -50,12 +50,15 @@ export function alpineSky(scene: THREE.Scene) {
   for (let layer = 0; layer < 2; layer++) {
     const positions: number[] = [];
     const colors: number[] = [];
-    const step = 0.033;
+    const step = winter ? 0.006 : 0.033;
     const ring: THREE.Vector3[][] = [];
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < (winter ? 660 : 120); i++) {
       const angle = -1.96 + i * step;
       const radius = 580 - 140 * layer;
-      const ridge =
+      const ridge = winter
+        ? 0.067 - layer * 0.083 + 0.055*Math.cos(8*angle+layer*2)
+          + 0.017*Math.cos(31*angle) + 0.007*Math.sin(81*angle) + 0.004*rng()
+        :
         (0.09 +
           (1 - Math.abs(Math.sin(angle * 4 + layer))) * 0.29 +
           0.028 * Math.cos(angle * 16 + 2 * layer) +
@@ -64,6 +67,12 @@ export function alpineSky(scene: THREE.Scene) {
         layer * 0.11;
       const column: THREE.Vector3[] = [];
       for (let j = 0; j <= 4; j++) {
+        if (winter) {
+          // Continuous contours fading into the snowy valley haze.
+          column.push(new THREE.Vector3(Math.sin(angle)*radius,
+            radius * (ridge - j*0.17), Math.cos(angle)*radius));
+          continue;
+        }
         const r = radius - (28 + rng() * 15) * j;
         column.push(
           new THREE.Vector3(
@@ -79,9 +88,15 @@ export function alpineSky(scene: THREE.Scene) {
       const tint = snowy ? [0xffedcf, 0xbed4eb] : [0x6a87ab, 0x364f77];
       const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
       const shade = new THREE.Color(tint[normal.x > 0 ? 0 : 1]);
+
       shade.lerp(new THREE.Color(0xfcd5bc), layer ? 0.04 : 0.21);
       for (const p of [a, b, c]) {
         positions.push(p.x, p.y, p.z);
+        if (winter) {
+          const altitude = p.y/(580-140*layer);
+          shade.setHex(layer ? 0x526388 : 0x9b9abe).lerp(new THREE.Color(0xc3cae2),
+            1-ease(-0.25,0.12,altitude));
+        }
         colors.push(shade.r, shade.g, shade.b);
       }
     };

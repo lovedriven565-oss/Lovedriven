@@ -78,7 +78,7 @@ type Prop = { matrix: THREE.Matrix4; tint: THREE.Color };
 type Shape = keyof typeof shapes;
 const chunkLength = 180;
 
-export async function landscape(scene: THREE.Scene, experiment = false, guidedSprint = false) {
+export async function landscape(scene: THREE.Scene, experiment = false, guidedSprint = false, winter = false) {
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -125,7 +125,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
   const racingLine = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: experiment ? 0.84 : 0.36,
+    opacity: winter ? 0.28 : experiment ? 0.84 : 0.36,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -135,6 +135,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
     chunk(Math.floor(z / chunkLength)).add(new THREE.Mesh(geometry, material));
   }
 
+  const woodland = (z: number) => winter && z >= 1400 && z < 2530;
   for (let a = -chunkLength; a < FINISH + 270; a += chunkLength) {
     const b = a + chunkLength;
     const left = (z: number) => -HALF + 10 * forkWidth(z);
@@ -151,13 +152,17 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
         },
         (z, t) => {
           const x = track(z, t);
-          const shadows = windowAt(z, 360, 1330, 110) * Math.max(0, Math.sin(z * 0.23 + 0.38 * x)) ** 4;
+          const shadows = (woodland(z) ? 0.75 : windowAt(z, 360, 1330, 110)) * Math.max(0, Math.sin(z * 0.23 + 0.38 * x)) ** 4;
           const color = new THREE.Color(0xfffaff).lerp(
             new THREE.Color(0x8fb9db),
             0.55 * shadows + 0.42 * (Math.abs(x) / 11) ** 2,
           );
           const seam = Math.pow(Math.abs(Math.cos(x*0.66 + 0.13*Math.sin(z*0.26) + z*0.045)),14);
           color.lerp(new THREE.Color(0x429dc1),blueIce(z)*(0.93-0.18*seam));
+          if (woodland(z)) {
+            const dz = z - 1480 - 42 * Math.round((z - 1480) / 42);
+            color.lerp(new THREE.Color(0xffae56), 0.86 * Math.exp(-((Math.abs(x)-11)**2 + dz*dz)/26));
+          }
           // Warm pools spilling from the village lamps onto the bank.
           if (z > 2660 && z < 3990) {
             const dz = z - 2680 - 37 * Math.round((z - 2680) / 37);
@@ -188,6 +193,11 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
               (18 + 9 * Math.sin(z * 0.028 + side)) *
               (side > 0 ? 1 - windowAt(z, 1480, 1660, 40) : 1) +
             (1 - canyon) * (7 + 7 * Math.cos(z * 0.019 + side * 3));
+          if (woodland(z)) {
+            const distance = 55 * t;
+            const drift = (1.3 + Math.sin(z * 0.28 + side)) * Math.sin(t * 11);
+            return [roadX(z, edge, false) + side * distance, ground(z,edge) + drift + t*t*9 - 60*gap*Math.sqrt(t), z];
+          }
           const profile = rise * (1 - Math.exp(-t * 3)) + Math.sin(z * 1.753 + t * 67) * 4 * t;
           const vista = side < 0 ? windowAt(z, 100, 550, 95) + windowAt(z, 1480, 2490, 130) :
             windowAt(z, 235, 410, 75);
@@ -198,7 +208,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
           ];
         },
         (z, t) => {
-          const cliff = windowAt(z, 1290, 2670, 150);
+          const cliff = woodland(z) ? 0.1 : windowAt(z, 1290, 2670, 150);
           return new THREE.Color(0xe4f4ff).lerp(
             new THREE.Color(0x355179),
             Math.min(1, cliff * Math.min(t * 5, 1) + 0.09 * (1 + Math.sin(z * 1.4 + t * 26))),
@@ -353,6 +363,10 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
       const x = center(z) - 6.5 + side * 4.12;
       const y = roadY(z, -6.5, true);
       prop('timber', [x, y - 0.48, z], [0.52, 0.99, 4.9], 0x603943, facing(z), 0.15);
+      if (winter && (z-FORK.deck)%24 === 0 && z < 2220) {
+        prop('timber', [x, y-25, z], [0.86, 50, 0.86], 0x543a35);
+        prop('timber', [x, y-4, z], [0.58, 10, 0.58], 0x875233, facing(z), side*0.61);
+      }
       if (z < 2224) prop('timber', [x, y + 0.92, z], [0.16, 0.18, 4.9], 0x8c4027, facing(z), 0.15);
       if (z % 12 === 2) {
         prop('timber', [x, y + 0.56, z], [0.32, 2.4, 0.34], 0x794632);
@@ -385,6 +399,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
   // Faceted vault in three galleries. The air corridor stays open above the ramp.
   const glacier = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
   for (const [start,end] of [[2362,2440],[2447,2545],[2552,2632]]) {
+    if (winter) continue;
     addStrip(ribbon(start,end,4,22,(z,t)=>{
       const theta = Math.PI*t;
       const folds = 1.25*Math.sin(z*0.12 + 6*theta) + 0.6*Math.cos(z*0.3-16*theta);
@@ -398,7 +413,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
         .lerp(new THREE.Color(0xbdfaff),rim*0.8 + 0.16*vein**12);
     }),glacier,start);
   }
-  for(let z=2370;z<2624;z+=19){
+  for(let z=2370;!winter && z<2624;z+=19){
     for(const side of [-1,1]){
       const x=center(z)+side*12.7,y=altitude(z);
       prop('rock',[x+side*2.7,y+3,z],[2.5,8,7],0x20728f,0.2);
@@ -434,6 +449,21 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
       const x = center(z),
         y = altitude(z);
       const canyon = z >= 1300 && z < 2630;
+      if (woodland(z)) {
+        if (side < 0 && forkWidth(z)) continue;
+        const edge = side * HALF;
+        const base = ground(z, edge);
+        const offset = bypass(z);
+        if (z % 16 === 0 && z < 2260) {
+          model('snowyPineHero', offset + side * (14.5 + 1.6*Math.cos(z)), z,
+            11 + 3*Math.sin(z), z, base - 0.6);
+          model('snowyPineHero', offset + side*24, z+6, 18+5*Math.sin(z*1.3), z*1.6, base-2);
+        }
+        if (z % 28 === 0 && z > 2250) {
+          model('alpineChalet', side*20, z, 9 + Math.cos(z), -side*Math.PI/2, base-0.8);
+        }
+        continue;
+      }
       if (z % 12 === 0 && !forkWidth(z)) {
         const pole = x + side * 11.45;
         prop('timber', [pole, y + 2, z], [0.12, 2.4, 0.12], 0x633326);
@@ -488,8 +518,27 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
   prop('rock', [center(461) - 36, altitude(461) - 20, 461], [22, 11, 32], 0xe4f4ff);
   model('alpineChalet', -46, 452, 11, Math.PI, altitude(452) - 14);
   model('alpineChalet', -35, 471, 13, Math.PI, altitude(471) - 14);
-  model('frozenWaterfall', 25, 1568, 40, -1.42, altitude(1568) - 5);
-  model('frozenWaterfall', 26, 1610, 48, -1.45, altitude(1610) - 5);
+  if (winter) {
+    for (let z=1480;z<2390;z+=42) {
+      for (const side of [-1,1]) {
+        if (side < 0 && forkWidth(z)) continue;
+        const x = bypass(z) + side*11.85;
+        const y = ground(z,side*11);
+        model('villageLantern',x,z,4,Math.PI,y);
+        approach.push([center(z)+x,y+3.1,z]);
+      }
+    }
+    for (const z of [1510, 1720, 2050, 2295]) {
+      model('snowman', bypass(z)+11.6,z,2.7,Math.PI,ground(z,11));
+    }
+    model('alpineChalet', -19, 1517, 10, 1.5, ground(1517,-11));
+    model('clockTower', -19, 2404, 25, Math.PI, ground(2404,-11));
+    model('villageTree', 0, 2401, 10, 0, ground(2401,0));
+    model('cocoaFire', 6, 2398, 1.65, Math.PI, ground(2398,5));
+    bunting(2372, 11.6, 8.5);
+  }
+  if (!winter) model('frozenWaterfall', 25, 1568, 40, -1.42, altitude(1568) - 5);
+  if (!winter) model('frozenWaterfall', 26, 1610, 48, -1.45, altitude(1610) - 5);
   for (const side of [-1, 1]) {
     model('villageLantern', side * 5, 6, 4.5, Math.PI, ground(6, side * 5));
     model('snowyPineHero', side * 9, 10, 10, 0, ground(10, side * 9) - 0.25);
@@ -612,7 +661,7 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
     }
     sparks.forEach((group, index) => {
       const dz = lights[index] - z;
-      group.visible = dz < 200 && dz > -0.1 && !earned.has(index);
+      group.visible = !winter && dz < 200 && dz > -0.1 && !earned.has(index);
       if (group.visible) group.children[0].rotation.y = time * 3 + index;
     });
   };
