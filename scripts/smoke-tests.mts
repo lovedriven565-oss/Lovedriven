@@ -1,3 +1,4 @@
+import './home-check.mts';
 import assert from 'node:assert/strict';
 import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';

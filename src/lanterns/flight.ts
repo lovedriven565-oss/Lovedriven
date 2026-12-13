@@ -1,4 +1,4 @@
-import { clamp, ease, FORK, guide, mix, roadY } from './course';
+import { clamp, ease, FORK, mix, roadY } from './course';
 import type { Race } from './race';
 
 export function jumpLength(lip: number, compact: boolean) {
@@ -13,7 +13,7 @@ export function canBrace(r: Race) {
 }
 
 export function riderY(r: Race) {
-  if (!r.air) return roadY(r.z, r.x, r.high);
+  if (!r.air) return roadY(r.z, r.x, r.high) + r.edgeDrop;
   const progress = clamp((r.z - r.lip) / r.jumpLength, 0, 1);
   const height = r.lip !== FORK.lip ? 6 : r.is54 ? 4.2 : 8;
   // Aim for the deck while airborne. Blend down to the bypass after a miss.
@@ -22,5 +22,5 @@ export function riderY(r: Race) {
     r.lip === FORK.lip && !r.high
       ? mix(roadY(end, r.x, true), roadY(end, r.x, false), ease(FORK.decision, end, r.z))
       : roadY(end, r.x, r.high);
-  return mix(roadY(r.lip, guide(r.lip), false), landing, progress) + height * 4 * progress * (1 - progress);
+  return mix(roadY(r.lip, r.takeoffX, false), landing, progress) + height * 4 * progress * (1 - progress);
 }

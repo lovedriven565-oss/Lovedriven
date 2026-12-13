@@ -18,6 +18,7 @@ import {
   limitX,
   mix,
   rampHalfWidth,
+  rampHeight,
   roadY,
   SPRINT,
   STEP,
@@ -50,15 +51,18 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5' | '5.6') {
-  const winter = sprint && !!outing;
-  const fastGlide = winter && outing === '5.6';
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5' | '5.6' | '5.7') {
+  const home = !sprint && outing === '5.7';
+  const winter = home || (sprint && !!outing && outing !== '5.7');
+  const fastGlide = home || (winter && outing === '5.6');
   const winterRun = fastGlide || (winter && outing === '5.5');
   const is54 = winterRun || (winter && outing === '5.4');
   const glide = is54 || (winter && outing === '5.3');
   return {
     phase: 'ready' as Phase,
     sprint,
+    home,
+    gateCount: (sprint ? sprintGates : gates).length,
     winter,
     glide,
     is54,
@@ -95,6 +99,8 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     air: 0,
     jumpLength: 0,
     lip: 0,
+    takeoffX: 0,
+    edgeDrop: 0,
     spin: 0,
     flips: 0,
     tricks: 0,
@@ -291,8 +297,15 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
     r.x = allowed;
   }
 
+  if (r.edgeDrop > 0) r.edgeDrop = Math.max(0, r.edgeDrop - 7 * STEP);
   for (const lip of jumps) {
-    if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
+    if (before < lip && r.z >= lip) {
+      if (Math.abs(r.x - guide(lip)) > rampHalfWidth) {
+        // Skimming the bevel should not snap the sled down or award a jump.
+        if (r.home) r.edgeDrop = rampHeight(lip, r.x);
+        continue;
+      }
+      r.takeoffX = r.home ? r.x : guide(lip);
       r.lip = lip;
       r.jumpLength = jumpLength(lip, r.is54);
       r.brace = false;
@@ -304,7 +317,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
   }
   if (r.air) {
     r.air += STEP;
-    if (r.glide && r.high && canBrace(r)) r.brace = true;
+    if (r.glide && (r.high || (r.home && r.lip !== FORK.lip)) && canBrace(r)) r.brace = true;
     r.spin = Math.min(r.flips, r.spin + STEP * 1.95);
     if (r.z >= r.lip + r.jumpLength) {
       r.air = 0;
@@ -337,7 +350,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
     if (Math.abs(r.x - target.x) <= target.width) {
       r.gatesHit++;
       if (r.glide) r.boost = Math.max(r.boost, 1.35);
-      if (r.winter) notice(r, `Огонёк зажжён · ${r.gatesHit} из 4`);
+      if (r.winter) notice(r, `Огонёк зажжён · ${r.gatesHit} из ${r.gateCount}`);
       if (r.links && !r.air && !r.skid) {
         r.turnDir = exitDirection(gate.z, r.high, r.sprint);
         r.turnX = r.x;
@@ -357,7 +370,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
       }
     } else {
       r.streak = 0;
-      if (r.winter && r.nextGate < sprintGates.length) notice(r, 'Впереди ещё есть огоньки');
+      if (r.winter && r.nextGate < r.gateCount) notice(r, 'Впереди ещё есть огоньки');
     }
   }
   if (!r.winter) lights.forEach((z, i) => {
@@ -380,8 +393,9 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
 
 export function hint(r: Race, experiment = false) {
   if (r.glide) {
-    if (r.z < 1530) return 'Веди пальцем за Искрой';
-    if (r.winterRun && r.releaseWindow && r.z > 1612) return 'Отпусти для разгона';
+    if (r.home && r.z < 70) return 'Веди пальцем влево и вправо';
+    if (!r.home && r.z < 1530) return 'Веди пальцем за Искрой';
+    if (r.winterRun && r.releaseWindow && (r.home || r.z > 1612)) return 'Отпусти для разгона';
     if (r.winterRun && (r.pulse > 0 || r.surge > 0) && r.time < r.noticeUntil) return r.notice;
     const forkCue = r.fastGlide ? 1680 : 1700;
     if (r.z >= forkCue && r.z < forkCue + 80) return 'Лес слева · мост справа';

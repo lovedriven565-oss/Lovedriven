@@ -1,4 +1,5 @@
 import type { RaceMode } from './feel';
+import { village } from './chapter';
 import * as THREE from 'three';
 import { createRng } from '../data/gameData';
 import { GLB_ASSET_PATHS, loadNormalizedGlbScene } from '../engine/glbAssets';
@@ -80,7 +81,8 @@ type Shape = keyof typeof shapes;
 const chunkLength = 180;
 
 export async function landscape(scene: THREE.Scene, settings: RaceMode) {
-  const { experiment, guided: guidedSprint, winter, glide } = settings;
+  const { home, experiment, guided: guidedSprint, winter, glide } = settings;
+  const town = village(home);
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -103,7 +105,7 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
     roll = 0,
   ) {
     // The short outing never reaches the distant town or the full descent's start.
-    if (glide && (position[2] < 1260 || position[2] > 2880)) return;
+    if (glide && !home && (position[2] < 1260 || position[2] > 2880)) return;
     const id = Math.floor(position[2] / chunkLength);
     if (!instances.has(key)) instances.set(key, new Map());
     const byChunk = instances.get(key)!;
@@ -409,7 +411,7 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
   // Faceted vault in three galleries. The air corridor stays open above the ramp.
   const glacier = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
   for (const [start,end] of [[2362,2440],[2447,2545],[2552,2632]]) {
-    if (winter) continue;
+    if (winter && !home) continue;
     addStrip(ribbon(start,end,4,22,(z,t)=>{
       const theta = Math.PI*t;
       const folds = 1.25*Math.sin(z*0.12 + 6*theta) + 0.6*Math.cos(z*0.3-16*theta);
@@ -423,7 +425,7 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
         .lerp(new THREE.Color(0xbdfaff),rim*0.8 + 0.16*vein**12);
     }),glacier,start);
   }
-  for(let z=2370;!winter && z<2624;z+=19){
+  for(let z=2370;(!winter || home) && z<2624;z+=19){
     for(const side of [-1,1]){
       const x=center(z)+side*12.7,y=altitude(z);
       prop('rock',[x+side*2.7,y+3,z],[2.5,8,7],0x20728f,0.2);
@@ -550,10 +552,10 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
       model('snowman', bypass(z)+11.6,z,2.7,Math.PI,ground(z,11));
     }
     model('alpineChalet', -19, 1517, 10, 1.5, ground(1517,-11));
-    model('clockTower', -19, 2404, 25, Math.PI, ground(2404,-11));
-    model('villageTree', 0, 2401, 10, 0, ground(2401,0));
-    model('cocoaFire', 6, 2398, 1.65, Math.PI, ground(2398,5));
-    bunting(2372, 11.6, 8.5);
+    if (!home) model('clockTower', -19, 2404, 25, Math.PI, ground(2404,-11));
+    model('villageTree', 0, town.tree, 10, 0, ground(town.tree,0));
+    model('cocoaFire', 6, town.fire, 1.65, Math.PI, ground(town.fire,5));
+    if (!home) bunting(2372, 11.6, 8.5);
   }
   if (!winter) model('frozenWaterfall', 25, 1568, 40, -1.42, altitude(1568) - 5);
   if (!winter) model('frozenWaterfall', 26, 1610, 48, -1.45, altitude(1610) - 5);
@@ -592,7 +594,7 @@ export async function landscape(scene: THREE.Scene, settings: RaceMode) {
   model('marketStall', 15, 3860, 6, Math.PI);
   model('snowman', -13, 3875, 3);
   model('cocoaFire', -14, 3914, 4, Math.PI);
-  model('villageTree', 13, 3918, 12);
+  if (!home) model('villageTree', 13, 3918, 12);
   model('clockTower', -12, 3954, 31, Math.PI);
   for (let i=0;i<7;i++) {
     model('alpineChalet', -38-i*13, 3946+i*5, 14, Math.PI,altitude(3954)+i*2);

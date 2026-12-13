@@ -1,5 +1,5 @@
 import { clamp, ease } from './course';
-import { gatePose, sprintGates } from './slalom';
+import { gatePose, gates, sprintGates } from './slalom';
 import type { Race } from './race';
 
 // Brake the sideways motion before the target, so short swipes settle without a correction.
@@ -11,7 +11,7 @@ export function dragSteer(r: Race, target: number) {
 
 export function approachSteer(r: Race, steer: number) {
   // Assist only an approach already aimed at the opening. The player chooses the route.
-  const upcoming = r.glide && !r.air && Math.abs(r.x) > 0.6 ? sprintGates[r.nextGate] : undefined;
+  const upcoming = r.glide && !r.air && Math.abs(r.x) > 0.6 ? (r.sprint ? sprintGates : gates)[r.nextGate] : undefined;
   if (upcoming && upcoming.z - r.z < 32 && Math.abs(steer) < 0.22) {
     const target = gatePose(upcoming, r.high, r.time);
     const dx = target.x - r.x;
