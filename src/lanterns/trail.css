@@ -134,6 +134,14 @@
 .lt-other {
   font-size: 15px;
 }
+.lt-online-modes {
+  display: flex;
+  gap: 8px;
+}
+.lt-online-modes button {
+  flex: 1;
+  padding-inline: 5px;
+}
 .lt-desktop {
   font-size: 11px;
   color: #d6eafd;
@@ -352,3 +360,31 @@
     gap: 5px;
   }
 }
+
+.lt-tip.lt-lit {
+  color: #30200a;
+  background: linear-gradient(160deg, #fff3be, #ffb344);
+  box-shadow: 0 2px 20px #ffbb4266;
+}
+.lt-pressure {
+  display: block;
+  height: 3px;
+  border-radius: 4px;
+  background: #ffffff38;
+  margin: 5px 4px 0;
+  overflow: hidden;
+}
+.lt-pressure i {
+  display: block;
+  height: 100%;
+  background: #ffd579;
+  transform-origin: left;
+}
+.lt-lit .lt-pressure i {
+  background: #99560a;
+}
+.lt .lt-action.lt-touchdown { color: #063b52; background: #80fff5; box-shadow: 0 0 22px #00ddeeaa; }
+.lt .lt-duel {background:linear-gradient(#0b1c3999,#0b1c390a 45%,#06142de8);align-items:end;padding-bottom:var(--bottom)}
+.lt-duel h2 { font-size:clamp(23px,7vw,32px) }
+.lt-duel input { color:#bfefff; border-radius:12px; padding:10px;background:#061932; }
+.lt-gap {color:#b4fffc;font-size:12px}

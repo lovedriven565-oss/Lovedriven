@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { clamp, guide, FORK, roadX, STEP } from '../src/lanterns/course';
-import { action, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
+import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
+import { gatePose, sprintGates } from '../src/lanterns/slalom';
+import { action, canBrace, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -46,8 +47,97 @@ function rideTrail(sprint: boolean, route: 'guided' | 'bypass' | 'miss') {
   return race;
 }
 
+for (const route of ['bridge','lower','right','idle','classic']){
+ const r=newRace(true,false,route!=='classic')
+ r.phase='run'
+ const effects:string[]=[]
+ const effect=(e:string)=>effects.push(e)
+ while(r.phase==='run'){
+  const gate=sprintGates[r.nextGate]
+  let aim=gate?gatePose(gate,route!=='lower',r.time).x:0
+  if(r.z>1612&&r.z<1891)aim=route==='lower'?5:-6.5
+  if(route==='idle')aim=0
+  if(route==='right')aim=-6.5
+  if(route==='bridge'&&canBrace(r))action(r,effect)
+  tick(r,clamp((aim-r.x)*.39,-1,1),effect)
+ }
+
+ if (route === 'bridge' || route === 'lower') {
+   assert.equal(r.gatesHit, 4);
+   assert.equal(r.longest, 4);
+   assert.ok(r.turns >= 1, route);
+   assert.equal(r.crossed, route === 'bridge');
+   assert.equal(r.landings, route === 'bridge' ? 1 : 0);
+   assert.equal(effects.filter(e => e === 'chain').length, 1);
+ } else {
+   assert.ok(!effects.includes('chain'));
+   if (route === 'classic') assert.equal(r.gatesHit, 0);
+   else assert.ok(r.time > sprintTime);
+ }
+}
+
+// Approach the first gate, then vary only the timing of the change of edge.
+function firstTurn(delay: number, hold: number, links = true) {
+  const race = newRace(false, false, true, links);
+  race.phase = 'run';
+  while (race.z < 130) tick(race, clamp((4 - race.x) * .39, -1, 1), () => {});
+  assert.equal(race.gatesHit, 1);
+  for (let i = 0; i < 1.2 / STEP; i++) {
+    tick(race, i * STEP >= delay && i * STEP < delay + hold ? -1 : 0, () => {});
+  }
+  return race;
+}
+const linked = firstTurn(.3, .45);
+assert.equal(linked.turns, 1);
+assert.equal(firstTurn(.3, .04).turns, 0);
+assert.equal(firstTurn(1, .45).turns, 0);
+assert.equal(firstTurn(.3, .45, false).turns, 0);
+assert.ok(linked.z > firstTurn(.3, .45, false).z + 2);
+
+// Profile continuity, both forest routes and the landing under the glacier.
+for (const followFox of [true, false]) {
+  const race = newRace(false);
+  race.phase = 'run';
+  for (let step = 0; race.phase === 'run' && step < 100 / STEP; step++) {
+    const y = riderY(race);
+    const target = followFox && race.z > 720 && race.z < 970 ? -7.6 : guide(race.z + 9);
+    if (!race.air || canBrace(race)) action(race, () => {});
+    tick(race, clamp((target - race.x) * 0.39, -1, 1), () => {});
+    assert.ok(Math.abs(riderY(race) - y) < 0.6);
+    if (race.air) assert.ok(riderY(race) >= roadY(race.z, race.x, race.high) - 0.01);
+  }
+  assert.equal(race.phase, 'arrival');
+  assert.equal(race.foundFox, followFox);
+  assert.equal(race.foxMeters >= 78, followFox);
+}
+
 const guidedTrail = rideTrail(false, 'guided');
 assert.equal(guidedTrail.banksWon, 5);
+assert.equal(guidedTrail.perfects, 5);
+
+// Simulate a finger held high on the bank, then lifted at a chosen distance.
+function releaseOnBridge(releaseAt: number, classic = false) {
+  const r = newRace(true, classic);
+  r.phase = 'run';
+  let cue = false;
+  while (r.z < 1770) {
+    cue ||= r.releaseWindow;
+    const steer = r.z < releaseAt ? clamp((-9 - r.x) * 0.39, -1, 1) : 0;
+    tick(r, steer, () => {});
+  }
+  return { r, cue };
+}
+const timed = releaseOnBridge(1640);
+assert.ok(timed.cue);
+assert.equal(timed.r.perfects, 1);
+assert.equal(releaseOnBridge(1595).r.perfects, 0);
+assert.equal(releaseOnBridge(1710).r.perfects, 0);
+assert.equal(releaseOnBridge(Infinity).r.banksWon, 0);
+const original = releaseOnBridge(1640, true);
+assert.equal(original.cue, false);
+assert.equal(original.r.perfects, 0);
+assert.ok(timed.r.time < original.r.time);
+
 assert.equal(guidedTrail.tricks, 7);
 assert.ok(guidedTrail.split > 0 && guidedTrail.split < guidedTrail.time);
 assert.ok(rideTrail(true, 'guided').time < sprintTime);

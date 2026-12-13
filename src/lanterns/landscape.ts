@@ -3,12 +3,12 @@ import { createRng } from '../data/gameData';
 import { GLB_ASSET_PATHS, loadNormalizedGlbScene } from '../engine/glbAssets';
 import {
   createSnowAlbedoTexture,
-  createRacingClubBannerTexture,
+
   createTimberAlbedoTexture,
   createSnowParticleTexture,
 } from '../engine/proceduralTextures';
 import {
-  altitude,
+  altitude, blueIce,
   bankAt,
   banks,
   bypass,
@@ -125,12 +125,11 @@ export async function landscape(scene: THREE.Scene) {
   const racingLine = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.54,
+    opacity: 0.36,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const ice = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const marks = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const plain = (hex: number) => () => new THREE.Color(hex);
   function addStrip(geometry: THREE.BufferGeometry, material: THREE.Material, z: number) {
     chunk(Math.floor(z / chunkLength)).add(new THREE.Mesh(geometry, material));
@@ -157,6 +156,8 @@ export async function landscape(scene: THREE.Scene) {
             new THREE.Color(0x8fb9db),
             0.55 * shadows + 0.42 * (Math.abs(x) / 11) ** 2,
           );
+          const seam = Math.pow(Math.abs(Math.cos(x*0.66 + 0.13*Math.sin(z*0.26) + z*0.045)),14);
+          color.lerp(new THREE.Color(0x429dc1),blueIce(z)*(0.93-0.18*seam));
           // Warm pools spilling from the village lamps onto the bank.
           if (z > 2660 && z < 3990) {
             const dz = z - 2680 - 37 * Math.round((z - 2680) / 37);
@@ -188,7 +189,8 @@ export async function landscape(scene: THREE.Scene) {
               (side > 0 ? 1 - windowAt(z, 1480, 1660, 40) : 1) +
             (1 - canyon) * (7 + 7 * Math.cos(z * 0.019 + side * 3));
           const profile = rise * (1 - Math.exp(-t * 3)) + Math.sin(z * 1.753 + t * 67) * 4 * t;
-          const vista = side < 0 ? windowAt(z, 175, 550, 95) + windowAt(z, 1480, 2580, 130) : 0;
+          const vista = side < 0 ? windowAt(z, 100, 550, 95) + windowAt(z, 1480, 2490, 130) :
+            windowAt(z, 235, 410, 75);
           return [
             roadX(z, edge, false) + side * width * t,
             ground(z, edge) + profile * (1 - gap) - 65 * Math.sqrt(t) * (vista + gap) - t ** 3 * 20,
@@ -237,12 +239,12 @@ export async function landscape(scene: THREE.Scene) {
           1,
           6,
           (s, t) => {
-            const x = guide(s) + (t - 0.5) * 2.05;
+            const x = guide(s) + (t - 0.5) * (bankAt(s) ? 2 : 1.25);
             return [roadX(s, x, false), ground(s, x) + 0.058, s];
           },
           (s, t) => {
-            const main = bankAt(s) || (s >= 1720 && s < FORK.lip) ? 0xff9417 : 0x23c7df;
-            return new THREE.Color(main).lerp(new THREE.Color(0xffffff), t === 0 || t === 1 ? 0.01 : 0.51);
+            const main = bankAt(s) || (s >= 1720 && s < FORK.lip) ? 0xffad43 : 0x72a7d6;
+            return new THREE.Color(main).lerp(new THREE.Color(0xffffff), t === 0 || t === 1 ? 0.01 : 0.32);
           },
         ),
         racingLine,
@@ -270,6 +272,12 @@ export async function landscape(scene: THREE.Scene) {
     );
   }
 
+  const deckMaterial = new THREE.MeshLambertMaterial({
+    map: createTimberAlbedoTexture(4),
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+  deckMaterial.color.setRGB(4.1, 4.2, 4.6);
   for (const z of jumps) {
     const x = guide(z);
     addStrip(
@@ -282,9 +290,10 @@ export async function landscape(scene: THREE.Scene) {
           const offset = x + (t - 0.5) * 2 * (rampHalfWidth + 1);
           return [center(s) + offset, roadY(s, offset, false) + 0.07, s];
         },
-        (_, t) => new THREE.Color(t < 0.15 || t > 0.85 ? 0xff7922 : 0x1b94b1),
+        (s, t) => new THREE.Color(t < 0.12 || t > 0.88 ? 0xb03727 :
+          Math.round(s)%2 ? 0xdba16a : 0xffd697),
       ),
-      marks,
+      deckMaterial,
       z,
     );
     for (const side of [-1, 1]) {
@@ -304,12 +313,6 @@ export async function landscape(scene: THREE.Scene) {
   }
 
   // The deck geometry and the sled both use the same elevation function.
-  const deckMaterial = new THREE.MeshLambertMaterial({
-    map: createTimberAlbedoTexture(4),
-    vertexColors: true,
-    side: THREE.DoubleSide,
-  });
-  deckMaterial.color.setRGB(4.1, 4.2, 4.6);
   for (let start = FORK.deck; start < FORK.merge; ) {
     const end = Math.min((Math.floor(start / chunkLength) + 1) * chunkLength, FORK.merge);
     addStrip(
@@ -356,7 +359,7 @@ export async function landscape(scene: THREE.Scene) {
           'fir',
           [center(z) + x, y - 0.41, z],
           [0.4, 0.82, 0.095],
-          i % 4 === 1 ? 0x1f969e : 0xf77334,
+          i % 4 === 1 ? 0x932922 : 0xd04330,
           0,
           Math.PI,
         );
@@ -364,20 +367,51 @@ export async function landscape(scene: THREE.Scene) {
     }
   }
   for (const z of [30, 469, 1290, 2650, 2960, 3380, 3710, 3880, 3924]) bunting(z, 12.7, z === 30 ? 7.2 : 11);
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(17, 2.3),
-    new THREE.MeshBasicMaterial({ map: createRacingClubBannerTexture(4) }),
-  );
-  banner.rotation.y = Math.PI + facing(30);
-  banner.position.set(center(30), altitude(30) + 4.68, 30);
-  chunk(0).add(banner);
-
+  // Faceted vault in three galleries. The air corridor stays open above the ramp.
+  const glacier = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
+  for (const [start,end] of [[2362,2440],[2447,2545],[2552,2632]]) {
+    addStrip(ribbon(start,end,4,22,(z,t)=>{
+      const theta = Math.PI*t;
+      const folds = 1.25*Math.sin(z*0.12 + 6*theta) + 0.6*Math.cos(z*0.3-16*theta);
+      const h = 16 + 4*windowAt(z,2432,2550,25);
+      return [center(z) + Math.cos(theta)*(16.6+folds),
+        altitude(z)-1 + Math.sin(theta)*(h+folds),z];
+    },(z,t)=>{
+      const vein = 0.5+0.5*Math.sin(32*t+z*0.06+Math.cos(t*16+z*0.08));
+      const rim = Math.exp(-Math.min(end-z,z-start)/7);
+      return new THREE.Color(0x09234d).lerp(new THREE.Color(0x198bb0),vein*0.68)
+        .lerp(new THREE.Color(0xbdfaff),rim*0.8 + 0.16*vein**12);
+    }),glacier,start);
+  }
+  for(let z=2370;z<2624;z+=19){
+    for(const side of [-1,1]){
+      const x=center(z)+side*12.7,y=altitude(z);
+      prop('rock',[x+side*2.7,y+3,z],[2.5,8,7],0x20728f,0.2);
+      prop('timber',[x,y+3,z],[0.44,7,0.44],0x4c2832);
+      prop('timber',[x-side*0.6,y+6,z],[1.8,0.3,0.3],0x93623a);
+      prop('glow',[x-side*1.15,y+5.25,z],[0.32,0.57,0.32],0xffedb5);
+      prop('fir',[x-side*0.7,y+11,z],[1.2,5,1.3],0x7edfee,0,Math.PI);
+    }
+  }
+  // The fox trail is marked with paired pawprints and red yarn.
+  for(let z=777;z<998;z+=3){
+    const x=-7.6+0.62*Math.sin(z*0.08);
+    for(const offset of [-0.26,0.26]){
+      const s=z+offset*2;
+      prop('glow',[center(s)+x+offset,ground(s,x+offset)+0.09,s],[0.16,0.07,0.24],0xffd05c);
+    }
+    if(z%15===12){
+      const y=ground(z,-10.9);
+      prop('timber',[center(z)-11,y+1,z],[0.14,2.4,0.14],0x5b3931);
+      prop('timber',[center(z)-11,y+2,z],[0.26,0.47,0.26],0xc43525);
+    }
+  }
   function pine(x: number, y: number, z: number, h: number) {
     prop('timber', [x, y + h * 0.18, z], [h * 0.065, h * 0.48, h * 0.065], 0x59414b);
-    for (let j = 0; j < 3; j++) {
-      const w = h * (0.25 - j * 0.048);
-      prop('fir', [x, y + h * (0.4 + 0.2 * j), z], [w, h * 0.47, w], j === 0 ? 0x13485b : 0x206375);
-      prop('fir', [x, y + h * (0.47 + 0.2 * j), z], [w * 0.91, h * 0.43, w * 0.91], 0xe4f1ff);
+    for (let j = 0; j < 5; j++) {
+      const w = h * (0.197 - j * 0.028);
+      prop('fir', [x, y + h * (0.31 + 0.14 * j), z], [w, h * 0.36, w], j === 0 ? 0x13485b : 0x206375);
+      prop('fir', [x, y + h * (0.36 + 0.14 * j), z], [w * 0.91, h * 0.33, w * 0.91], 0xe4f1ff);
     }
   }
   for (let z = -36; z < FINISH + 160; z += 4) {
@@ -387,12 +421,12 @@ export async function landscape(scene: THREE.Scene) {
       const canyon = z >= 1300 && z < 2630;
       if (z % 12 === 0 && !forkWidth(z)) {
         const pole = x + side * 11.45;
-        prop('timber', [pole, y + 2, z], [0.12, 2.4, 0.12], 0x28657c);
+        prop('timber', [pole, y + 2, z], [0.12, 2.4, 0.12], 0x633326);
         prop(
           'timber',
           [pole, y + 3.2, z],
           [0.19, 0.62, 0.19],
-          bankAt(z)?.side === side ? 0xff812e : 0x1fc7cf,
+          bankAt(z)?.side === side ? 0xff812e : 0xb1352c,
         );
       }
       if (canyon) {
@@ -406,8 +440,9 @@ export async function landscape(scene: THREE.Scene) {
           model('crystalCluster', side * 12.1 + bypass(z), z, 3 + rng() * 5, 0, y + 1.15 - 8 * forkWidth(z));
         continue;
       }
-      if (side < 0 && z > 180 && z < 510) continue;
+      if ((side < 0 && z > 110 && z < 510) || (side > 0 && z > 220 && z < 420)) continue;
       const forest = z > 405 && z < 1290;
+      if (forest && z%16===0) model('snowyPineHero', side*13.4,z,10+Math.cos(z)*2,z, y+0.7);
       if (forest || rng() < 0.37) {
         const offset = (forest ? 13.8 : 23) + rng() * 19;
         pine(x + side * offset, y + 1, z, 7 + rng() * 15);
@@ -447,11 +482,17 @@ export async function landscape(scene: THREE.Scene) {
   }
   prop('timber', [center(7), altitude(7) + 6.7, 7], [14.4, 0.72, 0.68], 0x764a32);
   bunting(8, 6.6, 6.6);
-  model('skiLiftTower', 21, 102, 19);
+  for (let z=120; z<418; z+=14) {
+    const x=center(z)-11.8, y=altitude(z);
+    prop('timber',[x,y+2,z],[0.14,5,0.14],0x583933);
+    for(let i=0;i<5;i++)
+      prop('timber',[x-0.26-i*0.48,y+4.1+0.13*Math.sin(i+z),z+i*0.17],
+        [0.59,0.38,0.05],0xb62323,-0.32,0,0.23*Math.cos(i+z));
+  }
   model('iceGuardian', 16, 1336, 14, Math.PI);
   model('frozenWaterfall', -26, 1560, 39, 1.4, altitude(1560) - 10);
   model('frozenWaterfall', -40, 2020, 52, 1.25, altitude(2020) - 40);
-  model('iceBridge', 0, 2340, 17, facing(2340), altitude(2340) - 0.25);
+
   model('clockTower', 19, 2724, 30, Math.PI);
   for (let z = 2680; z < 3990; z += 37) {
     for (const side of [-1, 1]) {
@@ -470,9 +511,12 @@ export async function landscape(scene: THREE.Scene) {
   model('snowman', -13, 3875, 3);
   model('cocoaFire', -14, 3914, 4, Math.PI);
   model('villageTree', 13, 3918, 12);
-  model('clockTower', -18, 3954, 25, Math.PI);
+  model('clockTower', -12, 3954, 31, Math.PI);
+  for (let i=0;i<7;i++) {
+    model('alpineChalet', -38-i*13, 3946+i*5, 14, Math.PI,altitude(3954)+i*2);
+  }
   model('alpineChalet', 5, 3956, 10, Math.PI, altitude(3956));
-  model('finishArch', 0, 3900, 17, facing(3900), altitude(3900) - 0.3);
+  bunting(3900, 11.6, 8.5);
 
   const warm = new THREE.MeshBasicMaterial({ color: 0xffd256 });
   const painted = new THREE.MeshLambertMaterial({ flatShading: true });
@@ -529,9 +573,9 @@ export async function landscape(scene: THREE.Scene) {
   scene.add(lampGlow);
   const sparks = lights.map((z) => {
     const group = new THREE.Group();
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.66), warm);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.34), warm);
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.89, 0.058, 6, 24),
+      new THREE.TorusGeometry(0.6, 0.045, 4, 4),
       new THREE.MeshBasicMaterial({ color: 0xfff1a1 }),
     );
     group.add(gem, ring);
