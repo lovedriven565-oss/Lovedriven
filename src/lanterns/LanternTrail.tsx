@@ -1,4 +1,4 @@
-import { raceMode } from './feel';
+import { frameP95, nextRunTip, raceMode } from './feel';
 import { FriendRace, invited, gameLink, cooperative } from './duel';
 import { gates, sprintGates } from './slalom';
 import { useEffect, useRef, useState } from 'react';
@@ -26,6 +26,7 @@ const query = new URLSearchParams(location.search);
 const measureFrames = query.get('stats') === '1';
 const practice = !invited && query.get('practice') === 'team';
 const { classic, experiment, slalom, links, feel, recordKey } = raceMode(query, practice || !!invited);
+const guided = feel === '5.1';
 const short = practice || cooperative || query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
 const seconds = (t: number) => t.toFixed(2).replace('.', ',') + ' с';
@@ -104,7 +105,7 @@ export function LanternTrail() {
   }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const race = useRef(newRace(short, classic, slalom, links));
-  const frames = useRef({ last: 0, count: 0, total: 0, slow: 0 });
+  const frames = useRef({ last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] });
   const keys = useRef(new Set<string>());
   const drag = useRef<{ id: number; origin: number; start: number; target: number } | null>(null);
   const label = useRef<HTMLDivElement>(null);
@@ -130,7 +131,7 @@ export function LanternTrail() {
     keys.current.clear();
     drag.current = null;
     const r = newRace(mode, classic, slalom, links);
-    frames.current = { last: 0, count: 0, total: 0, slow: 0 };
+    frames.current = { last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] };
     race.current = r;
     if (practice) training.current = start ? new TeamTraining() : null;
     if (!mode && best(false)) lit.current = true;
@@ -205,6 +206,7 @@ export function LanternTrail() {
         const sample = frames.current;
         if (sample.last && now > sample.last) {
           const elapsed = now - sample.last;
+          sample.intervals.push(elapsed);
           sample.total += elapsed;
           sample.count++;
           if (elapsed > 50) sample.slow++;
@@ -263,7 +265,7 @@ export function LanternTrail() {
       }
       frame = requestAnimationFrame(draw);
     };
-    buildScene(canvas.current!, experiment)
+    buildScene(canvas.current!, experiment, guided)
       .then((value) => {
         if (!active) return value.dispose();
         scene = value;
@@ -430,7 +432,7 @@ export function LanternTrail() {
           <header>
             <div className="lt-eyebrow">
               <Sparkles size={16} />
-              {experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
+              {guided ? 'Северные тропы · 5.1' : experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
             </div>
             <h1>{practice ? 'Два огня · тренировка' : sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
             <p>{practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : experiment ? 'Веди пальцем влево и вправо' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
@@ -560,7 +562,7 @@ export function LanternTrail() {
               </>
             ) : (
               <>
-                <div className="lt-eyebrow">{sprint ? 'Лисий мост' : 'Огонь доставлен'}</div>
+                <div className="lt-eyebrow">{guided ? state.crossed ? 'Лисий мост · по мосту' : 'Лисий мост · объезд' : sprint ? 'Лисий мост' : 'Огонь доставлен'}</div>
                 <h2>{seconds(time)}</h2>
                 <p>
                   {difference === 0
@@ -573,12 +575,13 @@ export function LanternTrail() {
                 {measureFrames && frames.current.total > 0 && (
                   <small>
                     {Math.round(1000 * frames.current.count / frames.current.total)} FPS в среднем
+                    {' · p95 '}{frameP95(frames.current.intervals).toFixed(1)} мс
                     {' · '}кадров дольше 50 мс: {frames.current.slow}
                   </small>
                 )}
                 {!sprint && <small>{state.foundFox ? 'Лисья тропа пройдена' : 'После первого виража ищи Искру справа'}</small>}
                 {slalom && !experiment && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}{links && ' · Перекладки ' + state.turns}</small>}
-                <div className="lt-stats">
+                {guided ? <p className="lt-advice">{nextRunTip(state)}</p> : <div className="lt-stats">
                   <span>
                     {state.crossed ? 'Мост' : 'Объезд'}
                     <b>{seconds(state.split)}</b>
@@ -590,7 +593,7 @@ export function LanternTrail() {
                     {classic ? 'Виражи' : 'Идеальные дуги'}
                     <b>{classic ? state.banksWon : state.perfects + (sprint ? '/1' : '/5')}</b>
                   </span>
-                </div>
+                </div>}
                 <p>{!record ? 'Первый финиш' : time.toFixed(2) === record.toFixed(2) ? 'Повтор рекорда' :
                   time < record ? 'Новый рекорд · −' + seconds(record - time) : 'До рекорда · ' + seconds(time - record)}</p>
               </>

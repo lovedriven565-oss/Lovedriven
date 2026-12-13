@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';
-import { raceMode } from '../src/lanterns/feel';
+import { frameP95, nextRunTip, raceMode } from '../src/lanterns/feel';
 import { action, canBrace, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { readFileSync } from 'node:fs';
 import {
@@ -26,6 +26,15 @@ import type { GhostRun, RunSummary } from '../src/types/game';
 // Keep old challenges, multiplayer and full descents out of the solo experiment.
 const mode = (params: string, team = false) => raceMode(new URLSearchParams(params), team);
 const trial = mode('run=bridge&feel=5');
+const guided = mode('run=bridge&feel=5.1');
+assert.equal(guided.recordKey(true), 'lanterns-v51-best-bridge');
+assert.equal(guided.experiment, true);
+assert.equal(guided.links, false);
+assert.equal(mode('run=bridge&feel=5.1', true).feel, '4.1');
+assert.equal(mode('feel=5.1').feel, '4.1');
+assert.equal(frameP95([]), 0);
+assert.equal(frameP95([85, 24, ...Array(18).fill(16)]), 24);
+assert.match(nextRunTip(newRace(true)), /Искрой/);
 assert.equal(trial.recordKey(true), 'lanterns-v5-best-bridge');
 assert.equal(mode('run=bridge&feel=4.1').recordKey(true), 'lanterns-v41-best-bridge');
 assert.equal(mode('beat=14').recordKey(true), 'lanterns-best-bridge');
@@ -60,6 +69,8 @@ for (const bridge of [true, false]) {
   assert.ok(events.includes('carve'));
   assert.equal(r.crossed, bridge);
   assert.equal(r.landings, Number(bridge));
+  assert.match(nextRunTip(r), bridge ? /мягкая посадка/ : /фонарями/);
+  if (bridge) assert.doesNotMatch(nextRunTip({ ...r, tricks: 1 }), /добавить сальто/);
 }
 
 // Cover both physical lanes, including a change of mind in midair at the fork.

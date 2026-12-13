@@ -388,3 +388,10 @@
 .lt-duel h2 { font-size:clamp(23px,7vw,32px) }
 .lt-duel input { color:#bfefff; border-radius:12px; padding:10px;background:#061932; }
 .lt-gap {color:#b4fffc;font-size:12px}
+.lt-modal .lt-advice {
+  padding: 12px 16px;
+  background: #193958;
+  border-radius: 14px;
+  color: #ffe2a6;
+  line-height: 1.4;
+}

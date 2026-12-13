@@ -8,7 +8,7 @@ import { createContactShadowTexture, createSnowParticleTexture } from '../engine
 import { createRng } from '../data/gameData';
 import { alpineSky } from './sky';
 import { landscape } from './landscape';
-import { grotto, altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
+import { guide, grotto, altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
 import { Race, riderY, rival } from './race';
 
 function shadow(scene: THREE.Scene) {
@@ -90,7 +90,7 @@ function scarf(parent: THREE.Object3D, color: number) {
   };
 }
 
-export async function buildScene(canvas: HTMLCanvasElement, experiment = false) {
+export async function buildScene(canvas: HTMLCanvasElement, experiment = false, guidedSprint = false) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -121,7 +121,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false) 
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene, experiment),
+    landscape(scene, experiment, guidedSprint),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
@@ -402,7 +402,9 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false) 
     kiraScarf(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
-    const foxVisible = !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
+    // Show the line just ahead of the sled, then leave both routes open.
+    const leading = guidedSprint && z < 1650;
+    const foxVisible = leading || !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
     foxBody.visible = foxBlob.visible = foxVisible;
     if (foxVisible) {
       const moving = !ready && !arrived;
@@ -414,14 +416,16 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false) 
       }
       foxMixer.update(dt * (moving ? 1.6 : 1));
       const guiding = z > 450 && z < 1000;
-      const fx = guiding
+      const leadZ = z + 3 + 10 * runningStart;
+      const fx = leading ? mix(-1.85, guide(leadZ) - 0.9, ease(1480, 1550, z)) : guiding
         ? -9.75 + ease(700,780,z)*2.15
         : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
-      const fz = guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
+      const fz = leading ? leadZ : guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
       foxBody.position.set(center(fz) + fx, ground(fz, fx), fz);
       foxBody.rotation.y = moving ? tangent : 2.28;
-      foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
+      foxBody.scale.setScalar(leading ? 1.25 * (1 - ease(1620, 1650, z)) : guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
       if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
+      if (guidedSprint) foxBlob.scale.setScalar(0.56 * foxBody.scale.x);
       foxBlob.position.copy(foxBody.position);
       foxBlob.position.y += 0.05;
       foxBlob.rotation.x = slope;
@@ -448,7 +452,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false) 
     beacon.visible = lit && z > 125 && z < 461;
     beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
     drawGates(r);
-    world(z, clock, r.earned);
+    world(z, clock, r.earned, r.banksWon > 0);
     spray(r, clock, body.position);
 
     const farX = roadX(z + 22, x * 0.8, high);

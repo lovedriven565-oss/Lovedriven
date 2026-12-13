@@ -78,7 +78,7 @@ type Prop = { matrix: THREE.Matrix4; tint: THREE.Color };
 type Shape = keyof typeof shapes;
 const chunkLength = 180;
 
-export async function landscape(scene: THREE.Scene, experiment = false) {
+export async function landscape(scene: THREE.Scene, experiment = false, guidedSprint = false) {
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -310,6 +310,19 @@ export async function landscape(scene: THREE.Scene, experiment = false) {
           side * 0.52,
           0.09,
         );
+      }
+    }
+  }
+
+  // The lanterns frame the ramp outside its usable edges. Reuse the village GLB.
+  const approach: Position[] = [];
+  if (guidedSprint) {
+    for (const z of [FORK.lip - 24, FORK.lip - 2]) {
+      for (const side of [-1, 1]) {
+        const x = guide(FORK.lip) + side * (rampHalfWidth + 0.85);
+        const y = roadY(z, x, false);
+        model('villageLantern', x, z, 3.6, Math.PI, y);
+        approach.push([center(z) + x, y + 2.8, z]);
       }
     }
   }
@@ -559,7 +572,7 @@ export async function landscape(scene: THREE.Scene, experiment = false) {
 
   // One GPU batch for all lamp halos. Reveal them in pairs on approach.
   const halos = new THREE.BufferGeometry();
-  halos.setAttribute('position', new THREE.Float32BufferAttribute(lampSpots.flat(), 3));
+  halos.setAttribute('position', new THREE.Float32BufferAttribute([...approach, ...lampSpots].flat(), 3));
   const lampGlow = new THREE.Points(
     halos,
     new THREE.PointsMaterial({
@@ -567,7 +580,7 @@ export async function landscape(scene: THREE.Scene, experiment = false) {
       map: createSnowParticleTexture(),
       transparent: true,
       depthWrite: false,
-      color: 0xff9241,
+      color: guidedSprint ? 0xff6914 : 0xff9241,
       opacity: 0.38,
       blending: THREE.AdditiveBlending,
     }),
@@ -586,9 +599,14 @@ export async function landscape(scene: THREE.Scene, experiment = false) {
     scene.add(group);
     return group;
   });
-  return (z: number, time: number, earned: Set<number>) => {
+  return (z: number, time: number, earned: Set<number>, bankWon: boolean) => {
     const count = Math.min(lampSpots.length, Math.max(0, 2 * Math.ceil((z + 93 - 2680) / 37)));
-    halos.setDrawRange(0, count);
+    halos.setDrawRange(0, approach.length + count);
+    if (guidedSprint) {
+      // A successful release lights the way; the ramp stays visible on a miss.
+      lampGlow.material.opacity = bankWon ? 0.49 : 0.32;
+      lampGlow.material.size = bankWon ? 4.5 : 3.4;
+    }
     for (const [id, group] of chunks) {
       group.visible = id * chunkLength < z + 335 && (id + 1) * chunkLength > z - 60;
     }
