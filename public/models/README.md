@@ -8,6 +8,7 @@
 - `alpine_chalet.glb` — старая приютная хижина вдали на плато (высота ~5.2 м, вне playable width).
 - `canyon_gate.glb` — ледяная/кристаллическая sculptural wall formation для 2-й зоны (высота ~11 м, встроена в стену каньона вне playable corridor).
 - `finish_arch.glb` — парадная финишная арка курорта (высота ~15.2 м, широкий проём над трассой).
+- `winter_spruce.glb` — ель у дороги в 5.3, Meshy T3 Preview и Meshy 7. Из лимита 3 200 треугольников использовано 2 428. Один материал, три карты WebP 512×512, Meshopt, 107 944 байта. Исходный GLB обрабатывался через `gltf-transform optimize input.glb winter_spruce.glb --simplify false --texture-size 512 --texture-compress webp --compress meshopt` (4.5.1).
 - `snowy_pine_hero.glb` — снежная low-poly ель для акцентных деревьев у трассы (высота ~7 м).
 - `hero_rider.glb` — rigged персонаж в посадке для активного управления санями (рост исходной модели ~1.3 м, содержит анимацию сидячей позы).
 - `frozen_waterfall.glb` — замёрзший водопад для стены каньона (высота ~18 м, размещается вне playable width).

@@ -45,11 +45,14 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, winter = false) {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3') {
+  const winter = sprint && !!outing;
+  const glide = winter && outing === '5.3';
   return {
     phase: 'ready' as Phase,
     sprint,
     winter,
+    glide,
     classic,
     slalom,
     links,
@@ -77,7 +80,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     arrival: 0,
     x: 0,
     vx: 0,
-    speed: winter ? 10 : sprint ? 57 : 0,
+    speed: glide ? 21 : winter ? 10 : sprint ? 57 : 0,
     air: 0,
     jumpLength: 0,
     lip: 0,
@@ -119,7 +122,7 @@ export function canBrace(r: Race) {
 }
 
 export function action(r: Race, effect: (id: Effect) => void) {
-  if (r.phase !== 'run') return;
+  if (r.phase !== 'run' || r.glide) return;
   if (r.air > 0) {
     if (canBrace(r)) {
       r.brace = true;
@@ -172,6 +175,21 @@ export function rival(r: Race) {
       28 * p * (1 - p);
   }
   return { x, z, y, high };
+}
+
+// Brake the sideways motion before the target, so short swipes settle without a correction.
+export function dragSteer(r: Race, target: number) {
+  const offset = target - r.x;
+  if (!r.glide) return clamp(offset * 0.39, -1, 1);
+  return clamp((offset - r.vx * (r.air ? 0.14 : 0.09)) * 0.34, -1, 1);
+}
+
+function glideSpeed(r: Race) {
+  // Rolling hills, a short rush over the lip and a gentle run into the village.
+  const hill = 4 * windowAt(r.z, 1510, 1705, 65) + 5 * windowAt(r.z, 2020, 2260, 90);
+  const lip = 12 * windowAt(r.z, 1750, 1960, 58);
+  const home = 6 * ease(2310, 2390, r.z);
+  return 25 + hill + lip - home + 7 * ease(0, 0.7, r.boost) - 6 * ease(0, 0.5, r.skid);
 }
 
 export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
@@ -230,7 +248,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   const inChannel = foxChannel(r.z,r.x) > 0.6 && !r.air;
   // The approach is unhurried. Carry momentum over the gap, then settle back
   // into the forest pace. Steering and the simulation clock stay responsive.
-  const targetSpeed = r.winter
+  const targetSpeed = r.glide ? glideSpeed(r) : r.winter
     ? 17 + 17 * windowAt(r.z, 1760, 1965, 48) + (onLine ? 2 : 0)
       + (r.boost > 0 ? 7 : 0) + (r.surge > 0 ? 3 : 0) - (r.skid > 0 ? 6 : 0)
     : 56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
@@ -255,6 +273,15 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     }
   }
 
+  // Assist only an approach already aimed at the opening. The player chooses the route.
+  const upcoming = r.glide && !r.air && Math.abs(r.x) > 0.6 ? sprintGates[r.nextGate] : undefined;
+  if (upcoming && upcoming.z - r.z < 32 && Math.abs(steer) < 0.22) {
+    const target = gatePose(upcoming, r.high, r.time);
+    const dx = target.x - r.x;
+    if (Math.abs(dx) < target.width + 1.05) {
+      steer += clamp(dx * 0.095, -0.18, 0.18) * ease(32, 8, upcoming.z - r.z);
+    }
+  }
   const edgePull = bank && Math.abs(steer) < 0.12 ? -bank.side * Math.max(0, r.x * bank.side - 1) * 1.9 : 0;
   // The sled turns before its sideways momentum catches up. Counter-steering bites faster.
   const reversing = steer * r.vx < 0;
@@ -306,6 +333,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   }
   if (r.air) {
     r.air += STEP;
+    if (r.glide && r.high && canBrace(r)) r.brace = true;
     r.spin = Math.min(r.flips, r.spin + STEP * 1.95);
     if (r.z >= r.lip + r.jumpLength) {
       r.air = 0;
@@ -336,6 +364,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     const target = gatePose(gate, r.high, r.time);
     if (Math.abs(r.x - target.x) <= target.width) {
       r.gatesHit++;
+      if (r.glide) r.boost = Math.max(r.boost, 1.35);
       if (r.winter) notice(r, `Огонёк зажжён · ${r.gatesHit} из 4`);
       if (r.links && !r.air && !r.skid) {
         r.turnDir = exitDirection(gate.z, r.high, r.sprint);
@@ -378,6 +407,11 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
 }
 
 export function hint(r: Race, experiment = false) {
+  if (r.glide) {
+    if (r.z < 1530) return 'Веди пальцем за Искрой';
+    if (r.z >= 1700 && r.z < 1780) return 'Лес слева · мост справа';
+    return '';
+  }
   if (r.winter) {
     if (canBrace(r)) return 'Жми «Посадка»!';
     if (r.bankReady && r.releaseWindow && r.z > 1612) return 'Отпусти палец!';

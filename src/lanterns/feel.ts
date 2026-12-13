@@ -4,14 +4,20 @@ import type { Race } from './race';
 export function raceMode(query: URLSearchParams, multiplayer: boolean) {
   const requested = query.get('feel');
   const classic = !multiplayer && (requested === 'classic' || (requested === null && query.has('beat')));
-  const experiment = !multiplayer && (requested === '5' || requested === '5.1' || requested === '5.2') && query.get('run') === 'bridge';
+  const experiment = !multiplayer && (requested === '5' || requested === '5.1' || requested === '5.2' || requested === '5.3') && query.get('run') === 'bridge';
   const slalom = multiplayer || (!classic && requested !== '2');
   const links = slalom && !experiment && (multiplayer || requested !== '3');
   const feel = experiment ? requested : classic ? 'classic' : links ? '4.1' : slalom ? '3' : '2';
   const prefix = classic ? '' : 'v' + feel.replace('.', '') + '-';
   const recordKey = (sprint: boolean) => 'lanterns-' + prefix + 'best-' + (sprint ? 'bridge' : 'full');
-  return { classic, experiment, slalom, links, feel, recordKey };
+  const glide = feel === '5.3';
+  const outing = feel === '5.2' || feel === '5.3' ? feel : undefined;
+  const winter = !!outing;
+  const guided = winter || feel === '5.1';
+  return { classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing } as const;
 }
+
+export type RaceMode = ReturnType<typeof raceMode>;
 
 export function nextRunTip(r: Race) {
   if (!r.banksWon) return 'Следуй за Искрой на правый борт и отпусти палец на выходе.';

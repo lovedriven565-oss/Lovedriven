@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { soundEngine as sound } from '../utils/sound';
 import { clamp, laneZName, SPRINT, STEP } from './course';
-import { action, canBrace, Effect, hint, newRace, Race, rivalTime, tick, TEAM_GOAL } from './race';
+import { action, canBrace, dragSteer, Effect, hint, newRace, Race, rivalTime, tick, TEAM_GOAL } from './race';
 import { buildScene } from './scene';
 import { TeamTraining } from './training';
 import './trail.css';
@@ -25,9 +25,8 @@ import './trail.css';
 const query = new URLSearchParams(location.search);
 const measureFrames = query.get('stats') === '1';
 const practice = !invited && query.get('practice') === 'team';
-const { classic, experiment, slalom, links, feel, recordKey } = raceMode(query, practice || !!invited);
-const winter = feel === '5.2';
-const guided = winter || feel === '5.1';
+const settings = raceMode(query, practice || !!invited);
+const { classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing } = settings;
 const short = practice || cooperative || query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
 const seconds = (t: number) => t.toFixed(2).replace('.', ',') + ' с';
@@ -105,7 +104,7 @@ export function LanternTrail() {
     return () => window.removeEventListener('hashchange',reload);
   }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const race = useRef(newRace(short, classic, slalom, links, winter));
+  const race = useRef(newRace(short, classic, slalom, links, outing));
   const frames = useRef({ last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] });
   const keys = useRef(new Set<string>());
   const drag = useRef<{ id: number; origin: number; start: number; target: number } | null>(null);
@@ -131,7 +130,7 @@ export function LanternTrail() {
     history.replaceState(null, '', address);
     keys.current.clear();
     drag.current = null;
-    const r = newRace(mode, classic, slalom, links, winter);
+    const r = newRace(mode, classic, slalom, links, outing);
     frames.current = { last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] };
     race.current = r;
     if (practice) training.current = start ? new TeamTraining() : null;
@@ -222,7 +221,7 @@ export function LanternTrail() {
         while (accumulator >= STEP) {
           const pressed = keys.current;
           const steer = drag.current
-            ? clamp((drag.current.target - r.x) * 0.39, -1, 1)
+            ? dragSteer(r, drag.current.target)
             : Number(pressed.has('ArrowLeft') || pressed.has('KeyA')) -
               Number(pressed.has('ArrowRight') || pressed.has('KeyD'));
           if (online && r.phase === 'run') online.step(r,steer,effects);
@@ -243,7 +242,7 @@ export function LanternTrail() {
           }
         }
         sound.updateCarve(
-          r.speed / 86,
+          r.speed / (glide ? 52 : 86),
           Math.max(Math.abs(r.vx) / 19, r.pressure * 0.8),
           r.z > 2360 && r.z < 2750,
           !!r.air,
@@ -266,7 +265,7 @@ export function LanternTrail() {
       }
       frame = requestAnimationFrame(draw);
     };
-    buildScene(canvas.current!, experiment, guided, winter)
+    buildScene(canvas.current!, settings)
       .then((value) => {
         if (!active) return value.dispose();
         scene = value;
@@ -355,12 +354,15 @@ export function LanternTrail() {
         }}
         onPointerMove={(e) => {
           const finger = drag.current;
-          if (finger?.id === e.pointerId)
-            finger.target = clamp(
-              finger.start + (finger.origin - e.clientX) / Math.min(innerWidth / 40, 18),
-              -10.4,
-              10.4,
-            );
+          if (finger?.id !== e.pointerId) return;
+          const scale = Math.min(innerWidth / (glide ? 34 : 40), 18);
+          const target = finger.start + (finger.origin - e.clientX) / scale;
+          finger.target = clamp(target, -10.4, 10.4);
+          if (glide && target !== finger.target) {
+            // Moving back from the edge must respond on the first pixel.
+            finger.start = finger.target;
+            finger.origin = e.clientX;
+          }
         }}
         onLostPointerCapture={(e) => {
           if (drag.current?.id === e.pointerId) drag.current = null;
@@ -433,7 +435,7 @@ export function LanternTrail() {
           <header>
             <div className="lt-eyebrow">
               <Sparkles size={16} />
-              {winter ? 'Северные тропы · 5.2' : guided ? 'Северные тропы · 5.1' : experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
+              {winter ? 'Северные тропы · ' + feel : guided ? 'Северные тропы · 5.1' : experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
             </div>
             <h1>{winter ? 'Четыре огня' : practice ? 'Два огня · тренировка' : sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
             <p>{winter ? 'Помоги Искре зажечь ёлку. Лови золотые искры между фонарями.' : practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : experiment ? 'Веди пальцем влево и вправо' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
@@ -476,7 +478,7 @@ export function LanternTrail() {
               </button>
               {switchMode}
             </>}
-            <small className="lt-desktop">← → или мышь для поворота · Пробел для ускорения и сальто</small>
+            <small className="lt-desktop">← → или мышь для поворота{!glide && ' · Пробел для ускорения и сальто'}</small>
           </footer>
         </>
       )}
@@ -508,7 +510,7 @@ export function LanternTrail() {
               )}
             </div>
           )}
-          {state.boost > 0 && <div className="lt-streaks" />}
+          {!glide && state.boost > 0 && <div className="lt-streaks" />}
           {!winter && <div className="lt-velocity">
             <b>{Math.round(state.speed * 3.6)}</b> км/ч
             {!experiment && <div>
@@ -516,7 +518,7 @@ export function LanternTrail() {
               {slalom ? 'Серия ' + (state.streak && state.streak % 3 === 0 ? 3 : state.streak % 3) + '/3' : state.count}
             </div>}
           </div>}
-          <button
+          {!glide && <button
             className={'lt-action ' + (canBrace(state) ? 'lt-touchdown' : air || charge >= 0.5 ? 'lt-live' : '')}
             onPointerDown={(e) => {
               e.preventDefault();
@@ -531,7 +533,7 @@ export function LanternTrail() {
             <div className="lt-meter">
               <i style={{ width: charge * 100 + '%' }} />
             </div>
-          </button>
+          </button>}
         </>
       )}
       {phase === 'arrival' && !sprint && state.arrival > 1.15 && (
@@ -554,7 +556,7 @@ export function LanternTrail() {
               <>
                 <h2>Пауза</h2>
                 <p>
-                  Веди пальцем по снегу. Поднимись на золотую линию и отпусти палец на выходе из виража.
+                  {glide ? 'Веди пальцем влево и вправо. Искры ускоряют сани, а посадка происходит сама.' : 'Веди пальцем по снегу. Поднимись на золотую линию и отпусти палец на выходе из виража.'}
                 </p>
                 <button className="lt-primary" onClick={resume}>
                   <Play size={19} />

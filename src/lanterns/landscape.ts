@@ -1,3 +1,4 @@
+import type { RaceMode } from './feel';
 import * as THREE from 'three';
 import { createRng } from '../data/gameData';
 import { GLB_ASSET_PATHS, loadNormalizedGlbScene } from '../engine/glbAssets';
@@ -78,7 +79,8 @@ type Prop = { matrix: THREE.Matrix4; tint: THREE.Color };
 type Shape = keyof typeof shapes;
 const chunkLength = 180;
 
-export async function landscape(scene: THREE.Scene, experiment = false, guidedSprint = false, winter = false) {
+export async function landscape(scene: THREE.Scene, settings: RaceMode) {
+  const { experiment, guided: guidedSprint, winter, glide } = settings;
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -100,6 +102,8 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
     pitch = 0,
     roll = 0,
   ) {
+    // The short outing never reaches the distant town or the full descent's start.
+    if (glide && (position[2] < 1260 || position[2] > 2880)) return;
     const id = Math.floor(position[2] / chunkLength);
     if (!instances.has(key)) instances.set(key, new Map());
     const byChunk = instances.get(key)!;
@@ -119,13 +123,13 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
   }
 
   const lampSpots: Position[] = [];
-  const snow = createSnowAlbedoTexture(4);
+  const snow = createSnowAlbedoTexture(4, glide);
   snow.repeat.set(1, 1);
   const snowMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: snow, side: THREE.DoubleSide });
   const racingLine = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: winter ? 0.28 : experiment ? 0.84 : 0.36,
+    opacity: glide ? 0.18 : winter ? 0.28 : experiment ? 0.84 : 0.36,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -160,6 +164,11 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
           const seam = Math.pow(Math.abs(Math.cos(x*0.66 + 0.13*Math.sin(z*0.26) + z*0.045)),14);
           color.lerp(new THREE.Color(0x429dc1),blueIce(z)*(0.93-0.18*seam));
           if (woodland(z)) {
+            if (glide && z < 2260) {
+              // Fade cold branch shadows across the bank, leaving the racing line readable.
+              const canopy = Math.sin(z * 0.39 + x * 0.53) + 0.6 * Math.sin(z * 0.86 - x * 0.7);
+              color.lerp(new THREE.Color(0x5e88b8), Math.max(0, canopy) * Math.abs(x) * 0.023);
+            }
             const dz = z - 1480 - 42 * Math.round((z - 1480) / 42);
             color.lerp(new THREE.Color(0xffae56), 0.86 * Math.exp(-((Math.abs(x)-11)**2 + dz*dz)/26));
           }
@@ -455,8 +464,16 @@ export async function landscape(scene: THREE.Scene, experiment = false, guidedSp
         const base = ground(z, edge);
         const offset = bypass(z);
         if (z % 16 === 0 && z < 2260) {
-          model('snowyPineHero', offset + side * (14.5 + 1.6*Math.cos(z)), z,
-            11 + 3*Math.sin(z), z, base - 0.6);
+          if (glide) {
+            // Stagger the near trees on each side, following the lower road at the split.
+            const treeZ = z + 4 * Math.sin(z * 0.42 + side);
+            const treeX = bypass(treeZ) + side * (15.8 + 1.4*Math.cos(z + side));
+            model('winterSpruce', treeX, treeZ, 12 + 3*Math.sin(z*0.61 + side),
+              z*side, ground(treeZ,edge)-0.85);
+          } else {
+            model('snowyPineHero', offset + side * (14.5 + 1.6*Math.cos(z)), z,
+              11 + 3*Math.sin(z), z, base - 0.6);
+          }
           model('snowyPineHero', offset + side*24, z+6, 18+5*Math.sin(z*1.3), z*1.6, base-2);
         }
         if (z % 28 === 0 && z > 2250) {

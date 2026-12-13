@@ -5,6 +5,7 @@ export const GLB_ASSET_PATHS = {
   alpineChalet: '/models/alpine_chalet.glb',
   canyonGate: '/models/canyon_gate.glb',
   finishArch: '/models/finish_arch.glb',
+  winterSpruce: '/models/winter_spruce.glb',
   snowyPineHero: '/models/snowy_pine_hero.glb',
   heroRider: '/models/hero_rider.glb',
   frozenWaterfall: '/models/frozen_waterfall.glb',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';
 import { frameP95, nextRunTip, raceMode } from '../src/lanterns/feel';
-import { action, canBrace, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
+import { action, canBrace, dragSteer, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -51,7 +51,7 @@ assert.equal(mode('run=bridge&feel=5.2', true).feel, '4.1');
 assert.equal(mode('feel=5.2').feel, '4.1');
 for (const route of ['forest', 'bridge', 'idle']) {
   const high = route === 'bridge';
-  const r = newRace(true, outing.classic, outing.slalom, outing.links, true);
+  const r = newRace(true, outing.classic, outing.slalom, outing.links, '5.2');
   r.phase = 'run';
   const effects: string[] = [];
   const emit = (event: string) => effects.push(event);
@@ -70,6 +70,31 @@ for (const route of ['forest', 'bridge', 'idle']) {
   assert.equal(effects.filter(e => e === 'finish').length, 1);
   for (let i=0; i<3/STEP; i++) tick(r, 0, emit);
   assert.equal(r.phase, 'result');
+}
+
+// One-finger variant: no taps, no auto-pilot and no lateral correction after a drag.
+const glide = mode('run=bridge&feel=5.3');
+assert.equal(glide.glide, true);
+assert.equal(mode('run=bridge&feel=5.3', true).glide, false);
+assert.equal(mode('feel=5.3').glide, false);
+for (const route of ['forest', 'bridge', 'idle']) {
+  const high = route === 'bridge';
+  const r = newRace(true, glide.classic, glide.slalom, glide.links, '5.3');
+  r.phase = 'run';
+  while (r.phase === 'run' && r.time < 45) {
+    const target = r.z < 1616 ? -8 : r.z < 1690 ? null
+      : r.z < 2030 ? (high ? -6.5 : 8) : r.z < 2190 ? (high ? -4.7 : 2) : 5;
+    const steer = route === 'idle' || target === null ? 0 : dragSteer(r, target);
+    tick(r, steer, () => {});
+    if (r.z < 1580) assert.ok(r.x >= -8.1);
+    assert.ok(!hint(r).includes('Жми'));
+  }
+  assert.equal(r.phase, 'arrival');
+  assert.equal(r.crossed, high);
+  assert.equal(r.landings, Number(high));
+  if (route === 'idle') assert.ok(r.gatesHit <= 1); // The moving forest gate can cross the centre.
+  else assert.equal(r.gatesHit, 4);
+  assert.ok(r.time >= 28 && r.time < 36);
 }
 
 for (const bridge of [true, false]) {

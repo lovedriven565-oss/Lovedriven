@@ -1,3 +1,4 @@
+import type { RaceMode } from './feel';
 import type { Pose } from './duel';
 import { gateView } from './gateView';
 import * as THREE from 'three';
@@ -90,7 +91,8 @@ function scarf(parent: THREE.Object3D, color: number) {
   };
 }
 
-export async function buildScene(canvas: HTMLCanvasElement, experiment = false, guidedSprint = false, winter = false) {
+export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) {
+  const { experiment, guided: guidedSprint, winter, glide } = settings;
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -121,7 +123,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene, experiment, guidedSprint, winter),
+    landscape(scene, settings),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
@@ -263,7 +265,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
   embers.setAttribute('position', sparks);
   const trail = new THREE.Points(embers, new THREE.PointsMaterial({
     map: experiment ? glow.map : null,
-    opacity: experiment ? 0.62 : 1,
+    opacity: glide ? 0.4 : experiment ? 0.62 : 1,
     blending: experiment ? THREE.AdditiveBlending : THREE.NormalBlending,
     color: 0xff951d, size: 0.13, transparent: true, depthWrite: false,
   }));
@@ -343,7 +345,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
 
     trail.visible = r.phase === 'run' && (r.boost > 0 || r.surge > 0);
     if (trail.visible) {
-      trail.material.size = experiment ? 0.31 : r.surge > 0 ? 0.18 : 0.11;
+      trail.material.size = glide ? 0.22 : experiment ? 0.31 : r.surge > 0 ? 0.18 : 0.11;
       for (let i=0; i<sparks.count; i++) {
         const a = (clock*2.7 + i*0.618) % 1;
         const dz = 1 + 6*a;
@@ -484,7 +486,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
     spray(r, clock, body.position);
 
     const farX = roadX(z + 22, x * 0.8, high);
-    const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
+    const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * (glide ? ease(19, 42, r.speed) : ease(34, 91, r.speed)) : 0;
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
     const overview = accent ? windowAt(z, 1640, 1830, 55) : 0;
     const height = py + 3.95 + 1.65 * overview - 0.8 * landing + 2.45*crest - kick * 0.42 - rush * 0.52;
@@ -514,7 +516,7 @@ export async function buildScene(canvas: HTMLCanvasElement, experiment = false, 
       view.lerp(new THREE.Vector3(px - 0.3, py + 2.05, z - 9.65), ending);
       aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
-    const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
+    const portraitFov = ready ? 54 : arrived ? 55 : glide ? 63 + rush * 7 + kick * 2 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
     const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight * (experiment ? 6 : 3))) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     if (winter && arrived) {

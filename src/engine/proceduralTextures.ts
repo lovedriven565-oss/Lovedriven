@@ -46,7 +46,7 @@ function buildNormalDataTexture(
   return tex;
 }
 
-export function createSnowAlbedoTexture(maxAnisotropy: number): THREE.CanvasTexture {
+export function createSnowAlbedoTexture(maxAnisotropy: number, powder = false): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -56,21 +56,42 @@ export function createSnowAlbedoTexture(maxAnisotropy: number): THREE.CanvasText
   ctx.fillStyle = '#f2f7ff';
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp corduroy / groomed ski-slope lines + wind-swept drifts
-  for (let x = 0; x < size; x += 8) {
-    ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.30)' : 'rgba(255, 255, 255, 0.38)';
-    ctx.fillRect(x, 0, 4, size);
-  }
+  if (powder) {
+    // Tileable wind ripples. Use the same pattern on each run for visual comparisons.
+    const pixels = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      const v = 2 * Math.PI * y / size;
+      for (let x = 0; x < size; x++) {
+        const u = 2 * Math.PI * x / size;
+        const ripple = 3 * Math.sin(7*u + 3*v + Math.sin(4*v))
+          + 2 * Math.sin(19*u - 5*v + 2*Math.sin(5*u + v));
+        const grain = ((Math.imul(x + y*size, 1597334677) >>> 24) / 255 - 0.5) * 13;
+        const value = ripple + grain;
+        const i = (y*size+x)*4;
+        pixels.data[i] = 235 + value;
+        pixels.data[i+1] = 243 + value;
+        pixels.data[i+2] = 253 + value;
+        pixels.data[i+3] = 255;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  } else {
+    // Crisp corduroy / groomed ski-slope lines + wind-swept drifts
+    for (let x = 0; x < size; x += 8) {
+      ctx.fillStyle = x % 16 === 0 ? 'rgba(208, 226, 250, 0.30)' : 'rgba(255, 255, 255, 0.38)';
+      ctx.fillRect(x, 0, 4, size);
+    }
 
-  for (let i = 0; i < 140; i++) {
-    const y = Math.random() * size;
-    const h = 5 + Math.random() * 16;
-    const grad = ctx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, 'rgba(215, 232, 250, 0.0)');
-    grad.addColorStop(0.5, 'rgba(195, 219, 248, 0.34)');
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, y, size, h);
+    for (let i = 0; i < 140; i++) {
+      const y = Math.random() * size;
+      const h = 5 + Math.random() * 16;
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, 'rgba(215, 232, 250, 0.0)');
+      grad.addColorStop(0.5, 'rgba(195, 219, 248, 0.34)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, size, h);
+    }
   }
 
   // Micro crystalline glints
