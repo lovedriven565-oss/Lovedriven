@@ -261,11 +261,11 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   ) : null;
   if (treeLights) scene.add(treeLights);
   const embers = new THREE.BufferGeometry();
-  const sparks = new THREE.BufferAttribute(new Float32Array(96 * 3), 3);
+  const sparks = new THREE.BufferAttribute(new Float32Array((glide ? 48 : 96) * 3), 3);
   embers.setAttribute('position', sparks);
   const trail = new THREE.Points(embers, new THREE.PointsMaterial({
     map: experiment ? glow.map : null,
-    opacity: glide ? 0.4 : experiment ? 0.62 : 1,
+    opacity: glide ? 0.3 : experiment ? 0.62 : 1,
     blending: experiment ? THREE.AdditiveBlending : THREE.NormalBlending,
     color: 0xff951d, size: 0.13, transparent: true, depthWrite: false,
   }));
@@ -345,7 +345,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
 
     trail.visible = r.phase === 'run' && (r.boost > 0 || r.surge > 0);
     if (trail.visible) {
-      trail.material.size = glide ? 0.22 : experiment ? 0.31 : r.surge > 0 ? 0.18 : 0.11;
+      trail.material.size = glide ? 0.15 : experiment ? 0.31 : r.surge > 0 ? 0.18 : 0.11;
       for (let i=0; i<sparks.count; i++) {
         const a = (clock*2.7 + i*0.618) % 1;
         const dz = 1 + 6*a;
