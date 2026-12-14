@@ -1,7 +1,7 @@
 import './home-check.mts';
 import assert from 'node:assert/strict';
 import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
-import { gatePose, sprintGates } from '../src/lanterns/slalom';
+import { gatePose, gates, sprintGates } from '../src/lanterns/slalom';
 import { frameP95, nextRunTip, raceMode } from '../src/lanterns/feel';
 import { action, canBrace, dragSteer, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
 import { lightRoadX, PURSUIT_ICE_PATCHES } from '../src/lanterns/playground';
@@ -574,6 +574,8 @@ for (const [name, key] of [['train', 'train'], ['pursuit', 'pursuit'], ['avalanc
   assert.equal(quick.z, 2180);
   assert.equal(quick.playground?.pursuit?.started, false, 'quick start begins just before the pursuit warning');
   assert.equal(quick.playground?.train?.passengers[0].missed, true, 'quick start skips earlier train pickups');
+  assert.equal(quick.gateCount, gates.filter((gate) => gate.z >= quick.z).length, 'quick start counts only remaining tree lights');
+  assert.equal(newRace(false, playground.classic, playground.slalom, playground.links, playground.outing).gateCount, gates.length, 'ordinary home runs still count every tree light');
   assert.equal(newRace(false, playground.classic, playground.slalom, playground.links, playground.outing).playground, null);
 }
 function playgroundRace(stand: 'a' | 'b' | 'c' | 'd') {

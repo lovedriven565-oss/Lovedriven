@@ -79,7 +79,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     phase: 'ready' as Phase,
     sprint,
     home,
-    gateCount: (sprint ? sprintGates : gates).length,
+    gateCount: raceGates.length - nextGate,
     winter,
     glide,
     is54,
@@ -388,7 +388,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
       }
     } else {
       r.streak = 0;
-      if (r.winter && r.nextGate < r.gateCount) notice(r, 'Впереди ещё есть огоньки');
+      if (r.winter && r.nextGate < (r.sprint ? sprintGates : gates).length) notice(r, 'Впереди ещё есть огоньки');
     }
   }
   if (!r.winter) lights.forEach((z, i) => {
