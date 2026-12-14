@@ -584,6 +584,27 @@ function playgroundRace(stand: 'a' | 'b' | 'c' | 'd') {
 }
 {
   const r = playgroundRace('a');
+  r.z = 2249.9;
+  r.speed = 42;
+  r.gatesHit = 7;
+  r.perfects = 2;
+  r.landings = 3;
+  tick(r, 0, () => {}, true);
+  assert.equal(r.playground?.pursuit?.started, true, 'pursuit starts in a full playground run');
+  assert.equal(r.playground?.pursuit?.lastGatesHit, 7, 'pursuit ignores gates earned before its stand');
+  assert.ok((r.playground?.pursuit?.distance ?? 99) < 40, 'earlier sections do not inflate the pursuit lead');
+  r.z = 2919.9;
+  r.speed = 42;
+  r.gatesHit = 12;
+  r.perfects = 4;
+  r.landings = 5;
+  tick(r, 0, () => {}, true);
+  assert.equal(r.playground?.avalanche?.started, true, 'avalanche starts in a full playground run');
+  assert.equal(r.playground?.avalanche?.lastGatesHit, 12, 'avalanche ignores gates earned before its stand');
+  assert.ok((r.playground?.avalanche?.distance ?? 99) < 32, 'earlier sections do not inflate the avalanche lead');
+}
+{
+  const r = playgroundRace('a');
   while (r.z < 650 && r.time < 25) {
     const target = r.z < 285 ? -1.5 : r.z < 630 ? -10.05 : -6;
     tick(r, dragSteer(r, target), () => {}, true);

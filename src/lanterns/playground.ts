@@ -559,6 +559,10 @@ function updatePursuit(r: Race, before: number, effect: (id: Effect) => void) {
   if (!pursuit.started && before < stand.start && r.z >= stand.start) {
     pursuit.started = true;
     pursuit.pursuerX = r.x;
+    pursuit.lastGatesHit = r.gatesHit;
+    pursuit.lastPerfects = r.perfects;
+    pursuit.lastLandings = r.landings;
+    pursuit.lastSkid = r.skid;
     pushEvent(r, 'warning', 'Ледяной преследователь вышел на трассу');
     say(r, 'Слышишь лёд? Он идёт следом', 2);
     effect('danger');
@@ -678,6 +682,10 @@ function updateAvalanche(r: Race, before: number, effect: (id: Effect) => void) 
   const stand = PLAYGROUND_STANDS.avalanche;
   if (!avalanche.started && before < stand.start && r.z >= stand.start) {
     avalanche.started = true;
+    avalanche.lastGatesHit = r.gatesHit;
+    avalanche.lastPerfects = r.perfects;
+    avalanche.lastLandings = r.landings;
+    avalanche.lastSkid = r.skid;
     pushEvent(r, 'warning', 'Сверху сошла лавина');
     say(r, 'Снег за спиной проснулся!', 2.1);
     effect('avalanche');
