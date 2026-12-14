@@ -606,7 +606,7 @@ function updatePursuit(r: Race, before: number, effect: (id: Effect) => void) {
       effect('trap');
     }
     patch.playerInside = inside;
-    if (!patch.pursuerSprung && previousPursuerZ < patch.start && pursuit.pursuerZ >= patch.start && inPatch(patch.start + 1, pursuit.pursuerX, patch)) {
+    if (!patch.pursuerSprung && inPatch(pursuit.pursuerZ, pursuit.pursuerX, patch)) {
       patch.pursuerSprung = true;
       pursuit.distance = clamp(pursuit.distance + 9, 0, 90);
       pursuit.pursuerZ = r.z - pursuit.distance;

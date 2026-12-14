@@ -4,7 +4,7 @@ import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';
 import { frameP95, nextRunTip, raceMode } from '../src/lanterns/feel';
 import { action, canBrace, dragSteer, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
-import { lightRoadX } from '../src/lanterns/playground';
+import { lightRoadX, PURSUIT_ICE_PATCHES } from '../src/lanterns/playground';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -599,6 +599,23 @@ function driveHome(r: ReturnType<typeof playgroundRace>, untilZ: number, idle = 
       : line.find(([z]) => z > r.z)?.[1] ?? 0;
     tick(r, idle ? 0 : dragSteer(r, target), () => {}, true);
   }
+}
+{
+  const sideEntry = playgroundRace('b');
+  driveHome(sideEntry, 2255);
+  const pursuit = sideEntry.playground?.pursuit;
+  assert.equal(pursuit?.started, true, 'thin-ice regression setup reaches the pursuit');
+  if (pursuit) {
+    const patch = PURSUIT_ICE_PATCHES[0];
+    sideEntry.z = 2450;
+    sideEntry.x = patch.x;
+    pursuit.distance = 40;
+    pursuit.pursuerZ = 2410;
+    pursuit.pursuerX = patch.x;
+    pursuit.patches[0].pursuerSprung = false;
+  }
+  tick(sideEntry, 0, () => {}, true);
+  assert.equal(sideEntry.playground?.pursuit?.patches[0].pursuerSprung, true, 'thin ice triggers when the pursuer enters from the side');
 }
 {
   const good = playgroundRace('b');
