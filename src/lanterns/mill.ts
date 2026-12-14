@@ -41,10 +41,13 @@ function wheel() {
   const b=new Craft();
   for(let i=0;i<20;i++) {
     const a=i*Math.PI/10, c=Math.cos(a), s=Math.sin(a);
-    b.box(0xaf572b,c*6,s*6,0,1.5,.32,3,a);
+    b.box(i%2===0?0x8e5732:0xb57b46,c*6,s*6,0,1.5,.32,3,a);
+    b.box(0x5a3825,c*6.16,s*6.16,0,.24,.055,3.04,a);
+    if(i%3===0) b.box(snow,c*6.15,s*6.15,-1.23,.72,.16,.51,a);
     for(const side of [-1,1]) {
       b.box(wood,c*5.7,s*5.7,side*1.45,.75,1.92,.37,a);
       b.box(trim,c*5.7,s*5.7,side*1.66,.28,1.82,.1,a);
+      b.add(new T.CylinderGeometry(.13,.13,.13,6),0x3c3934,c*5.76,s*5.76,side*1.76,0,0,Math.PI/2);
     }
     if(i%2===0) b.box(0xc36e35,c*3,s*3,0,5.8,.45,2.3,a);
   }
@@ -93,7 +96,24 @@ export function village(scene:T.Scene) {
     }
     if(a===810){
       const x=center(887), y=altitude(887);
-      cottage(b,x+24,y-2,902,2.65,0xd86128);
+      cottage(b,x+26,y-3,902,2.65,0xa9532f);
+      // Millrace supports and dark water marks on the lower masonry.
+      for (let row=0; row<6; row++) {
+        for (let col=0; col<7; col++) {
+          const at=x+16+col*2.7+(row%2)*.52;
+          b.box(col%3===0?0x566774:0x344656,at,y-4+row*.89,890,2.61,.78,1.3);
+        }
+      }
+      for (let col=0; col<20; col++) {
+        const at=x+16.1+col*1.04;
+        b.box(col%3===0?0x9b6946:0x65402d,at,y+6.6,891.87,.071,7.1,.06);
+      }
+      for (let i=0; i<10; i++) {
+        const z=834+i*4.8, local=10.4+(i%3)*1.25;
+        const x1=center(z)+local,y1=ground(z,local);
+        b.add(new T.DodecahedronGeometry(1.48+i%4*.19),0x445661,x1,y1+.34,z,0,i);
+        b.add(new T.DodecahedronGeometry(1.18+i%4*.13),snow,x1,y1+1.24,z,0,i);
+      }
       cottage(b,x+42,y+2,886,1.45,0x3f7b88);
       for(let i=0;i<12;i++) {
         b.box(wood,x+14.8+i*2,y+3,898,1,12,1);
@@ -114,68 +134,13 @@ export function village(scene:T.Scene) {
     sections.push(m);
   }
   const rotor=wheel();
-  rotor.position.set(center(887)+18.7,altitude(887)+6,886);
+  rotor.position.set(center(887)+18.7,altitude(887)+5,885);
   rotor.rotation.y=-.16;
   scene.add(rotor);
   return (z:number,time:number)=>{
     sections.forEach((mesh,i)=>mesh.visible=i*90<z+185 && (i+1)*90>z-15);
     rotor.visible=z>625 && z<910;
     rotor.rotation.z=time*.58;
-  };
-}
-
-// A continuous surface follows the same lateral profile as the runners.
-export function creek(scene:T.Scene) {
-  const g=new T.BufferGeometry();
-  const pos:number[]=[], normals:number[]=[], triangles:number[]=[];
-  for(let i=0;i<=30;i++) for(let j=0;j<=28;j++) {
-    const z=845+i*1.5, x=j-12;
-    pos.push(center(z)+x,ground(z,Math.min(11,x))+.085,z);
-    normals.push(x,roadY(z,x,false)-ground(z,x),z);
-    const n=i*29+j;
-    if(i&&j) triangles.push(n-30,n-1,n,n-30,n,n-29);
-  }
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('profile',new T.Float32BufferAttribute(normals,3));
-  g.setIndex(triangles);
-  const uniforms={clock:{value:0},freeze:{value:0}};
-  const mat=new T.ShaderMaterial({
-    uniforms,side:T.DoubleSide,
-    vertexShader:`
-      attribute vec3 profile;
-      varying vec2 st;
-      varying float ice;
-      uniform float freeze;
-      void main(){
-        st=profile.xz;
-        ice=smoothstep(0.,.12,freeze-(st.y-846.)*.011-abs(st.x-4.)*.016);
-        vec3 p=position;
-        p.y+=profile.y*ice;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 st;
-      varying float ice;
-      uniform float clock;
-      void main(){
-        float d=abs(st.x-4.);
-        float flow=sin(st.y*2.6+sin(st.x*2.+clock*3.)+.6*sin(st.y*3.-clock*4.));
-        float rim=smoothstep(.91,1.,flow);
-        vec3 water=mix(vec3(.012,.085,.2),vec3(.01,.51,.62),.5+.5*sin(st.x*.7+clock+st.y*.25));
-        water+=rim*.16;
-        float line=sin(st.y*.91+abs(st.x-4.)*1.25);
-        vec3 ramp=mix(vec3(.04,.65,1.),vec3(.73,1.,1.),smoothstep(.85,.99,line));
-        ramp+=smoothstep(3.,3.6,d)*.36;
-        gl_FragColor=vec4(mix(water,ramp,ice*(1.-smoothstep(3.6,4.5,d))),1.);
-        #include <colorspace_fragment>
-      }`
-  });
-  const mesh=new T.Mesh(g,mat);
-  scene.add(mesh);
-  return (o:Order)=>{
-    mesh.visible=o.race.z>640 && o.race.z<920;
-    uniforms.clock.value=o.race.time;
-    uniforms.freeze.value=o.ice?Math.min(1,(o.race.time-o.iceTime)*3.4+.12):0;
   };
 }
 

@@ -451,7 +451,8 @@ export async function buildScene(canvas: HTMLCanvasElement,
     const farX = roadX(z + 22, x * 0.8, high);
     const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
-    const height = py + 3.95 + 2.45*crest - kick * 0.42 - rush * 0.52;
+    const millView = decorate && !reducedMotion.matches ? windowAt(z, 755, 918, 65) : 0;
+    const height = py + 3.95 + 2.2 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
     const grade = (altitude(z + 22) - altitude(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
@@ -460,8 +461,9 @@ export async function buildScene(canvas: HTMLCanvasElement,
     const distance = mix(5.8, 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
     const camZ = z - Math.cos(tangent) * distance;
     const camFloor = roadY(camZ, x, high) + 1.8;
-    view.set(px - Math.sin(tangent)*distance, Math.max(cameraY,camFloor), camZ);
-    aim.set(farX, py + grade * 22 - 0.8 - flight * 2.6, z + 22);
+    view.set(px - Math.sin(tangent)*distance - 2.1 * millView, Math.max(cameraY,camFloor), camZ);
+    aim.set(farX + 2.7 * millView, py + grade * 22 - 0.8 - flight * 2.6 + 1.5 * millView, z + 22);
+
     if (runningStart < 1) {
       const angle = r.sprint ? tangent : 0.423;
       view.lerp(
@@ -482,7 +484,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
       aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
-    const fov = (portraitFov + 5*crest + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const fov = (portraitFov + 4*millView + 5*crest + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();

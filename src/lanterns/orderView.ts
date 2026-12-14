@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { center, FORK, ground } from './course';
-import { village, creek, lighthouse, sawmill } from './mill';
+import { village, lighthouse, sawmill } from './mill';
+import { creek } from './millCreek';
 import { Craft } from './craft';
 import type { Order } from './order';
 

@@ -1,4 +1,4 @@
-import { bankAt, clamp, FORK, guide, STEP } from './course';
+import { bankAt, clamp, FORK, guide, MILL_RAMP } from './course';
 import { newRace, tick, type Effect } from './race';
 
 const marked = (start: number) => start === 540 || start === 1010 || start === 3170;
@@ -16,7 +16,8 @@ export type Order = ReturnType<typeof newOrder>;
 export function target(o: Order) {
   const { z, speed, air, lip } = o.race;
   const near = (point: number) => z < point && point - z <= speed * 2;
-  if (!o.ice && near(890)) return 'ice';
+  const metresToRamp = MILL_RAMP - z;
+  if (!o.ice && near(MILL_RAMP) && metresToRamp > Math.max(26, speed * 0.62)) return 'ice';
   if (near(1150)) return 'pine';
   if (!o.mill && near(1380)) return 'mill';
   if (near(FORK.lip)) return 'ring';
@@ -42,7 +43,7 @@ export function advance(o: Order, steer: number, held: boolean,
       o[t] = true;
       if (t === 'ice') o.iceTime = r.time;
       effect('boost');
-      tell(o, t === 'ice' ? 'Лёд готов!' : t === 'mill' ? 'Завал разбит' : 'Арка открыта!');
+      tell(o, t === 'ice' ? 'Ручей замерзает!' : t === 'mill' ? 'Завал разбит' : 'Арка открыта!');
     }
   }
   if (!held || (t !== 'pine' && t !== 'ring')) o.rope = false;
@@ -62,7 +63,7 @@ export function advance(o: Order, steer: number, held: boolean,
   }
   const crossed = (z: number) => before < z && r.z >= z;
   if (crossed(1150)) o.rope = false;
-  if (crossed(890) && !o.ice) {
+  if (crossed(MILL_RAMP) && !o.ice) {
     r.skid = .9;
     tell(o, 'Через брод');
   }
@@ -106,7 +107,7 @@ export function cue(o: Order) {
   if (t === 'mill') return o.energy ? 'Слева объезд · справа за 30' : 'Объезд слева ←';
   if (t === 'ring') return 'Держи трос · на мост вправо';
   if (t === 'arch') return 'Открой арку в полёте!';
-  if (o.ice && r.z<890) return 'На лёд влево ←';
+  if (o.ice && r.z<MILL_RAMP) return 'На лёд влево ←';
   if (o.mill && r.z<1380) return 'В проём вправо →';
   if (o.until > r.time) return o.message;
   if (r.z>=450 && r.z<540) return 'Заряди искру на правом борту';

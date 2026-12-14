@@ -3,6 +3,7 @@ export const SPRINT = { start: 1480, end: 2390 };
 export const FORK = { lip: 1810, decision: 1890, deck: 1910, merge: 2250 };
 export const HALF = 11;
 export const STEP = 1 / 120;
+export const MILL_RAMP = 890;
 
 export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -73,7 +74,7 @@ export function ground(z: number, x: number) {
   return altitude(z) - 4.5 * foxChannel(z,x) - 8 * forkWidth(z) + (1.5 + extra) * edge * edge;
 }
 
-export const jumps = [270, 890, 1380, FORK.lip, 2440, 3030, 3570];
+export const jumps = [270, MILL_RAMP, 1380, FORK.lip, 2440, 3030, 3570];
 export function guide(z: number) {
   if (z < 395) return -2.4 * windowAt(z, 0, 395, 120);
   const bank = bankAt(z);

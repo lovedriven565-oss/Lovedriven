@@ -23,6 +23,7 @@ import {
   jumps,
   lights,
   mix,
+  MILL_RAMP,
   rampHalfWidth,
   roadX,
   roadY,
@@ -287,7 +288,7 @@ export async function landscape(scene: THREE.Scene, delivery = false) {
   });
   deckMaterial.color.setRGB(4.1, 4.2, 4.6);
   for (const z of jumps) {
-    if (delivery && z === 890) continue;
+    if (delivery && z === MILL_RAMP) continue;
     const x = guide(z);
     addStrip(
       ribbon(

@@ -13,6 +13,7 @@ import {
   lights,
   limitX,
   mix,
+  MILL_RAMP,
   rampHalfWidth,
   roadY,
   SPRINT,
@@ -240,7 +241,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     (Math.abs(r.x) > 10 ? 8 : 0);
   r.speed += clamp(targetSpeed * (route ? .73 : 1) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
-  r.ford = !!route && !route.ice && r.z >= 866 && r.z <= 890;
+  r.ford = !!route && !route.ice && r.z >= MILL_RAMP - 24 && r.z <= MILL_RAMP;
   if (inChannel) {
     r.foxMeters += r.z - before;
     if (!r.foundFox && r.foxMeters >= 78) {
@@ -292,7 +293,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   }
 
   for (const lip of jumps) {
-    if (route && ((lip === 890 && !route.ice) || (lip === 1380 && !route.mill))) continue;
+    if (route && ((lip === MILL_RAMP && !route.ice) || (lip === 1380 && !route.mill))) continue;
     if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
       r.lip = lip;
       r.jumpLength = lip === FORK.lip ? 120 : 92;
