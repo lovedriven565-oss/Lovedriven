@@ -717,7 +717,7 @@ function updateAvalanche(r: Race, before: number, effect: (id: Effect) => void) 
   }
   avalanche.lastSkid = r.skid;
 
-  if (avalanche.distance < 2 && avalanche.warningCooldown <= 0) {
+  if (avalanche.distance < 2) {
     avalanche.warningCooldown = 4;
     avalanche.whiteouts++;
     avalanche.distance = 20;

@@ -610,6 +610,18 @@ function driveHome(r: ReturnType<typeof playgroundRace>, untilZ: number, idle = 
   assert.ok((bad.playground?.pursuit?.catches ?? 0) >= 1, 'passive driving lets the pursuer catch up');
 }
 {
+  const close = playgroundRace('c');
+  driveHome(close, 2921);
+  const avalanche = close.playground?.avalanche;
+  assert.equal(avalanche?.started, true, 'avalanche regression setup reaches the stand');
+  if (avalanche) {
+    avalanche.distance = 1.5;
+    avalanche.warningCooldown = 1.5;
+  }
+  tick(close, 0, () => {}, true);
+  assert.equal(close.playground?.avalanche?.whiteouts, 1, 'fresh proximity warning does not suppress an avalanche catch');
+}
+{
   const good = playgroundRace('c');
   driveHome(good, 3425);
   const bad = playgroundRace('c');
