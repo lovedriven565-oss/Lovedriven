@@ -1,4 +1,5 @@
 import type { Race } from './race';
+import { DISABLED_PLAYGROUND_MODE, playgroundModeFromQuery } from './playground';
 
 // Invitations and team practice must use the same rules as the Worker.
 export function raceMode(query: URLSearchParams, multiplayer: boolean) {
@@ -16,7 +17,8 @@ export function raceMode(query: URLSearchParams, multiplayer: boolean) {
   const outing = feel === '5.2' || glide ? feel : undefined;
   const winter = !!outing;
   const guided = winter || feel === '5.1';
-  return { home, classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing } as const;
+  const playground = home && !multiplayer ? playgroundModeFromQuery(query) : DISABLED_PLAYGROUND_MODE;
+  return { home, classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing, playground } as const;
 }
 
 export type RaceMode = ReturnType<typeof raceMode>;

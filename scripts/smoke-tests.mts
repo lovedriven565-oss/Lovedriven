@@ -4,6 +4,7 @@ import { clamp, guide, FORK, roadX, roadY, STEP } from '../src/lanterns/course';
 import { gatePose, sprintGates } from '../src/lanterns/slalom';
 import { frameP95, nextRunTip, raceMode } from '../src/lanterns/feel';
 import { action, canBrace, dragSteer, hint, newRace, riderY, sprintTime, tick } from '../src/lanterns/race';
+import { lightRoadX } from '../src/lanterns/playground';
 import { readFileSync } from 'node:fs';
 import {
   PROFILE_SCHEMA_VERSION,
@@ -553,5 +554,76 @@ assert.equal(
 const [mediaUrl, params] = storyCalls[1] as [string, { text?: string; widget_link?: { url?: string } }];
 assert.ok(mediaUrl.endsWith('/story-card-linked.png'), 'premium stories use linked PNG media');
 assert.equal(params.widget_link?.url, 'https://t.me/app?startapp=c_abc');
+
+// Experimental mechanics playground: explicit opt-in, quick starts and deterministic stand outcomes.
+const playground = mode('run=home&feel=5.7&mechanics=playground&stand=b');
+assert.equal(playground.playground.enabled, true);
+assert.equal(playground.playground.quickStand, 'pursuit');
+assert.equal(playground.playground.startZ, 2180);
+assert.equal(mode('run=home&feel=5.7').playground.enabled, false, 'ordinary home run stays clean');
+assert.equal(mode('run=home&feel=5.7&mechanics=playground', true).playground.enabled, false, 'multiplayer never enters playground');
+for (const [name, key] of [['train', 'train'], ['pursuit', 'pursuit'], ['avalanche', 'avalanche'], ['finale', 'finale']] as const) {
+  const isolated = mode(`run=home&feel=5.7&mechanics=${name}`).playground;
+  assert.equal(isolated.enabled, true);
+  for (const other of ['train', 'pursuit', 'avalanche', 'finale'] as const) {
+    assert.equal(isolated[other], other === key, `${name} stand stays isolated`);
+  }
+}
+{
+  const quick = newRace(false, playground.classic, playground.slalom, playground.links, playground.outing, playground.playground);
+  assert.equal(quick.z, 2180);
+  assert.equal(quick.playground?.pursuit?.started, false, 'quick start begins just before the pursuit warning');
+  assert.equal(quick.playground?.train?.passengers[0].missed, true, 'quick start skips earlier train pickups');
+  assert.equal(newRace(false, playground.classic, playground.slalom, playground.links, playground.outing).playground, null);
+}
+function playgroundRace(stand: 'a' | 'b' | 'c' | 'd') {
+  const settings = mode(`run=home&feel=5.7&mechanics=playground&stand=${stand}`);
+  const r = newRace(false, settings.classic, settings.slalom, settings.links, settings.outing, settings.playground);
+  r.phase = 'run';
+  return r;
+}
+{
+  const r = playgroundRace('a');
+  while (r.z < 650 && r.time < 25) {
+    const target = r.z < 285 ? -1.5 : r.z < 630 ? -10.05 : -6;
+    tick(r, dragSteer(r, target), () => {}, true);
+  }
+  assert.ok((r.playground?.train?.pickups ?? 0) >= 1, 'train pickup is reachable');
+  assert.ok((r.playground?.train?.losses ?? 0) >= 1, 'hitting a hazard visibly costs a tail link');
+}
+function driveHome(r: ReturnType<typeof playgroundRace>, untilZ: number, idle = false) {
+  const line: Array<[number, number]> = [[2180,-5],[2330,3.7],[2440,5],[2600,-6.9],[2825,8],[3000,-2.8],[3270,-8],[3435,6.4],[3490,4.1],[3548,2],[3570,1.9]];
+  while (r.phase === 'run' && r.z < untilZ && r.time < 80) {
+    const target = r.playground?.finale?.gliding
+      ? lightRoadX(r.z + 34)
+      : line.find(([z]) => z > r.z)?.[1] ?? 0;
+    tick(r, idle ? 0 : dragSteer(r, target), () => {}, true);
+  }
+}
+{
+  const good = playgroundRace('b');
+  driveHome(good, 2925);
+  assert.equal(good.playground?.pursuit?.catches, 0, 'clean pursuit line avoids the catcher');
+  assert.match(good.playground?.pursuit?.result ?? '', /перехитрен|удалось/i);
+  const bad = playgroundRace('b');
+  driveHome(bad, 2925, true);
+  assert.ok((bad.playground?.pursuit?.catches ?? 0) >= 1, 'passive driving lets the pursuer catch up');
+}
+{
+  const good = playgroundRace('c');
+  driveHome(good, 3425);
+  const bad = playgroundRace('c');
+  driveHome(bad, 3425, true);
+  assert.ok((bad.playground?.avalanche?.distance ?? 99) < (good.playground?.avalanche?.distance ?? 0), 'avalanche punishes a passive line');
+  assert.notEqual(good.playground?.avalanche?.result, '', 'avalanche stand produces a readable result');
+}
+{
+  const r = playgroundRace('d');
+  driveHome(r, 3848);
+  assert.ok((r.playground?.finale?.hits ?? 0) >= 2, 'finale resonators are reachable');
+  assert.equal(r.playground?.finale?.glideUsed, true, 'charged finale starts the light-road glide');
+  assert.equal(r.playground?.finale?.glideEnded, false, 'following the light road can hold the upper line');
+  assert.match(r.playground?.finale?.result ?? '', /полностью/);
+}
 
 console.log('smoke tests passed');

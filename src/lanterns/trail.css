@@ -395,3 +395,101 @@
   color: #ffe2a6;
   line-height: 1.4;
 }
+
+.lt-stand-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lt-stand-grid a {
+  color: #dff7ff;
+  text-decoration: none;
+  border: 1px solid #d7f3ff38;
+  border-radius: 15px;
+  min-height: 42px;
+  background: #102442d9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.lt-stand-grid a.lt-all-stands {
+  grid-column: 1 / -1;
+}
+.lt-stand-grid a.lt-live-stand {
+  color: #30200a;
+  border-color: #ffe8ad;
+  background: linear-gradient(#ffdf8c, #ffad40);
+}
+.lt-threat {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 180ms linear;
+  background:
+    radial-gradient(ellipse at 50% 100%, transparent 39%, #c8f4ff2e 68%, #e9fbff82 100%),
+    linear-gradient(90deg, #d9fbff59, transparent 18%, transparent 82%, #d9fbff59);
+  mix-blend-mode: screen;
+}
+.lt-playground {
+  position: absolute;
+  top: calc(var(--top) + 82px);
+  right: 14px;
+  width: min(37vw, 188px);
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: #081d38c9;
+  border: 1px solid #bceeff3d;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #d9f3ff;
+  text-shadow: 0 1px 5px #071a30;
+  pointer-events: none;
+}
+.lt-playground div + div {
+  margin-top: 5px;
+  color: #a9d4eb;
+}
+.lt-playground .lt-playground-title {
+  color: #ffdc86;
+  font-weight: 850;
+  font-size: 13px;
+}
+.lt-playground-results {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: #071a3266;
+  text-align: left;
+}
+.lt-playground-results small {
+  color: #ffe0a0;
+  line-height: 1.3;
+}
+@media (max-height: 580px), (max-width: 420px) {
+  .lt-playground {
+    top: auto;
+    right: auto;
+    left: 10px;
+    bottom: calc(var(--bottom) + 8px);
+    width: 142px;
+    font-size: 10.5px;
+    line-height: 1.25;
+    padding: 7px 8px;
+    border-radius: 14px;
+  }
+  .lt-playground div + div {
+    margin-top: 3px;
+  }
+  .lt-playground .lt-playground-title {
+    font-size: 11px;
+  }
+  .lt-stand-grid a {
+    min-height: 34px;
+    font-size: 10px;
+  }
+}

@@ -5,6 +5,13 @@ export { canBrace, riderY } from './flight';
 export { dragSteer } from './steering';
 import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
+  createPlaygroundState,
+  playgroundHint,
+  playgroundSpeedBonus,
+  updatePlayground,
+  type PlaygroundMode,
+} from './playground';
+import {
   blueIce, foxChannel, windowAt,
   bankAt,
   clamp,
@@ -38,7 +45,14 @@ export type Effect =
   | 'finish'
   | 'bridge'
   | 'canyon'
-  | 'village';
+  | 'village'
+  | 'pickup'
+  | 'drop'
+  | 'danger'
+  | 'trap'
+  | 'catch'
+  | 'avalanche'
+  | 'finale';
 export const sprintTime = 14.1;
 export const kiraTime = 63.2;
 export const TEAM_GOAL = 3;
@@ -51,13 +65,16 @@ export function teamGateMatches(index: number, a: TeamCrossing, b: TeamCrossing)
     (!sprintGates[index].fork || a.high === b.high);
 }
 
-export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5' | '5.6' | '5.7') {
+export function newRace(sprint: boolean, classic = false, slalom = !classic, links = slalom, outing?: '5.2' | '5.3' | '5.4' | '5.5' | '5.6' | '5.7', playgroundMode?: PlaygroundMode) {
   const home = !sprint && outing === '5.7';
   const winter = home || (sprint && !!outing && outing !== '5.7');
   const fastGlide = home || (winter && outing === '5.6');
   const winterRun = fastGlide || (winter && outing === '5.5');
   const is54 = winterRun || (winter && outing === '5.4');
   const glide = is54 || (winter && outing === '5.3');
+  const startZ = playgroundMode?.enabled ? playgroundMode.startZ : sprint ? SPRINT.start : 0;
+  const raceGates = sprint ? sprintGates : gates;
+  const nextGate = raceGates.filter((gate) => gate.z < startZ).length;
   return {
     phase: 'ready' as Phase,
     sprint,
@@ -68,6 +85,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     is54,
     winterRun,
     fastGlide,
+    playground: playgroundMode?.enabled ? createPlaygroundState(playgroundMode, startZ) : null,
     classic,
     slalom,
     links,
@@ -78,7 +96,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     foxMeters: 0,
     foundFox: false,
     gatesHit: 0,
-    nextGate: 0,
+    nextGate,
     streak: 0,
     longest: 0,
     brace: false,
@@ -89,13 +107,13 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     perfects: 0,
     pulse: 0,
     edge: 0,
-    z: sprint ? SPRINT.start : 0,
+    z: startZ,
     end: sprint ? SPRINT.end : FINISH,
     time: 0,
     arrival: 0,
     x: 0,
     vx: 0,
-    speed: fastGlide ? 31 : glide ? 21 : winter ? 10 : sprint ? 57 : 0,
+    speed: fastGlide ? (startZ > 0 ? 39 : 31) : glide ? 21 : winter ? 10 : sprint ? 57 : 0,
     air: 0,
     jumpLength: 0,
     lip: 0,
@@ -232,7 +250,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
   const inChannel = foxChannel(r.z,r.x) > 0.6 && !r.air;
   // The approach is unhurried. Carry momentum over the gap, then settle back
   // into the forest pace. Steering and the simulation clock stay responsive.
-  const targetSpeed = r.glide ? glideSpeed(r) : r.winter
+  const targetSpeed = (r.glide ? glideSpeed(r) : r.winter
     ? 17 + 17 * windowAt(r.z, 1760, 1965, 48) + (onLine ? 2 : 0)
       + (r.boost > 0 ? 7 : 0) + (r.surge > 0 ? 3 : 0) - (r.skid > 0 ? 6 : 0)
     : 56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
@@ -240,7 +258,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
     (r.boost > 0 ? 24 : 0) +
     (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
-    (Math.abs(r.x) > 10 ? 8 : 0);
+    (Math.abs(r.x) > 10 ? 8 : 0)) + playgroundSpeedBonus(r);
   r.speed += r.winter
     ? clamp(targetSpeed - r.speed, -10 * STEP, (r.fastGlide ? 18 : 12) * STEP)
     : clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
@@ -380,6 +398,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
       effect('spark');
     }
   });
+  updatePlayground(r, before, effect);
   if (before < 1325 && r.z >= 1325) effect('canyon');
   if (before < 2650 && r.z >= 2650) effect('village');
   if (before < SPRINT.start && r.z >= SPRINT.start) r.segmentStart = r.time;
@@ -392,6 +411,8 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void, dragg
 }
 
 export function hint(r: Race, experiment = false) {
+  const playgroundTip = playgroundHint(r);
+  if (playgroundTip) return playgroundTip;
   if (r.glide) {
     if (r.home && r.z < 70) return 'Веди пальцем влево и вправо';
     if (!r.home && r.z < 1530) return 'Веди пальцем за Искрой';

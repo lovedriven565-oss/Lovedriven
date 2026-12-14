@@ -13,6 +13,7 @@ import { alpineSky } from './sky';
 import { landscape } from './landscape';
 import { guide, grotto, altitude, center, clamp, ease, FINISH, ground, mix, roadX, roadY, windowAt } from './course';
 import { Race, riderY, rival } from './race';
+import { buildPlaygroundScene } from './playgroundScene';
 
 function shadow(scene: THREE.Scene) {
   const blob = new THREE.Mesh(
@@ -126,7 +127,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const withWildlife = home || settings.feel === '5.5' || settings.feel === '5.6';
-  const [world, sled, rider, fox, resident, lantern, hare] = await Promise.all([
+  const [world, sled, rider, fox, resident, lantern, hare, playgroundView] = await Promise.all([
     landscape(scene, settings),
     load('sledHero', 1),
     load('heroRider', 1.3),
@@ -134,6 +135,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     load('villageSpectator', 1.85),
     load('villageLantern', 3.25),
     withWildlife ? loadNormalizedGlbScene('/models/winter_hare.glb', 0.94) : null,
+    settings.playground.enabled ? buildPlaygroundScene(scene, settings.playground) : null,
   ]);
   const hero = new THREE.Group();
   const mixers: THREE.AnimationMixer[] = [];
@@ -492,6 +494,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     wildlife?.(r);
     world(z, clock, r.earned, r.banksWon > 0);
     spray(r, clock, body.position);
+    playgroundView?.update(r, clock, dt);
 
     const farX = roadX(z + 22, x * 0.8, high);
     const glideRush = r.fastGlide ? ease(29, 54, r.speed) : ease(19, 42, r.speed);
@@ -556,6 +559,7 @@ export async function buildScene(canvas: HTMLCanvasElement, settings: RaceMode) 
     render,
     resize,
     dispose: () => {
+      playgroundView?.dispose();
       thread.dispose();
       glowLine.material.dispose();
       glow.map?.dispose();

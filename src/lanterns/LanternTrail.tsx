@@ -19,6 +19,7 @@ import {
 import { soundEngine as sound } from '../utils/sound';
 import { clamp, laneZName, SPRINT, STEP } from './course';
 import { action, canBrace, dragSteer, Effect, hint, newRace, Race, rivalTime, tick, TEAM_GOAL } from './race';
+import { playgroundHudLines } from './playground';
 import { buildScene } from './scene';
 import { TeamTraining } from './training';
 import './trail.css';
@@ -27,7 +28,7 @@ const query = new URLSearchParams(location.search);
 const measureFrames = query.get('stats') === '1';
 const practice = !invited && query.get('practice') === 'team';
 const settings = raceMode(query, practice || !!invited);
-const { home, classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing } = settings;
+const { home, classic, experiment, slalom, links, feel, recordKey, glide, winter, guided, outing, playground } = settings;
 const short = practice || cooperative || query.get('run') === 'bridge';
 const challenge = Number(query.get('beat'));
 const seconds = (t: number) => t.toFixed(2).replace('.', ',') + ' с';
@@ -84,12 +85,72 @@ function effects(id: Effect) {
     case 'spark':
       sound.playCoin();
       break;
+    case 'pickup':
+      sound.playCrystal();
+      navigator.vibrate?.(18);
+      break;
+    case 'drop':
+      sound.playLandingSnow();
+      navigator.vibrate?.([20, 35, 20]);
+      break;
+    case 'danger':
+      sound.playNearMiss();
+      navigator.vibrate?.(22);
+      break;
+    case 'trap':
+      sound.playBoostPad();
+      navigator.vibrate?.(18);
+      break;
+    case 'catch':
+      sound.playCrash();
+      navigator.vibrate?.([35, 45, 28]);
+      break;
+    case 'avalanche':
+      sound.playFrostWave();
+      navigator.vibrate?.([30, 40, 30]);
+      break;
+    case 'finale':
+      sound.playFever();
+      navigator.vibrate?.(16);
+      break;
   }
   if (id === 'land' || id === 'bridge' || id === 'miss') navigator.vibrate?.(24);
 }
 
 function hud(r: Race) {
   return { ...r, count: r.earned.size, tip: hint(r, experiment) };
+}
+
+function standLink(stand: 'a' | 'b' | 'c' | 'd') {
+  const url = new URL(location.href);
+  const mechanics = { a: 'train', b: 'pursuit', c: 'avalanche', d: 'finale' }[stand];
+  url.searchParams.set('track', 'lanterns');
+  url.searchParams.set('run', 'home');
+  url.searchParams.set('feel', '5.7');
+  url.searchParams.set('mechanics', mechanics);
+  url.searchParams.set('stand', stand);
+  return String(url);
+}
+
+function allStandsLink() {
+  const url = new URL(location.href);
+  url.searchParams.set('track', 'lanterns');
+  url.searchParams.set('run', 'home');
+  url.searchParams.set('feel', '5.7');
+  url.searchParams.set('mechanics', 'playground');
+  url.searchParams.set('stand', 'a');
+  return String(url);
+}
+
+function playgroundResults(r: Race) {
+  const p = r.playground;
+  if (!p) return [];
+  const rows: string[] = [];
+  if (p.train) rows.push(`A · цепочка до ${p.train.maxChain}, потеряно ${p.train.losses}, пропущено ${p.train.missed}`);
+  if (p.pursuit) rows.push(`B · ${p.pursuit.result || 'преследователь не пройден'}${p.pursuit.catches ? ` · касаний ${p.pursuit.catches}` : ''}`);
+  if (p.avalanche) rows.push(`C · ${p.avalanche.result || 'лавина не пройдена'}${p.avalanche.whiteouts ? ` · волн ${p.avalanche.whiteouts}` : ''}`);
+  if (p.finale) rows.push(`D · ${p.finale.result || `резонаторы ${p.finale.hits}/3`}`);
+  return rows;
 }
 
 export function LanternTrail() {
@@ -105,7 +166,7 @@ export function LanternTrail() {
     return () => window.removeEventListener('hashchange',reload);
   }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const race = useRef(newRace(short, classic, slalom, links, outing));
+  const race = useRef(newRace(short, classic, slalom, links, outing, playground));
   const frames = useRef({ last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] });
   const keys = useRef(new Set<string>());
   const drag = useRef<{ id: number; origin: number; start: number; target: number } | null>(null);
@@ -119,6 +180,7 @@ export function LanternTrail() {
   const [link, setLink] = useState('');
   const lit = useRef(!winter && !short && !!record);
   const { phase, sprint, time, charge, air } = state;
+  const playgroundLines = playground.enabled ? playgroundHudLines(state) : [];
   const target = rivalTime(state);
   const hasChallenge = sprint && challenge > 0 && challenge < 120;
   const goal = hasChallenge ? challenge : target;
@@ -131,7 +193,7 @@ export function LanternTrail() {
     history.replaceState(null, '', address);
     keys.current.clear();
     drag.current = null;
-    const r = newRace(mode, classic, slalom, links, outing);
+    const r = newRace(mode, classic, slalom, links, outing, playground);
     frames.current = { last: 0, count: 0, total: 0, slow: 0, intervals: [] as number[] };
     race.current = r;
     if (practice) training.current = start ? new TeamTraining() : null;
@@ -146,6 +208,28 @@ export function LanternTrail() {
     setCopied('');
     setLink('');
   }
+
+  useEffect(() => {
+    if (!playground.enabled) return;
+    (window as unknown as { __playgroundDebug?: () => unknown }).__playgroundDebug = () => {
+      const r = race.current;
+      return {
+        phase: r.phase,
+        z: r.z,
+        x: r.x,
+        speed: r.speed,
+        vx: r.vx,
+        air: r.air,
+        time: r.time,
+        gatesHit: r.gatesHit,
+        notice: r.time < r.noticeUntil ? r.notice : '',
+        playground: r.playground,
+      };
+    };
+    return () => {
+      delete (window as unknown as { __playgroundDebug?: () => unknown }).__playgroundDebug;
+    };
+  }, []);
 
   useEffect(() => {
     if (practice) return;
@@ -444,8 +528,10 @@ export function LanternTrail() {
               <Sparkles size={16} />
               {winter ? 'Северные тропы · ' + feel : guided ? 'Северные тропы · 5.1' : experiment ? 'Северные тропы · 5.0' : classic ? 'Классика' : links ? 'Северные тропы · 4.1' : slalom ? 'Северные тропы · 3.0' : 'Золотой ледник · 2.0'}
             </div>
-            <h1>{home ? 'Дорога домой' : winter ? 'Четыре огня' : practice ? 'Два огня · тренировка' : sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
-            <p>{winter ? 'Помоги Искре зажечь ёлку. Лови золотые искры между фонарями.' : practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : experiment ? 'Веди пальцем влево и вправо' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
+            <h1>{home && playground.enabled ? 'Полигон механик' : home ? 'Дорога домой' : winter ? 'Четыре огня' : practice ? 'Два огня · тренировка' : sprint ? 'Лисий мост' : 'Путь к маяку'}</h1>
+            <p>{home && playground.enabled
+              ? 'Четыре отдельных стенда на одной зимней трассе. Попробуй, ошибись и быстро повтори.'
+              : winter ? 'Помоги Искре зажечь ёлку. Лови золотые искры между фонарями.' : practice ? 'Кира поедет по мосту справа. Пройдите вместе трое ворот.' : experiment ? 'Веди пальцем влево и вправо' : sprint ? 'Прыгай справа или объезжай слева' : 'Доставь огонь в долину раньше Киры'}</p>
           </header>
           <footer>
             <div className="lt-times" hidden={practice || winter}>
@@ -466,13 +552,20 @@ export function LanternTrail() {
                 {loaded ? (
                   <>
                     <Play fill="currentColor" size={21} />
-                    {home ? 'Поехать с Искрой · 3,9 км' : winter ? 'Поехать с Искрой' : practice ? 'Старт с ботом · 910 м' : 'Одиночный заезд · ' + (sprint ? '910 м' : '3,9 км')}
+                    {home && playground.enabled ? 'Старт полигона · 3,9 км' : home ? 'Поехать с Искрой · 3,9 км' : winter ? 'Поехать с Искрой' : practice ? 'Старт с ботом · 910 м' : 'Одиночный заезд · ' + (sprint ? '910 м' : '3,9 км')}
                   </>
                 ) : (
                   'Готовим трассу…'
                 )}
               </button>
             )}
+            {playground.enabled && <div className="lt-stand-grid" aria-label="Быстрые старты стендов">
+              <a className={playground.quickStand === 'train' ? 'lt-live-stand' : ''} href={standLink('a')}>A · Паровозик</a>
+              <a className={playground.quickStand === 'pursuit' ? 'lt-live-stand' : ''} href={standLink('b')}>B · Преследователь</a>
+              <a className={playground.quickStand === 'avalanche' ? 'lt-live-stand' : ''} href={standLink('c')}>C · Лавина</a>
+              <a className={playground.quickStand === 'finale' ? 'lt-live-stand' : ''} href={standLink('d')}>D · Световая дорога</a>
+              <a className="lt-all-stands" href={allStandsLink()}>Все стенды подряд</a>
+            </div>}
             {!winter && !practice && available && <div className="lt-online-modes">
               <button className="lt-other" onClick={() => invite()}><Share2 size={16}/> Дуэль с другом</button>
               {coopAvailable && <button className="lt-other" onClick={() => invite(true)}><Sparkles size={16}/> Два огня</button>}
@@ -508,6 +601,12 @@ export function LanternTrail() {
               />
             </div>
           </section>
+          {playground.enabled && <>
+            <div className="lt-threat" style={{ opacity: (state.playground?.threat ?? 0) * 0.78 }} />
+            {!!playgroundLines.length && <aside className="lt-playground">
+              {playgroundLines.map((line, index) => <div key={index} className={index === 0 ? 'lt-playground-title' : ''}>{line}</div>)}
+            </aside>}
+          </>}
           {state.tip && (
             <div className={`lt-tip${state.turnDir || canBrace(state) || state.releaseWindow || state.pulse > 0 || state.surge > 0 ? ' lt-lit' : ''}`}>
               {state.tip}
@@ -578,6 +677,9 @@ export function LanternTrail() {
                   ? 'Мира и Искра ждут тебя снова. Попробуй другую дорогу!'
                   : 'Лови золотые искры между фонарями. Каждая зажигает на ёлке ещё одну гирлянду.'}</p>
                 {measureFrames && <small>p95 {frameP95(frames.current.intervals).toFixed(1)} мс · кадров дольше 50 мс: {frames.current.slow}</small>}
+                {playground.enabled && <div className="lt-playground-results">
+                  {playgroundResults(state).map((line) => <small key={line}>{line}</small>)}
+                </div>}
               </>
             ) : (
               <>
@@ -600,6 +702,9 @@ export function LanternTrail() {
                 )}
                 {!sprint && <small>{state.foundFox ? 'Лисья тропа пройдена' : 'После первого виража ищи Искру справа'}</small>}
                 {slalom && !experiment && <small>Ворота {state.gatesHit}/{(sprint ? sprintGates : gates).length} · Серия {state.longest} · Посадки {state.landings}{links && ' · Перекладки ' + state.turns}</small>}
+                {playground.enabled && <div className="lt-playground-results">
+                  {playgroundResults(state).map((line) => <small key={line}>{line}</small>)}
+                </div>}
                 {guided ? <p className="lt-advice">{nextRunTip(state)}</p> : <div className="lt-stats">
                   <span>
                     {state.crossed ? 'Мост' : 'Объезд'}

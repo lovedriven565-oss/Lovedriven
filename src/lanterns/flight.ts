@@ -15,7 +15,7 @@ export function canBrace(r: Race) {
 export function riderY(r: Race) {
   if (!r.air) return roadY(r.z, r.x, r.high) + r.edgeDrop;
   const progress = clamp((r.z - r.lip) / r.jumpLength, 0, 1);
-  const height = r.lip !== FORK.lip ? 6 : r.is54 ? 4.2 : 8;
+  const height = r.playground?.finale?.gliding ? 10 : r.lip !== FORK.lip ? 6 : r.is54 ? 4.2 : 8;
   // Aim for the deck while airborne. Blend down to the bypass after a miss.
   const end = r.lip + r.jumpLength;
   const landing =
