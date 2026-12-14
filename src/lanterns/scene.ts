@@ -122,7 +122,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
     loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
   const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene),
+    landscape(scene,!!decorate),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
@@ -205,6 +205,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   flame.add(hook);
   flame.position.set(-0.51, 0.53, -0.96);
   hero.add(flame);
+  if (decorate) flame.visible=false;
   // A pair of lanterns, linked only when friends are riding together.
   const twin = flame.clone();
   twin.material = new THREE.MeshBasicMaterial({ color: 0x7dfffc });
@@ -290,7 +291,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   foxBlob.scale.setScalar(0.56);
   const drawGates = gateView(scene);
   const spray = snowSpray(scene);
-  const highFog = new THREE.Color(0xc9e1ef),
+  const highFog = new THREE.Color(decorate ? 0xffe2c9 : 0xc9e1ef),
     coldFog = new THREE.Color(0x537da1),
     nightFog = new THREE.Color(0x604d72);
   const aim = new THREE.Vector3();
@@ -310,7 +311,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     const ending = arrived && !r.sprint ? ease(0.1, 2.5, r.arrival) : 0;
     const runningStart = ready ? 0 : ease(0, 1.2, r.time);
     const daylight = 1 - ease(2380, 3470, z);
-    mist.visible = z<530;
+    mist.visible = !decorate && z<530;
     mist.position.x = Math.sin(clock*0.16)*6;
     const cave = grotto(z);
     const canyon = windowAt(z, 1230, 2690, 210);
@@ -318,7 +319,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
       .fog!.color.copy(highFog)
       .lerp(coldFog, canyon)
       .lerp(nightFog, 1 - daylight);
-    (scene.fog as THREE.FogExp2).density = 0.0043 + 0.0012 * canyon;
+    (scene.fog as THREE.FogExp2).density = (decorate ? .0076 : .0043) + 0.0012 * canyon;
     sun.intensity = 0.95 + daylight * 1.28 - 0.75 * canyon - 1.15*cave;
     ambient.intensity = 1.02 + 0.64 * daylight - 0.88*cave;
     sun.color.setRGB(1, 0.56 + 0.32 * daylight, 0.31 + 0.4 * daylight);
@@ -351,7 +352,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     body.position.set(px, py + 0.045, z);
     body.rotation.set(slope, tangent + r.vx * 0.013 + bite * 0.09, lean, 'YXZ');
     pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
-    blob.position.set(px, roadY(z, x, high) + 0.095, z);
+    blob.position.set(px, (r.ford ? ground(z,x) : roadY(z,x,high)) + 0.095, z);
     blob.rotation.set(slope, tangent, bank, 'YXZ');
     blob.material.opacity = r.air ? 0.26 : 0.68;
     const opponent = friend ?? rival(r);
@@ -398,7 +399,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     kiraScarf(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
-    const foxVisible = !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
+    const foxVisible = decorate ? z<80 : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
     foxBody.visible = foxBlob.visible = foxVisible;
     if (foxVisible) {
       const moving = !ready && !arrived;
@@ -473,7 +474,10 @@ export async function buildScene(canvas: HTMLCanvasElement,
       );
       aim.lerp(new THREE.Vector3(px + Math.sin(angle) * 1.02, py + 1.15, z + 2.1), 1 - runningStart);
     }
-    if (ending) {
+    if (ending && decorate) {
+      view.lerp(new THREE.Vector3(px-4, py+3.4,z-11),ending);
+      aim.lerp(new THREE.Vector3(center(z+12)+2,py+9,z+15),ending);
+    } else if (ending) {
       view.lerp(new THREE.Vector3(px - 0.3, py + 2.05, z - 9.65), ending);
       aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Zap } from 'lucide-react';
+import { Pause, Zap, Anchor, Package, ArrowRight } from 'lucide-react';
 import { soundEngine as sound } from '../utils/sound';
 import { clamp, STEP } from './course';
 import { advance, cue, newOrder, target } from './order';
@@ -7,6 +7,7 @@ import { decorateOrder } from './orderView';
 import { pilot } from './localCrew';
 import { buildScene } from './scene';
 import './trail.css';
+import './delivery.css';
 
 const query = new URLSearchParams(location.search);
 const room = query.get('localCrew');
@@ -160,7 +161,7 @@ export function Delivery() {
     };
   },[order,input]);
   const exit = <button className="lt-other" onClick={()=>location.assign(location.pathname)}>В обычный спуск</button>;
-  return <main className={'lt lt-'+r.phase}>
+  return <main className={'lt delivery lt-'+r.phase}>
     <canvas ref={canvas} onPointerDown={e=>{
       if (navigatorSeat || r.phase !== 'run' || input.drag) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -171,24 +172,25 @@ export function Delivery() {
     }} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
     <div className="lt-shade"/>
     {r.phase==='ready' && <>
-      <header><div className="lt-eyebrow">Доставка · 01</div><h1>Генератор для маяка</h1>
-        <p>Довезите генератор. Оставьте одну искру на запуск!</p></header>
-      <footer><p>На вираже уведи сани к борту и отпусти палец.</p>
+      <header><div className="lt-eyebrow">Санки  /  Заказ 01</div><h1>Генератор<br/>для маяка</h1>
+        </header>
+      <footer><p>Заряди генератор в поворотах.<br/>Сохрани одну искру для маяка.</p>
         <button className="lt-primary" disabled={navigatorSeat || (!loaded && !error)} onClick={()=>error?location.reload():play(true)}>
-          {navigatorSeat?'Ждём пилота':error?'Загрузить заново':loaded?'Везти генератор':'Готовим сани…'}</button>{exit}</footer>
+          {navigatorSeat?'Ждём пилота':error?'Загрузить заново':loaded?'Начать спуск':'Готовим сани…'}{loaded && !navigatorSeat && <ArrowRight size={21}/>}</button>{exit}</footer>
     </>}
     {r.phase==='run' && <>
-      <section className="lt-status"><b>⚡ {o.energy} / 100</b>
-        <div>{r.time.toFixed(1)} с · {Math.ceil(r.end-r.z)} м</div>
-        <div className="lt-meter"><i style={{width:o.energy+'%'}}/></div></section>
+      <section className="lt-status">
+        <div className="sparks"><Zap size={18} fill="currentColor"/>{[30,60,90].map(n=><i key={n} className={o.energy>=n?'on':''}/>)}<b>{o.energy}</b></div>
+        <div>{Math.ceil(r.end-r.z)} м · {r.time.toFixed(1)} с</div>
+      </section>
       {!navigatorSeat && <div className="lt-tools"><button aria-label="Пауза" onClick={pause}><Pause/></button></div>}
       <div className={'lt-tip'+(r.releaseWindow || o.until>r.time?' lt-lit':'')}>{cue(o)}</div>
-      <div className="lt-velocity">Груз · {o.integrity}%<div>Запуск · 30</div></div>
-      {(!room || navigatorSeat) && <button className={'lt-action '+(t && (rope || o.energy>=30)?'lt-live':'')}
+      <div className="lt-velocity"><Package size={18}/> Груз {o.integrity}%</div>
+      {t && (!room || navigatorSeat) && <button className={'lt-action '+(t && (rope || o.energy>=30)?'lt-live':'')}
         onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press()}}
         onLostPointerCapture={release}
         onPointerCancel={()=>{input.held=false;input.pressed=null}}>
-        <Zap/>{rope?'Трос':t?'Импульс':'Искра'}<small>{rope?'Держи':t?'−30':'Дрифт'}</small>
+        {rope?<Anchor/>:<Zap/>}{rope?'Трос':t==='ice'?'Лёд':t==='arch'?'Арка':'Завал'}<small>{rope?'Держи':'−30'}</small>
       </button>}
     </>}
     {(r.phase==='result'||r.phase==='paused') && <div className="lt-modal"><section>

@@ -8,6 +8,7 @@ import {
   FORK,
   forkWidth,
   guide,
+  ground,
   jumps,
   lights,
   limitX,
@@ -77,6 +78,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     x: 0,
     vx: 0,
     speed: sprint ? 57 : 0,
+    ford: false,
     air: 0,
     jumpLength: 0,
     lip: 0,
@@ -136,6 +138,7 @@ export function action(r: Race, effect: (id: Effect) => void) {
 }
 
 export function riderY(r: Race) {
+  if (!r.air && r.ford) return ground(r.z,r.x);
   if (!r.air) return roadY(r.z, r.x, r.high);
   const progress = clamp((r.z - r.lip) / r.jumpLength, 0, 1);
   const height = r.lip === FORK.lip ? 8 : 6;
@@ -174,7 +177,7 @@ export function rival(r: Race) {
 }
 
 export function tick(r: Race, steer: number, effect: (id: Effect) => void,
-  route?: { ice: boolean; arch: boolean }) {
+  route?: { ice: boolean; arch: boolean; mill: boolean }) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
     if (r.arrival > (r.sprint ? 0.7 : 3.25)) r.phase = 'result';
@@ -237,6 +240,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     (Math.abs(r.x) > 10 ? 8 : 0);
   r.speed += clamp(targetSpeed * (route ? .73 : 1) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
+  r.ford = !!route && !route.ice && r.z >= 866 && r.z <= 890;
   if (inChannel) {
     r.foxMeters += r.z - before;
     if (!r.foundFox && r.foxMeters >= 78) {
@@ -288,7 +292,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   }
 
   for (const lip of jumps) {
-    if (route && lip === 890 && !route.ice) continue;
+    if (route && ((lip === 890 && !route.ice) || (lip === 1380 && !route.mill))) continue;
     if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
       r.lip = lip;
       r.jumpLength = lip === FORK.lip ? 120 : 92;

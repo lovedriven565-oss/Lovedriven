@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../data/gameData';
 import { GLB_ASSET_PATHS, loadNormalizedGlbScene } from '../engine/glbAssets';
 import {
@@ -76,9 +77,10 @@ const shapes = {
 
 type Prop = { matrix: THREE.Matrix4; tint: THREE.Color };
 type Shape = keyof typeof shapes;
-const chunkLength = 180;
 
-export async function landscape(scene: THREE.Scene) {
+
+export async function landscape(scene: THREE.Scene, delivery = false) {
+  const chunkLength = delivery ? 90 : 180;
   const rng = createRng(485);
   const chunks = new Map<number, THREE.Group>();
   const instances = new Map<Shape | Asset, Map<number, Prop[]>>();
@@ -100,6 +102,7 @@ export async function landscape(scene: THREE.Scene) {
     pitch = 0,
     roll = 0,
   ) {
+    if (delivery && !(key in shapes)) return;
     const id = Math.floor(position[2] / chunkLength);
     if (!instances.has(key)) instances.set(key, new Map());
     const byChunk = instances.get(key)!;
@@ -119,8 +122,8 @@ export async function landscape(scene: THREE.Scene) {
   }
 
   const lampSpots: Position[] = [];
-  const snow = createSnowAlbedoTexture(4);
-  snow.repeat.set(1, 1);
+  const snow = delivery ? null : createSnowAlbedoTexture(4);
+  snow?.repeat.set(1,1);
   const snowMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: snow, side: THREE.DoubleSide });
   const racingLine = new THREE.MeshBasicMaterial({
     vertexColors: true,
@@ -129,7 +132,7 @@ export async function landscape(scene: THREE.Scene) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const ice = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const ice = delivery ? snowMat : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const plain = (hex: number) => () => new THREE.Color(hex);
   function addStrip(geometry: THREE.BufferGeometry, material: THREE.Material, z: number) {
     chunk(Math.floor(z / chunkLength)).add(new THREE.Mesh(geometry, material));
@@ -143,8 +146,8 @@ export async function landscape(scene: THREE.Scene) {
       ribbon(
         a,
         b,
-        2,
-        24,
+        delivery ? 3 : 2,
+        delivery ? 16 : 24,
         (z, t) => {
           const x = track(z, t);
           return [roadX(z, x, false), ground(z, x), z];
@@ -156,6 +159,10 @@ export async function landscape(scene: THREE.Scene) {
             new THREE.Color(0x8fb9db),
             0.55 * shadows + 0.42 * (Math.abs(x) / 11) ** 2,
           );
+          if (delivery) {
+            const shade = .19+.16*Math.sin(.12*z+.33*x)+.12*Math.cos(.57*x-.033*z);
+            color.lerp(new THREE.Color(0x678dc3),Math.max(0,shade));
+          }
           const seam = Math.pow(Math.abs(Math.cos(x*0.66 + 0.13*Math.sin(z*0.26) + z*0.045)),14);
           color.lerp(new THREE.Color(0x429dc1),blueIce(z)*(0.93-0.18*seam));
           // Warm pools spilling from the village lamps onto the bank.
@@ -176,8 +183,8 @@ export async function landscape(scene: THREE.Scene) {
       const shelf = ribbon(
         a,
         b,
-        2,
-        10,
+        delivery ? 5 : 2,
+        delivery ? 5 : 10,
         (z, t) => {
           const canyon = windowAt(z, 1290, 2670, 170);
           const edge = side < 0 ? left(z) : HALF;
@@ -207,7 +214,7 @@ export async function landscape(scene: THREE.Scene) {
       );
       addStrip(shelf, ice, a);
     }
-    for (const side of [-1, 1]) {
+    if (!delivery) for (const side of [-1, 1]) {
       addStrip(
         ribbon(
           a,
@@ -232,12 +239,13 @@ export async function landscape(scene: THREE.Scene) {
   ]) {
     for (let z = a; z < b; z += 90) {
       const end = Math.min(z + 90, b);
+      if (delivery && z >= 810 && z < 900) continue;
       addStrip(
         ribbon(
           z,
           end,
-          1,
-          6,
+          delivery ? 3 : 1,
+          delivery ? 2 : 6,
           (s, t) => {
             const x = guide(s) + (t - 0.5) * (bankAt(s) ? 2 : 1.25);
             return [roadX(s, x, false), ground(s, x) + 0.058, s];
@@ -279,6 +287,7 @@ export async function landscape(scene: THREE.Scene) {
   });
   deckMaterial.color.setRGB(4.1, 4.2, 4.6);
   for (const z of jumps) {
+    if (delivery && z === 890) continue;
     const x = guide(z);
     addStrip(
       ribbon(
@@ -366,7 +375,7 @@ export async function landscape(scene: THREE.Scene) {
       else prop('glow', [center(z) + x, y - 0.12, z], [0.13, 0.18, 0.13], 0xffdb73);
     }
   }
-  for (const z of [30, 469, 1290, 2650, 2960, 3380, 3710, 3880, 3924]) bunting(z, 12.7, z === 30 ? 7.2 : 11);
+  for (const z of delivery ? [469,1290,2650,3380] : [30, 469, 1290, 2650, 2960, 3380, 3710, 3880, 3924]) bunting(z, 12.7, z === 30 ? 7.2 : 11);
   // Faceted vault in three galleries. The air corridor stays open above the ramp.
   const glacier = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
   for (const [start,end] of [[2362,2440],[2447,2545],[2552,2632]]) {
@@ -419,6 +428,7 @@ export async function landscape(scene: THREE.Scene) {
       const x = center(z),
         y = altitude(z);
       const canyon = z >= 1300 && z < 2630;
+      if (delivery && !canyon) continue;
       if (z % 12 === 0 && !forkWidth(z)) {
         const pole = x + side * 11.45;
         prop('timber', [pole, y + 2, z], [0.12, 2.4, 0.12], 0x633326);
@@ -475,13 +485,13 @@ export async function landscape(scene: THREE.Scene) {
   model('alpineChalet', -35, 471, 13, Math.PI, altitude(471) - 14);
   model('frozenWaterfall', 25, 1568, 40, -1.42, altitude(1568) - 5);
   model('frozenWaterfall', 26, 1610, 48, -1.45, altitude(1610) - 5);
-  for (const side of [-1, 1]) {
+  if (!delivery) for (const side of [-1, 1]) {
     model('villageLantern', side * 5, 6, 4.5, Math.PI, ground(6, side * 5));
     model('snowyPineHero', side * 9, 10, 10, 0, ground(10, side * 9) - 0.25);
     prop('timber', [center(7) + side * 6.5, ground(7, side * 6.5) + 3.1, 7], [0.52, 7, 0.54], 0x754529);
   }
-  prop('timber', [center(7), altitude(7) + 6.7, 7], [14.4, 0.72, 0.68], 0x764a32);
-  bunting(8, 6.6, 6.6);
+  if (!delivery) prop('timber', [center(7), altitude(7) + 6.7, 7], [14.4, 0.72, 0.68], 0x764a32);
+  if (!delivery) bunting(8, 6.6, 6.6);
   for (let z=120; z<418; z+=14) {
     const x=center(z)-11.8, y=altitude(z);
     prop('timber',[x,y+2,z],[0.14,5,0.14],0x583933);
@@ -519,7 +529,7 @@ export async function landscape(scene: THREE.Scene) {
   bunting(3900, 11.6, 8.5);
 
   const warm = new THREE.MeshBasicMaterial({ color: 0xffd256 });
-  const painted = new THREE.MeshLambertMaterial({ flatShading: true });
+  const painted = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors:delivery });
   await Promise.all(
     [...instances.entries()].map(async ([key, placements]) => {
       const parts: {
@@ -555,6 +565,42 @@ export async function landscape(scene: THREE.Scene) {
     }),
   );
 
+  if (delivery) {
+    // The road and both shoulders share a shader. Bake the static props per
+    // section too, so the ice galleries don't need a draw for each shape.
+    for (const group of chunks.values()) {
+      const terrain: THREE.BufferGeometry[] = [];
+      const props: THREE.BufferGeometry[] = [];
+      const instances: THREE.BufferGeometry[] = [];
+      for (const child of [...group.children]) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        if (child.material === snowMat) {
+          terrain.push(child.geometry);
+          group.remove(child);
+        } else if (child instanceof THREE.InstancedMesh) {
+          for (let i=0; i<child.count; i++) {
+            const m=new THREE.Matrix4(), c=new THREE.Color();
+            child.getMatrixAt(i,m);
+            child.getColorAt(i,c);
+            const g=child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+            g.deleteAttribute('uv');
+            g.applyMatrix4(m);
+            const attr=new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count*3),3);
+            for (let j=0;j<attr.count;j++) attr.setXYZ(j,c.r,c.g,c.b);
+            g.setAttribute('color',attr);
+            props.push(g);
+          }
+          instances.push(child.geometry);
+          group.remove(child);
+          child.dispose();
+        }
+      }
+      if (terrain.length) group.add(new THREE.Mesh(mergeGeometries(terrain),snowMat));
+      if (props.length) group.add(new THREE.Mesh(mergeGeometries(props),painted));
+      for (const g of [...terrain,...props,...instances]) g.dispose();
+    }
+  }
+
   // One GPU batch for all lamp halos. Reveal them in pairs on approach.
   const halos = new THREE.BufferGeometry();
   halos.setAttribute('position', new THREE.Float32BufferAttribute(lampSpots.flat(), 3));
@@ -571,7 +617,7 @@ export async function landscape(scene: THREE.Scene) {
     }),
   );
   scene.add(lampGlow);
-  const sparks = lights.map((z) => {
+  const sparks = (delivery ? [] : lights).map((z) => {
     const group = new THREE.Group();
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.34), warm);
     const ring = new THREE.Mesh(
@@ -588,7 +634,7 @@ export async function landscape(scene: THREE.Scene) {
     const count = Math.min(lampSpots.length, Math.max(0, 2 * Math.ceil((z + 93 - 2680) / 37)));
     halos.setDrawRange(0, count);
     for (const [id, group] of chunks) {
-      group.visible = id * chunkLength < z + 335 && (id + 1) * chunkLength > z - 60;
+      group.visible = id * chunkLength < z + (delivery ? 180 : 335) && (id + 1) * chunkLength > z - (delivery ? 15 : 60);
     }
     sparks.forEach((group, index) => {
       const dz = lights[index] - z;

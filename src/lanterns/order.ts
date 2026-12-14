@@ -6,7 +6,7 @@ const marked = (start: number) => start === 540 || start === 1010 || start === 3
 export function newOrder() {
   return {
     race: newRace(false, false, false), energy: 0, integrity: 100,
-    ice: false, mill: false, arch: false, loop: false, lit: false,
+    ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
     message: '', until: 0,
   };
@@ -40,6 +40,7 @@ export function advance(o: Order, steer: number, held: boolean,
     else if (o.energy >= 30) {
       o.energy -= 30;
       o[t] = true;
+      if (t === 'ice') o.iceTime = r.time;
       effect('boost');
       tell(o, t === 'ice' ? 'Лёд готов!' : t === 'mill' ? 'Завал разбит' : 'Арка открыта!');
     }
@@ -102,12 +103,19 @@ export function cue(o: Order) {
   const t = target(o);
   if (t === 'pine') return 'Держи трос у сосны';
   if (t === 'ice') return o.energy ? 'Заморозь ручей · рампа слева' : 'Брод · держи центр';
-  if (t === 'mill') return 'Слева бесплатно · справа за 30';
+  if (t === 'mill') return o.energy ? 'Слева объезд · справа за 30' : 'Объезд слева ←';
   if (t === 'ring') return 'Держи трос · на мост вправо';
   if (t === 'arch') return 'Открой арку в полёте!';
+  if (o.ice && r.z<890) return 'На лёд влево ←';
+  if (o.mill && r.z<1380) return 'В проём вправо →';
   if (o.until > r.time) return o.message;
+  if (r.z>=450 && r.z<540) return 'Заряди искру на правом борту';
+  if (r.bankReady && marked(bankAt(r.z)?.start ?? -1)) return 'Держи дугу…';
   const bank = bankAt(r.z + 38);
   if (bank && marked(bank.start) && !o.paid.has(bank.start))
     return r.releaseWindow ? 'Отпусти палец!' : bank.side > 0 ? 'Дуга влево ←' : 'Дуга вправо →';
-  return r.z < 450 ? 'Веди пальцем по снегу' : 'Оставь 30 для маяка';
+  if (r.z<260) return 'Веди пальцем по снегу';
+  if (r.z<450) return 'Держись золотого следа на вираже';
+  if (r.z>3390 && !o.energy) return 'Подзарядка у маяка';
+  return 'Оставь 30 для маяка';
 }
