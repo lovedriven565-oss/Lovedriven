@@ -90,7 +90,8 @@ function scarf(parent: THREE.Object3D, color: number) {
   };
 }
 
-export async function buildScene(canvas: HTMLCanvasElement) {
+export async function buildScene(canvas: HTMLCanvasElement,
+  decorate?: (scene: THREE.Scene, sled: THREE.Group) => (r: Race) => void) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -187,6 +188,7 @@ export async function buildScene(canvas: HTMLCanvasElement) {
   const blob = shadow(scene);
   const trailShadow = shadow(scene);
   scene.add(body, kira);
+  const updateOrder = decorate?.(scene, body);
 
   const flame = new THREE.Mesh(
     new THREE.CylinderGeometry(0.093, 0.109, 0.216, 8),
@@ -486,6 +488,10 @@ export async function buildScene(canvas: HTMLCanvasElement) {
     roll = mix(roll, r.phase === 'run' && !reducedMotion.matches ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
     camera.rotateZ(roll);
     sky(camera, z, clock);
+    if (updateOrder) {
+      kira.visible = wake.visible = trailShadow.visible = false;
+      updateOrder(r);
+    }
     renderer.render(scene, camera);
     projected.copy(kira.position);
     projected.y += 2.45;

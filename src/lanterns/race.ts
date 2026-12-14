@@ -173,7 +173,8 @@ export function rival(r: Race) {
   return { x, z, y, high };
 }
 
-export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
+export function tick(r: Race, steer: number, effect: (id: Effect) => void,
+  route?: { ice: boolean; arch: boolean }) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
     if (r.arrival > (r.sprint ? 0.7 : 3.25)) r.phase = 'result';
@@ -234,7 +235,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
-  r.speed += clamp(targetSpeed - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
+  r.speed += clamp(targetSpeed * (route ? .73 : 1) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   r.z += r.speed * STEP;
   if (inChannel) {
     r.foxMeters += r.z - before;
@@ -272,7 +273,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
     r.x *= 1 - STEP * 15 * ease(r.end - 62, r.end - 10, r.z);
   }
   if (before < FORK.decision && r.z >= FORK.decision) {
-    r.high = r.lip === FORK.lip && r.air > 0 && r.x <= -3;
+    r.high = (!route || route.arch) && r.lip === FORK.lip && r.air > 0 && r.x <= -3;
     r.crossed = r.high;
     if (!r.high && r.lip === FORK.lip) {
       r.skid = 0.85;
@@ -287,6 +288,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void) {
   }
 
   for (const lip of jumps) {
+    if (route && lip === 890 && !route.ice) continue;
     if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
       r.lip = lip;
       r.jumpLength = lip === FORK.lip ? 120 : 92;
