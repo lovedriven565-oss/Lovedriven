@@ -1,85 +1,238 @@
 import * as T from 'three';
-import { center, ground, guide, MILL_RAMP, rampHalfWidth, rampHeight } from './course';
+import { createRng } from '../data/gameData';
 import type { Order } from './order';
+import { atmosphere, type Light } from './beacon/light';
+import { freezeFront, iceLine, iceRise, iceWidth, mill, type Route } from './beacon/profile';
+import { grade, pathX, snow } from './beacon/surface';
 
-// The last 24 m share the physical takeoff profile. The approach curves into it.
-export function creek(scene: T.Scene) {
-  const geometry = new T.BufferGeometry();
-  const positions: number[] = [], profile: number[] = [], indices: number[] = [];
-  for (let i = 0; i <= 60; i++) {
-    const z = MILL_RAMP - 60 + i;
-    const bend = Math.max(0, 36 - i) / 36;
-    const lane = guide(MILL_RAMP) - 4 * bend * bend;
-    for (let j = 0; j <= 32; j++) {
-      const x = j - 12;
-      positions.push(center(z) + x, ground(z, Math.min(11, x)) + .12, z);
-      profile.push(x - lane, rampHeight(z, x), i);
-      const n = i * 33 + j;
-      if (i && j) indices.push(n-34, n-1, n, n-34, n, n-33);
+const waterShader=`
+  ${atmosphere}
+  varying vec2 st;
+  varying vec3 world;
+  uniform float wheel,front;
+  varying float lane;
+  void main(){
+    vec2 p=st-vec2(18.,wheel);
+    float t=clock;
+    float ford=1.-smoothstep(2.4,4.,abs(st.x+6.45));
+    float nearWheel=1.-smoothstep(1.,16.,length(p*vec2(.88,.56)));
+    vec2 drift=vec2(t*.079,t*.043);
+    vec3 broad=texture2D(grain,p*.025+drift*.5).rgb;
+    vec3 n=texture2D(grain,p*vec2(.042,.083)+drift+broad.rg*.11).rgb;
+    vec3 m=texture2D(grain,p*vec2(.075,.12)+n.rb*.073+drift*1.35).rgb;
+    vec3 ripples=texture2D(grain,p*vec2(.14,.28)+.025*m.br-drift*.6).rgb;
+    vec3 normal=normalize(vec3(n.b-.45+m.g*.24,1.5,m.r-.4+ripples.g*.42));
+    vec3 eye=normalize(cameraPosition-world);
+    float fresnel=pow(max(0.,1.-abs(dot(eye,normal))),3.);
+    float contact=(1.-smoothstep(.13,2.8,abs(abs(st.x-lane)-3.65)))
+      *smoothstep(-1.,1.8,st.y-wheel+48.)*(1.-smoothstep(-.16,1.6,st.y-front));
+    float sun=pow(max(0.,dot(eye,reflect(normalize(vec3(-.25,-.61,.86)),normal))),32.);
+    float eddy=1.-smoothstep(.2,6.,length(p*vec2(.84,.71)));
+    vec3 c=mix(vec3(.004,.023,.052),vec3(.009,.17,.18),.64*n.b+.32*ripples.r);
+    vec3 pebbles=texture2D(grain,p*.066+ripples.rg*.015).rgb;
+    vec3 gravel=mix(vec3(.12,.19,.23),vec3(.57,.45,.28),pebbles.b*pebbles.g);
+    c=mix(c,gravel,ford*.84);
+    c=mix(c,vec3(.27,.44,.63),fresnel*.66);
+    c*=.39+.65*n.r;
+    c+=vec3(.005,.48,.66)*contact*.76;
+    float light=exp(-abs(p.x+.15*p.y+2.)*.38-abs(p.y)*.038);
+    c+=vec3(1.36,.63,.14)*light*(.25+1.37*fresnel)*m.r;
+    c+=vec3(1.,.86,.66)*sun*.5;
+    float foam=smoothstep(.61,.83,.39*m.r+.32*ripples.b+.29*n.b+eddy*.5+.09*nearWheel);
+    float crest=pow(max(0.,dot(eye,reflect(normalize(vec3(-.27,-.53,.81)),normal*vec3(1.,1.,-1.)))),12.);
+    c+=vec3(.77,.56,.27)*crest*.58;
+    c+=vec3(.65,.78,.88)*smoothstep(.71,.95,ripples.g)*n.b;
+    float threads=1.-smoothstep(.0,.032,abs(.73*m.b+.27*n.b-.65));
+    float spume=smoothstep(.49,.76,ripples.b*.45+n.g*.3+m.b*.25+.16*contact+.14*eddy);
+    float curl=smoothstep(.52,.67,broad.b*.67+m.g*.33)*smoothstep(.44,.65,ripples.b);
+    c=mix(c,vec3(.75,.93,1.),clamp(foam+threads*.83*m.g+spume*.52+curl*.56,0.,1.));
+    gl_FragColor=vec4(air(c,world),1.);
+    #include <colorspace_fragment>
+  }`;
+
+function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
+  const pos:number[]=[],uv:number[]=[],idx:number[]=[],lanes:number[]=[];
+  const cols=20;
+  for(let i=0;i<=43;i++) {
+    for(let j=0;j<=cols;j++) {
+      const x=-13+40*j/cols;
+      const z=mill.start-5+2*i;
+      // The shallow ford and the submerged runner line slope together.
+      const fade=Math.min(1,i/4,(43-i)/5);
+      const y=snow(p,z,x)-.41*(1-fade)+.018;
+      pos.push(pathX(p,z,x),y,z);
+      uv.push(x,z);
+      lanes.push(iceLine(z));
+      const k=i*(cols+1)+j;
+      if(i && j) idx.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);
     }
   }
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('profile', new T.Float32BufferAttribute(profile, 3));
-  geometry.setIndex(indices);
-  const uniforms = { clock: {value: 0}, freeze: {value: 0}, width: {value: rampHalfWidth} };
-  const material = new T.ShaderMaterial({
-    uniforms, side: T.DoubleSide,
-    vertexShader: `
-      attribute vec3 profile;
-      uniform float freeze, clock, width;
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);
+  geo.setAttribute('riverLine',new T.Float32BufferAttribute(lanes,1));
+  return new T.Mesh(geo,new T.ShaderMaterial({
+    uniforms:{...light.uniforms,front,wheel:{value:mill.wheel}},
+    side:T.DoubleSide,
+    vertexShader:`
+      uniform float clock,wheel;
+      attribute float riverLine;
+      varying float lane;
+      varying vec3 world;
       varying vec2 st;
-      varying float front;
       void main(){
-        st=profile.xz;
-        front=freeze-st.y-abs(st.x)*.8;
-        float solid=smoothstep(0.,8.,front);
-        float waves=sin(st.x*2.+clock*4.)*sin(st.y*1.6-clock*3.);
-        vec3 p=position;
-        p.y+=profile.y*solid+.06*waves*(1.-solid*(1.-smoothstep(width,width+1.,abs(st.x))));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        st=uv;
+        lane=riverLine;
+        float wave=sin(st.x*1.17+clock*3.)*sin(st.y*.73+st.x*.81-clock*2.7);
+        float trough=1.-smoothstep(.0,14.,length(st-vec2(18.,wheel)));
+        wave+=sin(st.x*.68-clock*2.7+st.y*.42)*.62;
+        world=position+vec3(0.,wave*(.073+.74*trough)-.084,0.);
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
-    fragmentShader: `
+    fragmentShader:waterShader,
+  }));
+}
+
+// Separate solid slab. Rows intersect the exact centre and both collision
+// edges. Vertical faces expose the thickness above the flowing stream.
+export function iceGeometry(p:Route) {
+  const pos:number[]=[],uv:number[]=[],idx:number[]=[];
+  const section=[-1,-1,-.95,-.86,-.56,0,.56,.86,.95,1,1];
+  const stride=section.length;
+  for(let z=mill.start;z<=mill.lip;z++) {
+    section.forEach((v,j)=>{
+      const x=iceLine(z)+iceWidth*v;
+      const bottom=j===0||j===stride-1;
+      const y=bottom?snow(p,z,x)-.36:grade(p,z)+iceRise(z);
+      const k=pos.length/3;
+      pos.push(pathX(p,z,x),y,z);
+      uv.push(v,bottom?-1:0);
+      if(z>mill.start && j) idx.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
+    });
+  }
+  const end=pos.length/3;
+  const last=end-stride;
+  for(let j=1;j<stride-2;j++) {
+    idx.push(last,last+j,last+j+1);
+  }
+  idx.push(last,end-2,end-1);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);
+  return g;
+}
+
+function ramp(p:Route,light:Light) {
+  return new T.Mesh(iceGeometry(p),new T.ShaderMaterial({
+    uniforms:{...light.uniforms,front:{value:0},lip:{value:mill.lip}},
+    side:T.DoubleSide,
+    vertexShader:`
+      varying vec3 world;
       varying vec2 st;
-      varying float front;
-      uniform float clock, width;
-      float hash(vec2 p){
-        vec3 q=fract(p.xyx*.1031);
-        q+=dot(q,q.yzx+33.33);
-        return fract((q.x+q.y)*q.z);
-      }
-      float noise(vec2 p){
-        vec2 i=floor(p), f=fract(p);
-        f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-                   mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
-      }
       void main(){
-        float grain=noise(st*1.8);
-        float bank=st.y-5.+3.*sin(st.x*.68)+grain;
-        if(bank<0.) discard;
-        vec2 flow=st*vec2(.65,1.3)+vec2(clock*1.7,-clock*2.);
-        float swell=noise(flow+noise(flow*.55)*2.);
-        float froth=smoothstep(.64,.9,swell+.17*grain+.2*(1.-smoothstep(0.,2.,bank)));
-        vec3 water=mix(vec3(.006,.045,.095),vec3(.02,.38,.42),swell);
-        water=mix(water,vec3(.78,.97,1.),froth);
+        world=position;
+        st=uv;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      ${atmosphere}
+      uniform float front,lip;
+      varying vec3 world;
+      varying vec2 st;
+      void main(){
+        float z=world.z;
         float d=abs(st.x);
-        float rim=smoothstep(width-.8,width,d);
-        float vein=1.-smoothstep(.0,.055,abs(noise(st*.85)+grain*.15-.59));
-        float lines=pow(abs(sin(st.x*8.+grain*.5)),18.);
-        vec3 ice=mix(vec3(.015,.39,.62),vec3(.26,.86,1.),noise(st*vec2(2.,.18)));
-        ice+=vec3(.42,.52,.56)*(rim+.5*vein+.26*lines);
-        float edge=front+grain*2.;
-        ice+=1.-smoothstep(2.,9.,edge);
-        float solid=smoothstep(0.,3.,edge)*(1.-smoothstep(width,width+1.,d));
-        gl_FragColor=vec4(mix(water,ice,solid),1.);
+        vec2 uv=vec2(st.x,z);
+        vec3 n=texture2D(grain,uv*vec2(.35,.063)+st.y*.24).rgb;
+        // Identical cut plane to the collision test. Broken crystals live
+        // inside that plane, including while the wave passes the runners.
+        if(z>front) discard;
+        float edge=front-z;
+        vec3 splinter=texture2D(grain,vec2(st.x*2.8+.09*n.b,z*.05+st.y*.54)).rgb;
+        float wall=smoothstep(.0,.036,-st.y);
+        float frost=1.-smoothstep(.005,.042,abs(n.r*.74+splinter.g*.26-.55));
+        float vein=1.-smoothstep(.0,.023,abs(n.b+.21*n.g-.59));
+        float rim=smoothstep(.79,.99,d);
+        float flake=pow(frost,3.)*pow(n.g,2.);
+        vec3 c=mix(vec3(.004,.117,.23),vec3(.04,.57,.72),n.r*.64+splinter.g*.36);
+        float shine=pow(max(0.,1.-abs(dot(normalize(cameraPosition-world),normalize(vec3(.04*(n.b-.5),1.,.165))))),4.);
+        c+=shine*vec3(.04,.32,.47);
+        c+=vec3(.13,.75,.86)*flake;
+        c+=vec3(.17,.21,.23)*pow(max(0.,1.-d),3.)*n.g;
+        c+=vec3(.31,.44,.51)*pow(splinter.b,3.);
+        vec3 depth=mix(vec3(.003,.051,.14),vec3(.015,.66,.72),splinter.r*n.b+.24);
+        depth*=1.+st.y*.72;
+        c=mix(c*.8,depth,wall);
+        float scratch=pow(splinter.g,5.);
+        float facets=pow(n.g,3.);
+        c+=vec3(.32,.68,.78)*(frost*.67+vein*.48)*n.g;
+        c+=vec3(.23,.41,.42)*scratch+vec3(.21,.32,.28)*facets;
+        c+=vec3(.26,1.02,1.3)*rim*(.47+n.b)*(1.-wall);
+        float twin=1.-smoothstep(.009,.042+fwidth(d),abs(d-.145));
+        c+=vec3(.16,.36,.38)*twin*splinter.g;
+        c+=vec3(.38,.84,.9)*smoothstep(.92,.983,d)*(1.-wall)*(.13+.74*scratch);
+        float lipMark=1.-smoothstep(.22,.96,lip-z);
+        float wave=(1.-step(lip,front))*(1.-smoothstep(.08,5.6,edge*(1.+d*d)-n.b*1.7));
+        c+=vec3(.78,1.,1.)*(lipMark+wave*1.82)*(1.-wall*.75);
+        gl_FragColor=vec4(air(c,world),1.);
         #include <colorspace_fragment>
       }`
-  });
-  const mesh = new T.Mesh(geometry, material);
-  scene.add(mesh);
-  return (o: Order) => {
-    mesh.visible = o.race.z > 640 && o.race.z < 920;
-    uniforms.clock.value = o.race.time;
-    uniforms.freeze.value = o.ice ? Math.min(76, (o.race.time - o.iceTime) * 170) : 0;
+  }));
+}
+
+function spray(p:Route,light:Light) {
+  const g=new T.BufferGeometry();
+  const rng=createRng(9834);
+  const offsets=new T.BufferAttribute(new Float32Array(304*3),3);
+  for(let i=0;i<offsets.count;i++) offsets.setXYZ(i,rng(),rng(),rng());
+  g.setAttribute('position',offsets);
+  const points=new T.Points(g,new T.ShaderMaterial({
+    uniforms:{...light.uniforms,source:{value:new T.Vector3(pathX(p,mill.wheel,17.4),grade(p,mill.wheel),mill.wheel)},
+      burst:{value:new T.Vector3()},growing:{value:0}},
+    transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform vec3 source,burst;
+      uniform float clock,growing;
+      varying float alpha;
+      void main(){
+        float u=fract(position.x+clock*1.32);
+        float size=position.y;
+        vec3 pos=source+vec3(2.-u*position.z*8.,(4.*u*(1.-u))*(.36+3.06*size),(position.x-.5)*8.+u*2.);
+        alpha=(1.-u)*.88;
+        if(position.z<.36){
+          pos=burst+vec3((position.x-.5)*7.4,2.7*size*(1.-u),-4.1*u);
+          alpha*=growing;
+        }
+        vec4 mv=modelViewMatrix*vec4(pos,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((111.+size*183.)/-mv.z,1.,19.);
+      }`,
+    fragmentShader:`
+      varying float alpha;
+      void main(){
+        float a=1.-smoothstep(.08,.5,length(gl_PointCoord-.5));
+        gl_FragColor=vec4(.86,.99,1.,alpha*a);
+      }`
+  }));
+  points.frustumCulled=false;
+  return points;
+}
+
+export function creek(scene:T.Scene,p:Route,light:Light) {
+  const group=new T.Group();
+  const slab=ramp(p,light), droplets=spray(p,light);
+  group.add(runningWater(p,light,slab.material.uniforms.front),slab,droplets);
+  scene.add(group);
+  return (o:Order,reduced:boolean)=>{
+    group.visible=o.race.z>mill.start-230 && o.race.z<mill.lip+38;
+    if(!group.visible) return;
+    const z=freezeFront(o.race.time-o.iceTime);
+    slab.visible=o.ice;
+    slab.material.uniforms.front.value=o.ice?z:0;
+    droplets.material.uniforms.burst.value.set(pathX(p,z,iceLine(z)),grade(p,z)+iceRise(z),z);
+    droplets.material.uniforms.growing.value=o.ice && z<mill.lip?1:0;
+    droplets.visible=!reduced;
   };
 }

@@ -29,7 +29,7 @@ export const GLB_ASSET_PATHS = {
 type SharedGltfLoader = InstanceType<typeof import('three/addons/loaders/GLTFLoader.js').GLTFLoader>;
 let sharedLoaderPromise: Promise<SharedGltfLoader> | null = null;
 
-function getSharedGltfLoader(): Promise<SharedGltfLoader> {
+export function getSharedGltfLoader(): Promise<SharedGltfLoader> {
   sharedLoaderPromise ??= Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
@@ -95,11 +95,11 @@ export interface NormalizedGlbScene {
 
 export async function loadNormalizedGlbScene(
   url: string,
-  targetHeight: number
+  targetHeight: number,
+  optional = true
 ): Promise<NormalizedGlbScene | null> {
   try {
-    const probe = await fetch(url, { method: 'HEAD' });
-    if (!probe.ok) return null;
+    if (optional && !(await fetch(url, { method: 'HEAD' })).ok) return null;
 
     const loader = await getSharedGltfLoader();
     const gltf = await loader.loadAsync(url);

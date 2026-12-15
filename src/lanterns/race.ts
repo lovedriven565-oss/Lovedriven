@@ -1,3 +1,6 @@
+import { freezeFront, iceLine, iceWidth, mill, routes, type Variant } from './beacon/profile';
+import { circumference, loopPose } from './beacon/loop';
+import { flightY, split, surface } from './beacon/surface';
 import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
   blueIce, foxChannel, windowAt,
@@ -8,12 +11,10 @@ import {
   FORK,
   forkWidth,
   guide,
-  ground,
   jumps,
   lights,
   limitX,
   mix,
-  MILL_RAMP,
   rampHalfWidth,
   roadY,
   SPRINT,
@@ -34,7 +35,9 @@ export type Effect =
   | 'finish'
   | 'bridge'
   | 'canyon'
-  | 'village';
+  | 'village'
+  | 'warning'
+  | 'dodge';
 export const sprintTime = 14.1;
 export const kiraTime = 63.2;
 export const TEAM_GOAL = 3;
@@ -79,6 +82,12 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     x: 0,
     vx: 0,
     speed: sprint ? 57 : 0,
+    variant: null as Variant | null,
+    upper: false,
+    detour: 0,
+    fallDepth: 0,
+    onIce: false,
+    launchY: 0,
     ford: false,
     air: 0,
     jumpLength: 0,
@@ -139,7 +148,12 @@ export function action(r: Race, effect: (id: Effect) => void) {
 }
 
 export function riderY(r: Race) {
-  if (!r.air && r.ford) return ground(r.z,r.x);
+  if (r.variant) {
+    const p = routes[r.variant];
+    if (r.detour) return loopPose(p,r.detour,r.x).y;
+    return r.air ? flightY(p,r.lip,r.jumpLength,r.launchY,r.z,r.x,r.high)-r.fallDepth
+      : surface(p,r.z,r.x,r.high,r.upper,r.onIce);
+  }
   if (!r.air) return roadY(r.z, r.x, r.high);
   const progress = clamp((r.z - r.lip) / r.jumpLength, 0, 1);
   const height = r.lip === FORK.lip ? 8 : 6;
@@ -178,7 +192,7 @@ export function rival(r: Race) {
 }
 
 export function tick(r: Race, steer: number, effect: (id: Effect) => void,
-  route?: { ice: boolean; arch: boolean; mill: boolean }) {
+  route?: { ice: boolean; iceTime: number; arch: boolean; mill: boolean }) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
     if (r.arrival > (r.sprint ? 0.7 : 3.25)) r.phase = 'result';
@@ -187,8 +201,13 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   if (r.phase !== 'run') return;
   r.time += STEP;
   const before = r.z;
-  const bank = bankAt(r.z);
-  const onLine = Math.abs(r.x - guide(r.z)) < 1.6 && !r.air;
+  const p = r.variant && routes[r.variant];
+  const bank = p ? p.bank(r.z) : bankAt(r.z);
+  const mark = p ? p.survey(r.z) : r.z;
+  const fork = p ? p.fork : FORK;
+  const line = p ? p.line : guide;
+  const track=p && route ? p.runnerLine(r.z, r.z<p.yard.split?route.mill:r.upper, r.high) : line(r.z);
+  const onLine = Math.abs(r.x - track) < 1.6 && !r.air;
   r.boost = Math.max(0, r.boost - STEP);
   r.skid = Math.max(0, r.skid - STEP);
   r.charge = Math.min(1, r.charge + STEP * (onLine ? 0.068 : 0.006));
@@ -228,10 +247,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     r.releaseWindow = false;
   }
 
-  const branchBonus = (r.high ? 9 : -9) * forkWidth(r.z);
-  const ice = blueIce(r.z);
-  const descent = windowAt(r.z, 211, 445, 83) + windowAt(r.z, 3450, 3680, 84);
-  const inChannel = foxChannel(r.z,r.x) > 0.6 && !r.air;
+  const branchBonus = (r.high ? 9 : -9) * (p ? split(p,r.z) : forkWidth(r.z));
+  const ice = blueIce(mark);
+  const descent = windowAt(mark, 211, 445, 83) + windowAt(mark, 3450, 3680, 84);
+  const inChannel = !p && foxChannel(r.z,r.x) > 0.6 && !r.air;
   const targetSpeed =
     56 + 13 * descent + 9 * ice + (inChannel ? 18 : 0) +
     (onLine ? 8 : 0) +
@@ -239,9 +258,15 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
-  r.speed += clamp(targetSpeed * (route ? .73 : 1) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
-  r.z += r.speed * STEP;
-  r.ford = !!route && !route.ice && r.z >= MILL_RAMP - 24 && r.z <= MILL_RAMP;
+  r.speed += clamp((r.detour ? 35 : targetSpeed * (route ? .73 : 1)) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
+  if (r.detour > 0) {
+    r.detour+=r.speed*STEP;
+    if (r.detour>=circumference) {
+      r.z+=r.detour-circumference;
+      r.detour=0;
+    }
+  } else r.z += r.speed * STEP;
+
   if (inChannel) {
     r.foxMeters += r.z - before;
     if (!r.foundFox && r.foxMeters >= 78) {
@@ -274,29 +299,60 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     effect('carve');
   }
   // Funnel both sides through the centre of the finish arch and into the reunion.
-  if (!r.sprint && r.z > r.end - 62) {
+  if (r.detour) {
+    r.x=clamp(r.x,-6.8,6.8);
+    r.x*=1-STEP*12*ease(circumference-36,circumference-4,r.detour);
+  } else if (p && r.z>r.end-100) {
+    // Both the return loop and the contact posts start on this tangent.
+    r.x*=1-STEP*12*ease(r.end-100,r.end-68,r.z);
+  } else if (!r.sprint && r.z > r.end - 62) {
     r.x *= 1 - STEP * 15 * ease(r.end - 62, r.end - 10, r.z);
   }
-  if (before < FORK.decision && r.z >= FORK.decision) {
-    r.high = (!route || route.arch) && r.lip === FORK.lip && r.air > 0 && r.x <= -3;
+  if (before < fork.decision && r.z >= fork.decision) {
+    r.high = (!route || route.arch) && r.lip === fork.lip && r.air > 0 && r.x <= -3;
     r.crossed = r.high;
-    if (!r.high && r.lip === FORK.lip) {
+    if (!r.high && r.lip === fork.lip) {
       r.skid = 0.85;
       notice(r, 'Нижняя тропа');
     }
   }
-  if (r.z >= FORK.merge) r.high = false;
-  const allowed = limitX(r.z, r.x, r.high);
+  if (r.z >= fork.merge) r.high = false;
+  if (p && route && before < p.yard.split && r.z >= p.yard.split) {
+    r.upper = route.mill && r.x < 0;
+  }
+  if (p && r.z >= p.yard.merge) r.upper = false;
+  const allowed = !p ? limitX(r.z, r.x, r.high)
+    : r.high ? clamp(r.x,-10,-3)
+    : r.upper ? clamp(r.x,-10.5,-1)
+    : r.z >= p.yard.split && r.z < p.yard.merge
+      ? clamp(r.x,-10.5+11.5*ease(p.yard.split,p.yard.gate,r.z),10.5)
+    : clamp(r.x,-10.5+10*split(p,r.z),10.5);
   if (allowed !== r.x) {
     r.vx = 0;
     r.x = allowed;
   }
 
-  for (const lip of jumps) {
-    if (route && ((lip === MILL_RAMP && !route.ice) || (lip === 1380 && !route.mill))) continue;
-    if (before < lip && r.z >= lip && Math.abs(r.x - guide(lip)) <= rampHalfWidth) {
+  if (p && route) {
+    const sample = Math.min(mill.lip,r.z);
+    const frozen = route.ice && sample <= freezeFront(r.time-route.iceTime);
+    const inside = r.z >= mill.start && before < mill.lip;
+    // Once the deck rises, the raised edge keeps the runners on their chosen
+    // side. This avoids snapping up onto a wall when steering in from the ford.
+    if (inside && frozen && before >= mill.lip-24) {
+      const lane = iceLine(sample);
+      if (r.onIce) r.x = clamp(r.x,lane-iceWidth+.08,lane+iceWidth-.08);
+      else if (Math.abs(r.x-lane) <= iceWidth) r.x = lane + Math.sign(r.x-lane || -1)*(iceWidth+.01);
+    }
+    r.onIce = inside && frozen && Math.abs(r.x-iceLine(sample)) <= iceWidth;
+    r.ford = inside && !r.onIce;
+  }
+  for (const lip of p ? p.ramps : jumps) {
+    if (before >= lip || r.z < lip) continue;
+    if (p && lip === p.yard.gate) continue;
+    if (p && lip === mill.lip ? r.onIce : Math.abs(r.x - line(lip)) <= rampHalfWidth) {
+      if (p) r.launchY = surface(p,lip,r.x,false,false,r.onIce);
       r.lip = lip;
-      r.jumpLength = lip === FORK.lip ? 120 : 92;
+      r.jumpLength = lip === fork.lip ? 120 : 92;
       r.brace = false;
       r.air = STEP;
       r.spin = 0;
@@ -357,15 +413,16 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
       r.streak = 0;
     }
   }
-  lights.forEach((z, i) => {
+  if (!p) lights.forEach((z, i) => {
     if (before < z && r.z >= z && Math.abs(r.x - guide(z)) < 2.1 && !r.air) {
       r.earned.add(i);
       r.charge = Math.min(1, r.charge + 0.09);
       effect('spark');
     }
   });
-  if (before < 1325 && r.z >= 1325) effect('canyon');
-  if (before < 2650 && r.z >= 2650) effect('village');
+  const canyon=p?p.stages[4].start:1325, village=p?p.stages[8].start:2650;
+  if (before < canyon && r.z >= canyon) effect('canyon');
+  if (before < village && r.z >= village) effect('village');
   if (before < SPRINT.start && r.z >= SPRINT.start) r.segmentStart = r.time;
   if (before < SPRINT.end && r.z >= SPRINT.end) r.split = r.time - r.segmentStart;
   if (r.z >= r.end) {

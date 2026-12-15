@@ -25,3 +25,59 @@
   .delivery footer .lt-primary {min-height:42px}
   .delivery footer {gap:0;bottom:6px}
 }
+.delivery {--top:max(15px,env(safe-area-inset-top),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px));--bottom:max(15px,env(safe-area-inset-bottom),calc(var(--tg-safe-area-inset-bottom,0px) + 10px));touch-action:none;user-select:none;-webkit-user-select:none}
+.delivery .lt-tools {gap:6px;right:13px}
+.delivery .lt-tools svg {width:19px}
+.delivery .lt-status {min-width:0;left:13px}
+.delivery .lt-velocity {font-size:12px;left:13px;background:#0a1f3bdd;pointer-events:none}
+.delivery .lt-velocity span {padding-left:7px;border-left:1px solid #ffffff47;font-weight:600;color:#d9ecff}
+.delivery .lt-action:disabled {cursor:default;opacity:.72}
+.delivery .lt-action {touch-action:none;right:15px;box-shadow:0 3px 20px #021b3b40}
+.delivery .lt-action.lt-live {box-shadow:0 0 0 4px #ffae3033,0 6px 21px #8f370747}
+.delivery.lt-ready .lt-shade {background:linear-gradient(#071731ed, #172c4dab 13%,transparent 34%,transparent 60%,#0b2145e6 82%,#071631)}
+.delivery .distances {display:flex;gap:4px;padding:4px;background:#071932ce;border:1px solid #ffffff38;border-radius:16px}
+.delivery .distances button {flex:1 1 50%;min-height:37px;box-shadow:none;background:none;border:0;border-radius:12px;font-size:clamp(11px,3.3vw,14px)}
+.delivery .distances [aria-pressed=true] {background:#fff3d4;color:#2c2732}
+.delivery .lt-modal section {max-height:calc(100dvh - var(--top) - var(--bottom));overflow-y:auto;gap:10px;padding:22px;border:1px solid #d4e5fc44}
+.delivery .lt-modal h2 {font-size:clamp(25px,7vw,34px);line-height:1.04}
+.delivery .lt-modal .lt-other {min-height:40px}
+.delivery .receipt-head {text-transform:uppercase;letter-spacing:.17em;font-size:11px;color:#ffdb8d}
+.delivery .receipt-time {font-size:30px;color:#fff4d2;font-weight:900;line-height:1.25}
+.delivery .receipt-time small {font-size:13px;color:#74e9ff;display:block;font-weight:650}
+.delivery .receipt-route {color:#b4d7f0;font-size:13px}
+.delivery .postal {display:flex;justify-content:space-between;margin:6px 0}
+.delivery .postal div {display:grid;place-items:center;gap:6px;align-content:center;width:23%;aspect-ratio:.96;border:2px dashed #7b8fa8;border-radius:10px;color:#94abc2;font-size:10px}
+.delivery .postal .stamped {color:#ffe8b5;border-color:#ffc356;background:#ffc35619}
+.delivery .next-stamp {font-size:13px;color:#d6e8fe;margin-bottom:7px}
+@media (max-height:715px){
+  .delivery footer{bottom:var(--bottom);gap:4px}
+  .delivery footer .lt-primary {min-height:47px;font-size:17px}
+  .delivery footer .lt-other {min-height:30px}
+  .delivery .lt-tip{top:calc(var(--top) + 66px)}
+  .delivery .distances button {min-height:30px}
+  .delivery header{top:var(--top)}
+}
+@media (max-width:355px){
+  .delivery .lt-velocity span {display:none}
+  .delivery .lt-action {width:78px;height:78px}
+}
+.delivery .fall-shade {position:absolute;inset:0;background:#061125;pointer-events:none}
+.delivery .bank-charge {height:3px;transform-origin:left center;border-radius:4px;background:#ffe291;box-shadow:0 0 6px #ffbc37}
+.delivery .lt-modal {touch-action:pan-y}
+.delivery .lt-modal section {touch-action:pan-y;overscroll-behavior:contain}
+.delivery .postal .fresh {border-style:solid;box-shadow:0 0 12px #f7af3126}
+@media (max-height:680px) {
+  .delivery .lt-modal section {padding:14px;gap:6px}
+  .delivery .lt-modal h2 {margin:4px 0}
+  .delivery .lt-modal .lt-primary {min-height:44px}
+  .delivery .lt-modal .lt-other {min-height:35px}
+}
+.delivery .postal div {width:18.6%;font-size:clamp(8px,2.52vw,10px);min-height:56px}
+.delivery .lt-tip.avoid {background:#8c2419ee;border-color:#ffc9a3;color:#fff4db}
+.delivery .lt-tip.safe {background:#064257ed;border-color:#81f7ff;color:#dcffff}
+.delivery .lt-tip i {display:block;height:3px;margin-top:5px;border-radius:4px;background:currentColor;transform-origin:left center}
+.delivery .lt-velocity.critical {color:#ffd7b1;background:#7c211c}
+.delivery .bruise {position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 66px 10px #df361ad1}
+@media (prefers-reduced-motion: reduce){
+  .delivery .bruise {box-shadow:inset 0 0 12px #df361a}
+}

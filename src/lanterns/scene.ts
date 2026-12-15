@@ -1,3 +1,8 @@
+import { courierScarf } from './beacon/scarf';
+import { loopPose } from './beacon/loop';
+import { routes } from './beacon/profile';
+import { axis, grade as elevation, pathX, snow, surface } from './beacon/surface';
+import type { decorateOrder } from './orderView';
 import type { Pose } from './duel';
 import { gateView } from './gateView';
 import * as THREE from 'three';
@@ -48,6 +53,7 @@ function snowSpray(scene: THREE.Scene) {
   scene.add(points);
   const seeds = Array.from({ length: count }, () => [rng(), rng(), rng()]);
   return (r: Race, t: number, pos: THREE.Vector3) => {
+    const yaw=r.variant && r.detour ? loopPose(routes[r.variant],r.detour,r.x).yaw : 0;
     seeds.forEach(([a, b, c], i) => {
       if (i < 345) {
         particles[i * 3] = pos.x + 42 * (b - 0.5) + Math.sin(t + c * 100);
@@ -55,10 +61,16 @@ function snowSpray(scene: THREE.Scene) {
         particles[i * 3 + 2] = pos.z + ((c * 47 - (r.z % 47) + 47) % 47) - 5;
       } else {
         const p = (t * 3 + c) % 1;
-        const force = 0.5 + Math.abs(r.vx) / 12 + r.pressure * 0.75 + r.pulse;
+        const force = (r.ford ? 1.36 : .5) + Math.abs(r.vx) / 12 + r.pressure * 0.75 + r.pulse;
         particles[i * 3] = pos.x + (a > 0.5 ? 1 : -1) * (0.46 + p * b * force);
         particles[i * 3 + 1] = pos.y + Math.sin(p * Math.PI) * b * force + 0.17;
         particles[i * 3 + 2] = pos.z - 1 - p * 3;
+        if (yaw) {
+          const dx=particles[i*3]-pos.x;
+          const dz=particles[i*3+2]-pos.z;
+          particles[i*3]=pos.x+Math.cos(yaw)*dx+Math.sin(yaw)*dz;
+          particles[i*3+2]=pos.z+Math.cos(yaw)*dz-Math.sin(yaw)*dx;
+        }
         if (r.air || r.phase !== 'run') particles[i * 3 + 1] -= 100;
       }
     });
@@ -81,9 +93,9 @@ function scarf(parent: THREE.Object3D, color: number) {
       const u = i / 12;
       const y = u * (-0.73 + wind * 0.85) + 0.078 * Math.sin(u * 8 - time * 12) * u;
       const z = -u * (0.42 + wind * 1.22);
-      const x = u * 0.32 + u * 0.19 * Math.sin(u * 5 - time * 8);
-      attr.setXYZ(2 * i, x - 0.105, y, z);
-      attr.setXYZ(2 * i + 1, x + 0.105, y, z);
+      const x = u * .32 + u * 0.19 * Math.sin(u * 5 - time * 8);
+      attr.setXYZ(2 * i, x - .105, y, z);
+      attr.setXYZ(2 * i + 1, x + .105, y, z);
     }
     attr.needsUpdate = true;
     mesh.geometry.computeVertexNormals();
@@ -91,7 +103,7 @@ function scarf(parent: THREE.Object3D, color: number) {
 }
 
 export async function buildScene(canvas: HTMLCanvasElement,
-  decorate?: (scene: THREE.Scene, sled: THREE.Group) => (r: Race) => void) {
+  decorate?: ReturnType<typeof decorateOrder>) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -101,17 +113,21 @@ export async function buildScene(canvas: HTMLCanvasElement,
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xe4effc, 0.0053);
   const camera = new THREE.PerspectiveCamera(63, 1, 0.12, 1050);
+  let resolution=1, elapsed=0, samples=0;
   const resize = () => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(2020000 / (w * h))));
+    const maxPixels=decorate?1250000:2020000;
+    const native=Math.min(devicePixelRatio,2,Math.sqrt(maxPixels/(w*h)));
+    renderer.setPixelRatio(decorate?Math.max(Math.min(native,1),native*resolution):native);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   resize();
-  const sky = alpineSky(scene);
+  const body = new THREE.Group();
+  const sky = decorate ? undefined : alpineSky(scene);
   const sun = new THREE.DirectionalLight(0xffe4b9, 2.1);
   sun.position.set(-34, 47, 20);
   const fill = new THREE.DirectionalLight(0xfff7f2, 1.45);
@@ -120,15 +136,20 @@ export async function buildScene(canvas: HTMLCanvasElement,
   const ambient = new THREE.HemisphereLight(0xc1e9ff, 0x80587e, 1.53);
   scene.add(ambient, sun);
   const load = (key: keyof typeof GLB_ASSET_PATHS, h: number) =>
-    loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h);
-  const [world, sled, rider, fox, resident, lantern] = await Promise.all([
-    landscape(scene,!!decorate),
+    loadNormalizedGlbScene(GLB_ASSET_PATHS[key], h, !decorate);
+  const [world, sled, rider, fox, resident, lantern, stage] = await Promise.all([
+    decorate ? undefined : landscape(scene),
     load('sledHero', 1),
     load('heroRider', 1.3),
     load('snowFoxMascot', 0.93),
     load('villageSpectator', 1.85),
-    load('villageLantern', 3.25),
-  ]);
+    decorate ? null : load('villageLantern', 3.25),
+    decorate?.(scene,body),
+  ]).catch(error=>{
+    disposeGlbObject(scene);
+    renderer.dispose();
+    throw error;
+  });
   const hero = new THREE.Group();
   const mixers: THREE.AnimationMixer[] = [];
   if (sled && rider) {
@@ -147,10 +168,10 @@ export async function buildScene(canvas: HTMLCanvasElement,
     mixer.clipAction(clip).play();
     mixers.push(mixer);
   }
-  const kira = clone(hero);
+  const kira = decorate ? new THREE.Group() : clone(hero);
   if (rider && sled) {
     playFirst(rider.object, rider.animations[0]);
-    playFirst(kira.children[1], rider.animations[0]);
+    if (!decorate) playFirst(kira.children[1], rider.animations[0]);
   }
   const kiraMaterials: THREE.Material[] = [];
   kira.traverse((obj) => {
@@ -177,9 +198,8 @@ export async function buildScene(canvas: HTMLCanvasElement,
   wake.frustumCulled = false;
   scene.add(wake);
   const wakeVertices = wake.geometry.getAttribute('position');
-  const heroScarf = scarf(hero, 0xec381d);
-  const kiraScarf = scarf(kira, 0x00ffef);
-  const body = new THREE.Group();
+  const heroScarf = decorate ? courierScarf(hero) : scarf(hero, 0xec381d);
+  const kiraScarf = decorate ? null : scarf(kira, 0x00ffef);
   const pivot = new THREE.Group();
   pivot.position.y = 0.8;
   hero.position.y = -0.8;
@@ -187,8 +207,10 @@ export async function buildScene(canvas: HTMLCanvasElement,
   body.add(pivot);
   const blob = shadow(scene);
   const trailShadow = shadow(scene);
+  const keeperShadow=resident && decorate ? shadow(scene) : null;
+  keeperShadow?.scale.set(.54,1,.43);
   scene.add(body, kira);
-  const updateOrder = decorate?.(scene, body);
+
 
   const flame = new THREE.Mesh(
     new THREE.CylinderGeometry(0.093, 0.109, 0.216, 8),
@@ -223,6 +245,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
   glowLine.frustumCulled = false;
+  glowLine.visible = false;
   scene.add(glowLine);
   const from = new THREE.Vector3(), to = new THREE.Vector3();
   const lanternLight = new THREE.PointLight(0xff8420, 1.9, 3);
@@ -251,6 +274,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   const sparks = new THREE.BufferAttribute(new Float32Array(96 * 3), 3);
   embers.setAttribute('position', sparks);
   const trail = new THREE.Points(embers, new THREE.PointsMaterial({
+    map:decorate ? glow.map : null,
     color: 0xff951d, size: 0.13, transparent: true, depthWrite: false,
   }));
   trail.frustumCulled = false;
@@ -289,7 +313,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   scene.add(foxBody);
   const foxBlob = shadow(scene);
   foxBlob.scale.setScalar(0.56);
-  const drawGates = gateView(scene);
+  const drawGates = decorate ? undefined : gateView(scene);
   const spray = snowSpray(scene);
   const highFog = new THREE.Color(decorate ? 0xffe2c9 : 0xc9e1ef),
     coldFog = new THREE.Color(0x537da1),
@@ -305,16 +329,35 @@ export async function buildScene(canvas: HTMLCanvasElement,
   let lastZ = -1;
   function render(r: Race, dt: number, lit: boolean, friend?: Pose) {
     clock += dt;
+    // Keep physics at 120 Hz. Only the backing buffer adapts to a busy
+    // mobile GPU. Use a slow recovery threshold to avoid resize oscillation.
+    if(stage && devicePixelRatio>1 && r.phase==='run' && dt>0 && dt<.15){
+      elapsed+=dt;
+      samples++;
+      if(elapsed>=2){
+        const fps=samples/elapsed;
+        const next=clamp(resolution+(fps<28 ? -.125 : fps>56 ? .0625 : 0),.5,1);
+        if(next!==resolution){ resolution=next; resize(); }
+        elapsed=samples=0;
+      }
+    }
     const { z, x, high } = r;
+    const profile=r.variant?routes[r.variant]:null;
+    const mark=profile?profile.survey(z):z;
+    const cx=profile?(at:number)=>axis(profile,at):center;
+    const cy=profile?(at:number)=>elevation(profile,at):altitude;
+    const trackX=profile?(at:number,dx:number,upper:boolean)=>pathX(profile,at,dx,upper):roadX;
+    const trackY=profile?(at:number,dx:number,upper:boolean)=>surface(profile,at,dx,upper,r.upper,r.onIce):roadY;
+    const floor=profile?(at:number,dx:number)=>snow(profile,at,dx):ground;
     const ready = r.phase === 'ready';
     const arrived = r.phase === 'arrival' || r.phase === 'result';
     const ending = arrived && !r.sprint ? ease(0.1, 2.5, r.arrival) : 0;
     const runningStart = ready ? 0 : ease(0, 1.2, r.time);
-    const daylight = 1 - ease(2380, 3470, z);
+    const daylight = 1 - ease(2380, 3470, mark);
     mist.visible = !decorate && z<530;
     mist.position.x = Math.sin(clock*0.16)*6;
-    const cave = grotto(z);
-    const canyon = windowAt(z, 1230, 2690, 210);
+    const cave = grotto(mark);
+    const canyon = windowAt(mark, 1230, 2690, 210);
     scene
       .fog!.color.copy(highFog)
       .lerp(coldFog, canyon)
@@ -324,79 +367,93 @@ export async function buildScene(canvas: HTMLCanvasElement,
     ambient.intensity = 1.02 + 0.64 * daylight - 0.88*cave;
     sun.color.setRGB(1, 0.56 + 0.32 * daylight, 0.31 + 0.4 * daylight);
     ambient.color.setRGB(0.49, 0.69 + 0.12 * daylight, 1);
-    const px = roadX(z, x, high),
+    const loop=profile && r.detour ? loopPose(profile,r.detour,x) : null;
+    const px = loop?.x ?? trackX(z, x, high),
       py = riderY(r);
 
-    trail.visible = r.phase === 'run' && (r.boost > 0 || r.surge > 0);
+    trail.visible = !loop && (!stage || !reducedMotion.matches) && r.phase === 'run' && (r.boost > 0 || r.surge > 0);
     if (trail.visible) {
-      trail.material.size = r.surge > 0 ? 0.18 : 0.11;
+      trail.material.size = stage ? .07 : r.surge > 0 ? 0.18 : 0.11;
       for (let i=0; i<sparks.count; i++) {
         const a = (clock*2.7 + i*0.618) % 1;
         const dz = 1 + 6*a;
         const dx = (i%2 ? 1 : -1)*(0.43 + a*(0.65+0.45*Math.sin(i)));
-        const y = r.air ? py : roadY(z-dz,x,high);
-        sparks.setXYZ(i,roadX(z-dz,x,high)+dx-r.vx*a*0.12,y+0.2+a*(0.95+Math.sin(7*i)),z-dz);
+        const y = r.air ? py : trackY(z-dz,x,high);
+        sparks.setXYZ(i,trackX(z-dz,x,high)+dx-r.vx*a*0.12,y+0.2+a*(0.95+Math.sin(7*i)),z-dz);
       }
       sparks.needsUpdate = true;
     }
     const pitchX = high || r.air ? 0 : x;
-    const tangent = Math.atan2(center(z + 3) - center(z - 3), 6);
-    const slope = Math.atan2(altitude(z - 3) - altitude(z + 3), 6);
-    const bank = Math.atan2(ground(z, pitchX + 0.2) - ground(z, pitchX - 0.2), 0.4);
+    const tangent = loop?.yaw ?? (profile
+      ? Math.atan2(trackX(z+3,0,high)-trackX(z-3,0,high),6)
+      : Math.atan2(cx(z+3)-cx(z-3),6));
+    let slope = Math.atan2(cy(z - 3) - cy(z + 3), 6);
+    if (profile && r.onIce && !r.air) {
+      slope = Math.atan2(trackY(z-1,x,high)-py,1);
+    } else if (profile && r.air) {
+      slope += .22 * (2*(z-r.lip)/r.jumpLength-1);
+    } else if (profile && r.upper) {
+      slope = Math.atan2(trackY(z-1,x,high)-trackY(z+1,x,high),2);
+    }
+    if(loop) slope=loop.pitch;
+    const bank = r.onIce || loop ? 0 : Math.atan2(floor(z, pitchX + 0.2) - floor(z, pitchX - 0.2), 0.4);
     const bite = r.classic || r.air || arrived ? 0 : r.edge - r.vx / 19;
-    const lean = clamp(bank * 0.6 - r.vx * 0.016 - bite * 0.14, -0.62, 0.62);
+    const lean = clamp(bank * (stage ? .47 : .6) - r.vx * 0.016 - bite * 0.14, -0.62, 0.62);
     const flare = r.phase === 'run' ? r.pressure * 0.6 + r.pulse * 1.6 + r.surge : 0;
     torch.scale.setScalar(0.81 + flare);
     lanternLight.intensity = 1.9 + flare * 4 + 8*cave;
     const kick = reducedMotion.matches || arrived ? 0 : Math.max(r.pulse, Math.min(1, r.surge));
-    body.position.set(px, py + 0.045, z);
+    body.position.set(px, py + 0.045, loop?.z??z);
     body.rotation.set(slope, tangent + r.vx * 0.013 + bite * 0.09, lean, 'YXZ');
     pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
-    blob.position.set(px, (r.ford ? ground(z,x) : roadY(z,x,high)) + 0.095, z);
+    blob.position.set(px, (loop?.y??trackY(z,x,high)) + 0.095, loop?.z??z);
     blob.rotation.set(slope, tangent, bank, 'YXZ');
     blob.material.opacity = r.air ? 0.26 : 0.68;
-    const opponent = friend ?? rival(r);
-    kira.position.set(roadX(opponent.z, opponent.x, opponent.high), opponent.y + 0.08, opponent.z);
-    kira.rotation.set(
-      0.15 + (friend?.spin ?? 0)*Math.PI*2,
-      Math.atan2(center(opponent.z + 2) - center(opponent.z - 2), 4),
-      -opponent.x * 0.025,
-      'YXZ',
-    );
-    const gap = opponent.z - z;
-    kira.visible = !arrived && (!ready || !!friend) && gap > -2 && gap < 260;
-    twin.visible = !!friend;
-    glowLine.visible = !!friend && kira.visible && r.phase === 'run' && gap < 16;
-    if (glowLine.visible) {
-      flame.getWorldPosition(from);
-      twin.getWorldPosition(to);
-      const distance = from.distanceTo(to);
-      glowLine.material.opacity = 0.85 * ease(0.7, 2, distance) * (1 - ease(8, 16, distance)) * ease(-2, 0, gap);
-      for (let i=0; i<17; i++) {
-        const t = i/16;
-        const lift = Math.sin(Math.PI*t) * Math.min(1.3, distance*0.14);
-        arc.setXYZ(i, mix(from.x,to.x,t), mix(from.y,to.y,t)+lift, mix(from.z,to.z,t));
+    let gap=0;
+    if (!stage) {
+      const opponent = friend ?? rival(r);
+      kira.position.set(trackX(opponent.z, opponent.x, opponent.high), opponent.y + 0.08, opponent.z);
+      kira.rotation.set(
+        0.15 + (friend?.spin ?? 0)*Math.PI*2,
+        Math.atan2(cx(opponent.z + 2) - cx(opponent.z - 2), 4),
+        -opponent.x * 0.025,
+        'YXZ',
+      );
+      gap = opponent.z - z;
+      kira.visible = !arrived && (!ready || !!friend) && gap > -2 && gap < 260;
+      twin.visible = !!friend;
+      glowLine.visible = !!friend && kira.visible && r.phase === 'run' && gap < 16;
+      if (glowLine.visible) {
+        flame.getWorldPosition(from);
+        twin.getWorldPosition(to);
+        const distance = from.distanceTo(to);
+        glowLine.material.opacity = 0.85 * ease(0.7, 2, distance) * (1 - ease(8, 16, distance)) * ease(-2, 0, gap);
+        for (let i=0; i<17; i++) {
+          const t = i/16;
+          const lift = Math.sin(Math.PI*t) * Math.min(1.3, distance*0.14);
+          arc.setXYZ(i, mix(from.x,to.x,t), mix(from.y,to.y,t)+lift, mix(from.z,to.z,t));
+        }
+        arc.needsUpdate = true;
       }
-      arc.needsUpdate = true;
-    }
-    wake.visible = !friend && kira.visible && gap > 1;
-    if (wake.visible) {
-      for (let row = 0; row <= 12; row++) {
-        const point = rival({ ...r, time: Math.max(0, r.time - row * 0.022) });
-        const wx = roadX(point.z, point.x, point.high);
-        const width = 0.23 * (1 - row / 12);
-        wakeVertices.setXYZ(row * 2, wx - width, point.y + 0.14, point.z);
-        wakeVertices.setXYZ(row * 2 + 1, wx + width, point.y + 0.14, point.z);
+      wake.visible = !friend && kira.visible && gap > 1;
+      if (wake.visible) {
+        for (let row = 0; row <= 12; row++) {
+          const point = rival({ ...r, time: Math.max(0, r.time - row * 0.022) });
+          const wx = trackX(point.z, point.x, point.high);
+          const width = 0.23 * (1 - row / 12);
+          wakeVertices.setXYZ(row * 2, wx - width, point.y + 0.14, point.z);
+          wakeVertices.setXYZ(row * 2 + 1, wx + width, point.y + 0.14, point.z);
+        }
+        wakeVertices.needsUpdate = true;
       }
-      wakeVertices.needsUpdate = true;
+      for (const mat of kiraMaterials) mat.opacity = friend ? 0.82 * ease(-2,0,gap) * clamp(Math.abs(gap)/4 + Math.abs(x-opponent.x)/2,0.2,1) : 0.68 * ease(-1, 4, gap);
+      trailShadow.visible = kira.visible;
+      trailShadow.position.copy(kira.position);
+      trailShadow.rotation.copy(kira.rotation);
+      trailShadow.material.opacity = 0.36;
     }
-    for (const mat of kiraMaterials) mat.opacity = friend ? 0.82 * ease(-2,0,gap) * clamp(Math.abs(gap)/4 + Math.abs(x-opponent.x)/2,0.2,1) : 0.68 * ease(-1, 4, gap);
-    trailShadow.visible = kira.visible;
-    trailShadow.position.copy(kira.position);
-    trailShadow.rotation.copy(kira.rotation);
-    trailShadow.material.opacity = 0.36;
-    heroScarf(clock, arrived ? 0 : r.speed);
-    kiraScarf(clock, r.speed);
+    heroScarf(clock, arrived ? 0 : r.speed, r.vx, reducedMotion.matches);
+    kiraScarf?.(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
     const foxVisible = decorate ? z<80 : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
@@ -415,7 +472,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
         ? -9.75 + ease(700,780,z)*2.15
         : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
       const fz = guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
-      foxBody.position.set(center(fz) + fx, ground(fz, fx), fz);
+      foxBody.position.set(cx(fz) + fx, floor(fz, fx), fz);
       foxBody.rotation.y = moving ? tangent : 2.28;
       foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
       if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
@@ -424,46 +481,64 @@ export async function buildScene(canvas: HTMLCanvasElement,
       foxBlob.rotation.x = slope;
     }
 
-    if (resident) resident.object.visible = !r.sprint && z > 3770;
-    if (lantern) lantern.object.visible = !r.sprint && z > 3770;
+    if (resident) resident.object.visible = !r.sprint && mark > (stage?3865:3770);
+    if (lantern) lantern.object.visible = !r.sprint && mark > 3770;
     if (!r.sprint) {
-      const baseZ = FINISH + 3.5;
+      const baseZ = r.end + 3.5;
 
-      const mx = center(baseZ) + 1.45;
-      const my = ground(baseZ, 1.45);
+      const mx = cx(baseZ) + 1.45;
+      const my = floor(baseZ, 1.45);
       if (resident) {
         resident.object.position.set(mx, my, baseZ);
         resident.object.rotation.y = Math.PI + 0.27;
+        if(keeperShadow){
+          keeperShadow.visible=resident.object.visible;
+          keeperShadow.position.set(mx,my+.067,baseZ);
+          keeperShadow.material.opacity=.76;
+        }
       }
       lantern?.object.position.set(mx + 1.44, my, baseZ);
       bulb.position.set(mx + 1.44, my + 2.52, baseZ);
-      bulb.visible = lit || r.arrival > 1.25;
+      bulb.visible = !stage && (lit || r.arrival > 1.25);
       welcome.intensity = lit ? 28 : 42 * ease(1.15, 1.6, r.arrival);
     } else bulb.visible = false;
-    summitFire.visible = z>3600 && (lit || r.arrival>0.4);
+    summitFire.visible = !stage && z>3600 && (lit || r.arrival>0.4);
     summitFire.scale.setScalar((lit ? 14 : 19*ease(.4,1.25,r.arrival))+1.4*Math.sin(clock*5));
     beacon.visible = lit && z > 125 && z < 461;
     beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
-    drawGates(r);
-    world(z, clock, r.earned);
+    drawGates?.(r);
+    world?.(z, clock, r.earned);
     spray(r, clock, body.position);
 
-    const farX = roadX(z + 22, x * 0.8, high);
+    const farX = trackX(z + 22, x * 0.8, high || !!stage?.aimForBridge());
     const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
-    const millView = decorate && !reducedMotion.matches ? windowAt(z, 755, 918, 65) : 0;
-    const height = py + 3.95 + 2.2 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
-    const grade = (altitude(z + 22) - altitude(z)) / 22;
+    const millView = profile ? windowAt(z,profile.mill.start-104,profile.mill.lip+48,72) : 0;
+    const hookView=profile ? windowAt(z,profile.pine-151,profile.pine+30,52) : 0;
+    const highView=profile ? windowAt(z,profile.fork.lip-107,profile.fork.lip+130,79) : 0;
+    const fallsView=profile ? windowAt(mark,2145,2305,69) : 0;
+    const dockView=profile ? windowAt(mark,3500,3685,54) : 0;
+    const height = py + hookView*1.25 + highView*.74 + .84*dockView + (stage ? 3.81 : 3.95) + 1.04 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
+    const grade = (cy(z + 22) - cy(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
     cameraY = mix(cameraY, height, 1 - Math.exp(-dt * 21));
     lastZ = z;
-    const distance = mix(5.8, 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
+    const distance = mix(5.8, stage ? 6.7 : 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
     const camZ = z - Math.cos(tangent) * distance;
-    const camFloor = roadY(camZ, x, high) + 1.8;
-    view.set(px - Math.sin(tangent)*distance - 2.1 * millView, Math.max(cameraY,camFloor), camZ);
-    aim.set(farX + 2.7 * millView, py + grade * 22 - 0.8 - flight * 2.6 + 1.5 * millView, z + 22);
+    const camFloor = trackY(camZ, x, high) + 1.8;
+    view.set(px - Math.sin(tangent)*distance - .43 * millView, Math.max(cameraY,camFloor), camZ);
+    aim.set(farX + 2.56*millView + 2.62*hookView - 1.3*highView + 2.8*fallsView - 3.85*dockView,
+      py+grade*22-.8-flight*2.6-1.6*millView-2.3*hookView-1.4*highView,z+22);
 
+    if (loop && profile) {
+      const bend=windowAt(r.detour,0,Math.PI*60,15);
+      const vertical=py+3.81;
+      cameraY=vertical;
+      view.set(px-Math.sin(tangent)*distance,vertical,loop.z-Math.cos(tangent)*distance);
+      aim.set(px+Math.sin(tangent)*16+Math.cos(tangent)*bend*1.27,
+        py-2.85-1.05*loop.pitch,loop.z+Math.cos(tangent)*16-Math.sin(tangent)*bend*1.27);
+    }
     if (runningStart < 1) {
       const angle = r.sprint ? tangent : 0.423;
       view.lerp(
@@ -477,14 +552,14 @@ export async function buildScene(canvas: HTMLCanvasElement,
       aim.lerp(new THREE.Vector3(px + Math.sin(angle) * 1.02, py + 1.15, z + 2.1), 1 - runningStart);
     }
     if (ending && decorate) {
-      view.lerp(new THREE.Vector3(px-4, py+3.4,z-11),ending);
-      aim.lerp(new THREE.Vector3(center(z+12)+2,py+9,z+15),ending);
+      view.lerp(new THREE.Vector3(px-1.68,py+4.2,z-17),ending);
+      aim.lerp(new THREE.Vector3(cx(z+6)+.76,py+11.25,z+15),ending);
     } else if (ending) {
       view.lerp(new THREE.Vector3(px - 0.3, py + 2.05, z - 9.65), ending);
-      aim.lerp(new THREE.Vector3(center(z + 2) + 0.6, py + 1.04, z + 2), ending);
+      aim.lerp(new THREE.Vector3(cx(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
-    const fov = (portraitFov + 4*millView + 5*crest + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const fov = ((stage && !arrived && !ready ? 59 + 3*kick : portraitFov) + 4*millView + 5*crest + 4*(hookView+highView+fallsView+dockView) + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();
@@ -493,12 +568,13 @@ export async function buildScene(canvas: HTMLCanvasElement,
     camera.lookAt(aim);
     roll = mix(roll, r.phase === 'run' && !reducedMotion.matches ? lean * 0.15 : 0, 1 - Math.exp(-dt * 7));
     camera.rotateZ(roll);
-    sky(camera, z, clock);
-    if (updateOrder) {
+    sky?.(camera, z, clock);
+    if (stage) {
       kira.visible = wake.visible = trailShadow.visible = false;
-      updateOrder(r);
+      stage.update(camera,reducedMotion.matches);
     }
     renderer.render(scene, camera);
+    if(stage) return null;
     projected.copy(kira.position);
     projected.y += 2.45;
     projected.project(camera);
@@ -510,7 +586,9 @@ export async function buildScene(canvas: HTMLCanvasElement,
   return {
     render,
     resize,
+    stats: () => ({ ...renderer.info.render, ...renderer.info.memory }),
     dispose: () => {
+      stage?.dispose();
       thread.dispose();
       glowLine.material.dispose();
       glow.map?.dispose();
@@ -519,6 +597,10 @@ export async function buildScene(canvas: HTMLCanvasElement,
       disposeGlbObject(scene);
       scene.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh) obj.dispose();
+        if (obj instanceof THREE.Sprite) {
+          obj.material.map?.dispose();
+          obj.material.dispose();
+        }
         if (obj instanceof THREE.Points) {
           obj.geometry.dispose();
           obj.material.map?.dispose();

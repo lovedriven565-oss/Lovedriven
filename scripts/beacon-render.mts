@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import type { Survey } from '../tests/render/survey.ts';
+
+const executablePath=process.env.SANKI_CHROMIUM || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
+const hz=Number(process.env.SANKI_HZ??12);
+assert.ok(Number.isInteger(hz) && hz>=8 && 120%hz===0,'Choose a divisor of 120 from 8 to 120');
+const server=await createServer({
+  cacheDir:'node_modules/.vite-beacon-test',
+  server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error',
+});
+const results:Awaited<ReturnType<Survey>>[]=[];
+const faults:string[]=[];
+try {
+  await server.listen();
+  const url=server.resolvedUrls!.local[0]+'tests/render/';
+  const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+  try {
+    for(const variant of ['standard','long'] as const) {
+      for(const line of ['fast','ford'] as const) {
+        if(process.env.SANKI_ROUTE && process.env.SANKI_ROUTE!==variant)continue;
+        if(process.env.SANKI_LINE && process.env.SANKI_LINE!==line)continue;
+        // A small 9:16 framebuffer has the same frustum and draw calls.
+        // This is a geometry budget test. Timing needs actual hardware.
+        const page=await browser.newPage({viewport:{width:18,height:32},
+          reducedMotion:line==='fast'?'no-preference':'reduce'});
+        page.on('pageerror',e=>faults.push(e.message));
+        page.on('console',m=>{if(m.type()==='error')faults.push(m.text())});
+        const models=new Set<string>();
+        page.on('response',response=>{
+          if(response.ok() && response.url().endsWith('.glb'))models.add(response.url());
+        });
+        await page.goto(url);
+        await page.waitForFunction(()=>typeof window.survey==='function');
+        const result=await page.evaluate(args=>window.survey(...args),[variant,line,hz] as Parameters<Survey>);
+        results.push(result);
+        console.log(JSON.stringify(result));
+        assert.equal(models.size,15,'All eleven order models and four original models must load');
+        await page.close();
+      }
+    }
+  } finally { await browser.close(); }
+} finally { await server.close(); }
+assert.ok(results.length>0,'Expected at least one route and line');
+assert.deepEqual(faults,[]);
+for(const r of results) {
+  assert.ok(r.lit && r.integrity===100);
+  assert.equal(r.loop,r.line==='ford');
+  assert.equal(r.ice,r.line==='fast');
+  assert.equal(r.bridge,r.line==='fast');
+  assert.deepEqual(r.violations,[],r.variant+' '+r.line+' exceeds budget near '+r.violations.join(', '));
+}

@@ -9,14 +9,20 @@ export function pilot(channel: BroadcastChannel, order: Order, attempt: number) 
   let held = false;
   const queue: Command[] = [];
   channel.onmessage = ({data}: MessageEvent<Command>) => {
-    if (data.attempt !== attempt || !Number.isSafeInteger(data.seq) || data.seq <= last) return;
+    if (data.attempt !== attempt+order.attempt || !Number.isSafeInteger(data.seq) || data.seq <= last) return;
     last = data.seq;
     queue.push(data);
   };
   return (steer:number, effect:(id:Effect)=>void) => {
     const command = queue.shift();
     if (command) held = command.held;
+    const generation=order.attempt;
     advance(order,steer,held,command?.pressed ?? null,effect);
-    if (command || order.frame % 6 === 0) channel.postMessage({attempt,last,order});
+    if(generation!==order.attempt){
+      held=false;
+      queue.length=0;
+    }
+    if (command || order.frame % 6 === 0 || generation!==order.attempt)
+      channel.postMessage({attempt:attempt+order.attempt,last,order});
   };
 }

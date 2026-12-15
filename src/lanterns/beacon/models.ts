@@ -1,0 +1,189 @@
+import * as T from 'three';
+import { getSharedGltfLoader } from '../../engine/glbAssets';
+import { atmosphere, root, type Light } from './light';
+
+const files = {
+  mill:'01-mill', generator:'02-generator', rocks:'06-rocks', cottage:'07-cottage',
+  lantern:'08-lantern', pine:'09-pine', yard:'10-sawmill', arch:'12-arch',
+  falls:'13-waterfall', dock:'14-dock', tower:'15-lighthouse',
+};
+type Model = keyof typeof files;
+export type Models = Awaited<ReturnType<typeof loadModels>>;
+
+function painted(light:Light,map:T.Texture,key:Model) {
+  const material=new T.ShaderMaterial({
+    uniforms:{...light.uniforms, albedo:{value:map}, cells:{value:0}, live:{value:0}, streamLevel:{value:0}},
+    side:T.DoubleSide,
+    defines:{[key.toUpperCase()+'_ASSET']:1},
+    vertexShader:`
+      varying vec2 st;
+      varying vec3 world, n, local;
+      void main(){
+        st=uv;
+        local=position;
+        mat4 pose=modelMatrix;
+        #ifdef USE_INSTANCING
+          pose*=instanceMatrix;
+        #endif
+        world=(pose*vec4(position,1.)).xyz;
+        n=mat3(pose)*normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      ${atmosphere}
+      uniform sampler2D albedo;
+      uniform float cells, live, streamLevel;
+      varying vec2 st;
+      varying vec3 world,n,local;
+      void main(){
+        vec3 base=texture2D(albedo,st).rgb;
+        vec3 normal=normalize(n);
+        vec3 eye=normalize(cameraPosition-world);
+        vec3 sun=normalize(vec3(.64,.62,.47));
+        float nl=max(0.,dot(normal,sun));
+        float rim=pow(1.-abs(dot(normal,eye)),3.);
+        vec3 ambient=vec3(.39,.55,.81)*(.83+.29*normal.y);
+        vec3 color=base*(ambient+vec3(1.09,.77,.44)*nl);
+        color+=base*rim*vec3(.91,.58,.34);
+        color=mix(color,base*vec3(.23,.36,.67)*(.7+.4*normal.y+.35*nl),dusk);
+        #if defined(MILL_ASSET) || defined(ROCKS_ASSET) || defined(DOCK_ASSET)
+          float waterline=local.y;
+          // The rotor has its own moving pivot. Use the same world-space
+          // water level on the paddles and on the stone supports.
+          #ifdef MILL_ASSET
+            waterline=(world.y-streamLevel)*.055-.48;
+          #endif
+          #ifdef ROCKS_ASSET
+            waterline-=.17;
+          #endif
+          float wet=1.-smoothstep(-.42,-.22,waterline+.06*texture2D(grain,world.xz*.08).r);
+          color*=1.-wet*.61;
+          float sparkle=pow(max(0.,dot(normal,normalize(eye+sun))),21.);
+          color+=(rim*.15+sparkle*.44)*wet*vec3(.46,.79,1.);
+        #endif
+        #if defined(MILL_ASSET) || defined(COTTAGE_ASSET) || defined(LANTERN_ASSET) || defined(YARD_ASSET) || defined(TOWER_ASSET)
+          float windowMask=smoothstep(.36,.79,base.r)*smoothstep(.17,.43,base.r-base.b);
+          #ifdef LANTERN_ASSET
+            windowMask=max(windowMask,step(.48,abs(local.x)*3.)*step(.14,base.r)*step(-.11,local.y));
+          #endif
+          #ifdef TOWER_ASSET
+            windowMask=0.;
+            if(local.y>.222 && local.y<.319) {
+              color=mix(color*vec3(.08,.14,.24),vec3(1.6,.72,.14),live*smoothstep(.15,.55,base.r));
+              windowMask*=live;
+            }
+          #endif
+          color+=vec3(1.52,.62,.06)*windowMask;
+          #ifdef MILL_ASSET
+            // A honey-coloured pocket of reflected light under the eaves,
+            // cold wet oak at the bottom of the paddles.
+            color*=vec3(1.05,.9,.72);
+            vec3 knot=texture2D(grain,world.xy*vec2(.13,.75)+world.zz*.14).rgb;
+            color*=.72+.35*knot.g+.19*knot.b;
+            float spill=exp(-length(local.yz-vec2(-.112,-.084))*7.);
+            color+=vec3(.46,.15,.02)*spill*(.53+.67*knot.g);
+          #endif
+        #endif
+        #ifdef DOCK_ASSET
+          float brass=1.-smoothstep(.009,.049,distance(local,vec3(-.042,.17,.216)));
+          float lamp=exp(-9.*distance(local,vec3(-.042,.17,.216)));
+          color*=vec3(1.34,.96,.78);
+          color+=vec3(1.47,.54,.06)*(lamp+.69*brass);
+        #endif
+        #ifdef GENERATOR_ASSET
+          color*=vec3(1.73,1.15,1.06);
+          if(local.z>.2 && local.x>.075 && local.x<.34 && local.y>-.025 && local.y<.106){
+            // Clamp the three lenses before sampling the mask. Repetition
+            // would draw a fourth light on the brass lip of the panel.
+            float cell=clamp(floor((local.x-.114)/.07),0.,2.);
+            vec2 lens=local.xy-vec2(.149+cell*.07,.038);
+            float lamp=1.-smoothstep(.016,.03,length(lens));
+            float on=step(cell+1.,cells);
+            float panel=1.-smoothstep(.03,.047,max(abs(local.x-.22)-.068,abs(lens.y)));
+            color=mix(color,vec3(.013,.009,.012),panel*.95);
+            color=mix(color,mix(vec3(.044,.045,.054),vec3(2.,.91,.083),on),lamp);
+            color+=vec3(.69,.26,.02)*on*exp(-length(lens)*44.);
+          }
+          if(local.z>.2 && local.x<0.) color+=vec3(.015,1.,1.4)*smoothstep(.12,.5,base.g-base.r);
+          color+=vec3(.08,.38,.55)*live*max(0.,1.-length(local.xy+vec2(.19,.032))*4.);
+        #endif
+        gl_FragColor=vec4(air(color,world),1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  return material;
+}
+
+// Geometry, maps and materials are shared by all placements of the same model.
+export async function loadModels(light:Light) {
+  const loader=await getSharedGltfLoader();
+  // Scenic assets for later chapters are optional. The mechanical gate,
+  // hook, shelf and route stay usable if their scenery arrives late.
+  const queue=new Map<Model,number>([
+    ['pine',90],['yard',280],['arch',650],['falls',1050],['dock',1900],
+  ]);
+  const waiting=new Map<Model,T.Group[]>();
+  let closed=false;
+  const sources=new Map<Model,T.Group>();
+  const materials=new Map<Model,T.ShaderMaterial>();
+  const maps=new Set<T.Texture>();
+  async function load(key:Model) {
+    const {scene}=await loader.loadAsync(root+files[key]+'.glb');
+    scene.traverse(child=>{
+      if (!(child instanceof T.Mesh)) return;
+      const original=child.material as T.MeshStandardMaterial;
+      const map=original.map!;
+      if(closed) {
+        child.geometry.dispose();
+        original.dispose();
+        map.dispose();
+        (map.image as ImageBitmap)?.close?.();
+        return;
+      }
+      maps.add(map);
+      if(!materials.has(key)) materials.set(key,painted(light,map,key));
+      child.material=materials.get(key)!;
+      original.dispose();
+    });
+    if(closed) return;
+    sources.set(key,scene);
+    waiting.get(key)?.forEach(node=>node.add(scene.clone()));
+    waiting.delete(key);
+  }
+  try {
+    await Promise.all((Object.keys(files) as Model[]).filter(key=>!queue.has(key)).map(load));
+  } catch(error) {
+    dispose();
+    throw error;
+  }
+  function update(mark:number) {
+    for(const [key,threshold] of queue) {
+      if(mark<threshold) continue;
+      queue.delete(key);
+      void load(key).catch(error=>{
+        if(!closed) console.warn('Не загрузились декорации',key,error);
+      });
+    }
+  }
+  function place(parent:T.Object3D,key:Model,x:number,y:number,z:number,scale:number,yaw=Math.PI) {
+    const source=sources.get(key);
+    const group=source?.clone() ?? new T.Group();
+    if(!source){
+      const instances=waiting.get(key) ?? [];
+      instances.push(group);
+      waiting.set(key,instances);
+    }
+    group.position.set(x,y,z);
+    group.rotation.y=yaw;
+    group.scale.setScalar(scale);
+    parent.add(group);
+    return group;
+  }
+  function dispose() {
+    closed=true;
+    waiting.clear();
+    maps.forEach(map=>{map.dispose();(map.image as ImageBitmap)?.close?.()});
+    materials.forEach(m=>m.dispose());
+  }
+  return {place,dispose,materials,update};
+}

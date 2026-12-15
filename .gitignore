@@ -9,3 +9,6 @@ data/
 !.env.example
 .aistudio/
 .wrangler/
+
+test-results/
+playwright-report/

@@ -1,122 +1,217 @@
-import { bankAt, clamp, FORK, guide, MILL_RAMP } from './course';
+import { checkpoint, recover, type Snapshot } from './beacon/checkpoint';
+import { circumference, loopStart } from './beacon/loop';
+import { clamp, STEP } from './course';
 import { newRace, tick, type Effect } from './race';
+import { COST, iceLine, mill, routes, type Variant } from './beacon/profile';
+import { activeHazard, hazardHint, newHazards, stepHazards } from './beacon/hazards';
+import { tension } from './beacon/tether';
 
-const marked = (start: number) => start === 540 || start === 1010 || start === 3170;
-
-export function newOrder() {
+export function newOrder(variant:Variant='standard') {
+  const race = newRace(false,false,false);
+  race.variant = variant;
+  race.end = routes[variant].end;
   return {
-    race: newRace(false, false, false), energy: 0, integrity: 100,
+    race, variant, energy: 0, integrity: 100,
     ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
-    message: '', until: 0,
+    message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10,
+    attempt:0, fall:0, saved:null as Snapshot|null,
+    hazards:newHazards(), repaired:false, refuge:null as Snapshot|null,
+    transitions:{ice:-1,mill:-1,arch:-1,beacon:-1},
+    iceJump: false, shortcut: false, damageAt: -10,
   };
 }
 export type Order = ReturnType<typeof newOrder>;
 
 export function target(o: Order) {
-  const { z, speed, air, lip } = o.race;
-  const near = (point: number) => z < point && point - z <= speed * 2;
-  const metresToRamp = MILL_RAMP - z;
-  if (!o.ice && near(MILL_RAMP) && metresToRamp > Math.max(26, speed * 0.62)) return 'ice';
-  if (near(1150)) return 'pine';
-  if (!o.mill && near(1380)) return 'mill';
-  if (near(FORK.lip)) return 'ring';
-  if (air && lip === FORK.lip && o.swung && !o.arch && z < FORK.decision) return 'arch';
+  if (o.fall || o.lit || o.integrity<=0 || o.race.phase!=='run') return null;
+  const { z, speed, air, lip, x } = o.race;
+  const p=routes[o.variant];
+  const { pine, yard, fork } = p;
+  if (!o.hazards.protected && o.energy>=COST && activeHazard(o,p)) return 'shield';
+  const near = (point: number,seconds=2) => z < point && point - z <= speed * seconds;
+  const reachable = (goal:number, distance:number) =>
+    Math.abs(goal-x) < 3 + 16 * Math.max(0,distance/Math.max(1,speed)-.17);
+  if (!o.ice && near(mill.lip,2.55) && z >= mill.start-69 && mill.lip-z > Math.max(46,speed*.87)
+    && reachable(iceLine(mill.lip-24),mill.lip-24-z)) return 'ice';
+  if (near(pine) && reachable(9,pine-z)) return 'pine';
+  if (!o.mill && near(yard.split,2.2) && reachable(-4,yard.split-z) && z < yard.split-6) return 'mill';
+  if (near(fork.lip) && reachable(-6.5,fork.lip-z)) return 'ring';
+  if (air && lip === fork.lip && o.swung && !o.arch && z < fork.decision && x <= -2) return 'arch';
   return null;
 }
 
-function tell(o: Order, text: string) {
+function tell(o: Order, text: string, duration=1.5) {
   o.message = text;
-  o.until = o.race.time + 1.5;
+  o.until = o.race.time + duration;
 }
 
 export function advance(o: Order, steer: number, held: boolean,
-  pressed: ReturnType<typeof target>, effect: (id: Effect) => void) {
+  pressed: ReturnType<typeof target>, effect: (id: Effect) => void, attempt=o.attempt) {
+  if (attempt!==o.attempt) return;
   const r = o.race;
   if (r.phase !== 'run') return tick(r, 0, effect);
+  const p = routes[o.variant];
   o.frame++;
+  if (o.integrity===0) {
+    r.time+=STEP;
+    if (r.time-o.damageAt>=.82) r.phase='result';
+    return;
+  }
+  if (o.fall && o.saved) {
+    r.time+=STEP;
+    o.fall+=STEP;
+    r.fallDepth=Math.min(19,12*o.fall**2);
+    if(o.fall>=2.15) {
+      recover(o,o.saved);
+      tell(o,'Ещё попытка · держи трос');
+    }
+    return;
+  }
   const t = target(o);
   if (pressed && pressed === t) {
-    if (t === 'pine' || t === 'ring') o.rope = true;
-    else if (o.energy >= 30) {
-      o.energy -= 30;
+    if (t === 'pine' || t === 'ring') {
+      if (held && !o.rope) effect('gate');
+      o.rope=held;
+    }
+    else if (t==='shield') {
+      o.energy-=COST;
+      o.hazards.protected=true;
+      o.hazards.shieldAt=r.time;
+      effect('boost');
+    }
+    else if (o.energy >= COST) {
+      o.energy -= COST;
       o[t] = true;
+      o.transitions[t]=o.frame;
       if (t === 'ice') o.iceTime = r.time;
+      else o.brokeAt = r.time;
       effect('boost');
       tell(o, t === 'ice' ? 'Ручей замерзает!' : t === 'mill' ? 'Завал разбит' : 'Арка открыта!');
     }
   }
   if (!held || (t !== 'pine' && t !== 'ring')) o.rope = false;
-  if (o.rope) {
-    const aim = t === 'pine' ? 9 : guide(FORK.lip);
-    steer = clamp((aim - r.x) * .45 + steer * .25, -1, 1);
-  }
+  if (o.rope && (t==='pine' || t==='ring')) steer=tension(r,p,t,steer);
+  // A single finger can release the steering gesture to tap. Follow the
+  // requested curve only while idle. Countersteering always wins.
+  if (!steer && o.ice && r.z < mill.lip) steer=clamp((iceLine(r.z+10)-r.x)*.43,-1,1);
+  if (!steer && o.mill && r.z < p.yard.split) steer=clamp((-5-r.x)*.43,-1,1);
   const before = r.z;
-  const bank = bankAt(before);
+  const oldX=r.x;
+  const loopDistance=r.detour;
+  const bank = p.bank(before);
   const won = r.banksWon;
+  const wasAir = r.air;
   tick(r, steer, effect, o);
-  if (bank && marked(bank.start) && r.banksWon > won && !o.paid.has(bank.start)) {
+  if (wasAir && !r.air) o.landedAt=r.time;
+  if (bank?.reward && r.banksWon > won && !o.paid.has(bank.start)) {
     o.paid.add(bank.start);
-    const gain = bank.start === 540 ? 60 : 30;
-    o.energy = Math.min(100, o.energy + gain);
-    tell(o, 'Чистая дуга · +' + gain);
+    const gain = Math.min(100-o.energy,bank.reward);
+    o.energy += gain;
+    o.chargedAt=r.time;
+    tell(o, 'Чистая дуга · +' + gain,1);
   }
   const crossed = (z: number) => before < z && r.z >= z;
-  if (crossed(1150)) o.rope = false;
-  if (crossed(MILL_RAMP) && !o.ice) {
-    r.skid = .9;
-    tell(o, 'Через брод');
-  }
-  if (crossed(1380)) {
-    if (r.x < 0 && o.mill) {
-      r.boost = 2;
-      tell(o, 'Короткий путь');
-    } else {
-      r.skid = r.x < 0 ? 1.8 : .7;
-      if (r.x < 0) o.integrity -= 15;
-      tell(o, 'Лесная дорога');
+  if (crossed(p.fork.lip-154)) o.saved=checkpoint(o);
+  if (crossed(p.fork.merge)) o.refuge=checkpoint(o);
+  stepHazards(o,p,before,oldX,effect);
+  if (crossed(p.pine)) o.rope = false;
+  if (crossed(mill.lip)) {
+    o.iceJump=!!r.air;
+    if (r.air) tell(o,'Прыжок со льда!');
+    else {
+      r.skid = .9;
+      tell(o, 'Через брод');
     }
   }
-  if (crossed(FORK.lip)) {
+  if (crossed(p.yard.split)) {
+    o.shortcut=r.upper;
+    if (r.upper) {
+      r.boost = 2;
+      tell(o, 'По эстакаде');
+    } else {
+      const hit = !o.mill && oldX<-.45;
+      r.skid = hit ? 1.8 : .7;
+      if (hit) {
+        o.integrity -= 15;
+        r.speed=Math.max(22,r.speed-12);
+        effect('miss');
+        o.damageAt = r.time;
+      }
+      tell(o,hit ? 'Удар · груз −15%' : 'Лесная дорога');
+    }
+  }
+  if (crossed(p.fork.lip)) {
     o.swung = o.rope && !!r.air;
     o.rope = false;
   }
-  if (crossed(FORK.decision) && !r.high) tell(o, 'Нижняя полка');
-  if (crossed(r.end)) {
-    if (o.energy < 30 && !o.loop) {
-      o.loop = true;
-      r.z = r.end - 155;
-      r.phase = 'run';
-      tell(o, 'Петля подзарядки');
-    } else {
-      if (o.loop) o.energy = 30;
-      o.energy -= 30;
-      o.lit = true;
-    }
+  if (crossed(p.fork.decision)) tell(o,r.high?'На мосту!':'Нижняя полка');
+  // A missed hook normally lands on the lower shelf. Only a deliberate
+  // hard turn out over the open ravine carries the sled beyond its edge.
+  if (r.air && r.lip===p.fork.lip && !r.high && r.z>=p.fork.decision &&
+      r.x < -8.8 && steer<-.7 && o.saved) {
+    o.fall=STEP;
+    effect('miss');
+  }
+  if (!o.loop && o.energy<COST && crossed(loopStart(p))) {
+    o.loop=true;
+    r.detour=Math.max(STEP*.001,r.z-loopStart(p));
+    r.z=loopStart(p);
+    tell(o,'Петля подзарядки');
+  }
+  if (loopDistance<circumference*.5 && r.detour>=circumference*.5) {
+    o.energy+=COST;
+    o.chargedAt=r.time;
+    effect('carve');
+  }
+  if (crossed(r.end) && !o.lit && o.energy>=COST) {
+    o.energy-=COST;
+    o.transitions.beacon=o.frame;
+    o.lit=true;
   }
 }
 
 export function cue(o: Order) {
   const r = o.race;
-  if (o.loop) return 'Петля · искра на финише';
-  if (r.releaseWindow && bankAt(r.z) && marked(bankAt(r.z)!.start)) return 'Отпусти палец!';
+  const p = routes[o.variant];
+  const z = r.z;
+  const charged = o.energy>=COST;
+  if (o.integrity===0) return 'Генератор разбит';
+  if (o.fall) return 'Возвращаемся к кольцу…';
+  const h=activeHazard(o,p);
+  if(h) return o.hazards.protected?'Щит включён':hazardHint(h);
+  if(r.time-o.hazards.lastAt<.85){
+    if(o.hazards.last==='hit') return 'Удар · груз −'+p.hazards[o.hazards.next-1].damage+'%';
+    if(o.hazards.last==='shield') return 'Щит принял удар';
+    return o.hazards.chain>1?'Без касаний ×'+o.hazards.chain:'Чистый проход';
+  }
+  if (r.detour) return charged ? 'Есть искра! К маяку' : 'Петля · подбери искру';
+  if (!o.rope && r.releaseWindow && p.bank(z)?.reward) return 'Отпусти палец!';
   if (o.rope) return 'Держи трос до выхода';
   const t = target(o);
-  if (t === 'pine') return 'Держи трос у сосны';
-  if (t === 'ice') return o.energy ? 'Заморозь ручей · рампа слева' : 'Брод · держи центр';
-  if (t === 'mill') return o.energy ? 'Слева объезд · справа за 30' : 'Объезд слева ←';
-  if (t === 'ring') return 'Держи трос · на мост вправо';
-  if (t === 'arch') return 'Открой арку в полёте!';
-  if (o.ice && r.z<MILL_RAMP) return 'На лёд влево ←';
-  if (o.mill && r.z<1380) return 'В проём вправо →';
+  if (t === 'pine') return 'Зажми трос у сосны';
+  if (t === 'ice') return charged ? '← Лёд за 30  ·  Брод →' : 'Нет искры · брод справа →';
+  if (t === 'mill') return charged ? '← Объезд  ·  Эстакада за 30 →' : 'Объезд слева ←';
+  if (t === 'ring') return 'Зажми трос · мост справа';
+  if (t === 'arch') return charged ? 'Отпусти трос · нажми «Арка»' : 'На нижнюю полку ←';
+  if (o.ice && z < mill.lip) {
+    if (r.onIce) return 'Держи кромку';
+    if (z>mill.lip-24) return 'Через брод';
+    if (r.time-o.iceTime<.55) return 'Ручей замерзает!';
+    return 'На лёд влево ←';
+  }
+  if (!o.ice && z>=mill.start-69 && z<mill.lip) return 'Через брод →';
+  if (o.mill && z < p.yard.split) return 'В проём вправо →';
   if (o.until > r.time) return o.message;
-  if (r.z>=450 && r.z<540) return 'Заряди искру на правом борту';
-  if (r.bankReady && marked(bankAt(r.z)?.start ?? -1)) return 'Держи дугу…';
-  const bank = bankAt(r.z + 38);
-  if (bank && marked(bank.start) && !o.paid.has(bank.start))
-    return r.releaseWindow ? 'Отпусти палец!' : bank.side > 0 ? 'Дуга влево ←' : 'Дуга вправо →';
-  if (r.z<260) return 'Веди пальцем по снегу';
-  if (r.z<450) return 'Держись золотого следа на вираже';
-  if (r.z>3390 && !o.energy) return 'Подзарядка у маяка';
-  return 'Оставь 30 для маяка';
+  if (r.bankReady && p.bank(z)?.reward) return 'Держи дугу…';
+  const bank = p.bank(z) ?? p.bank(z+85);
+  if (bank?.reward && !o.paid.has(bank.start))
+    return bank.side > 0 ? 'На левый борт ←' : 'На правый борт →';
+  if (z<170) return 'Веди пальцем влево и вправо';
+  if (z<350) return 'Держись золотого следа';
+  if (o.lit) return '';
+  if (z>p.at(2190) && z<=p.fork.merge) return 'В гроте держись синего света';
+  if (z>p.at(2700) && z<p.at(2770)) return 'Впереди снежная волна';
+  if (z>p.bends[4].end) return charged ? 'К маяку!' : 'Подзарядка у маяка';
+  return '';
 }

@@ -11,7 +11,13 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx scripts/smoke-tests.mts",
-    "optimize:assets": "tsx scripts/optimize-glb-assets.mts"
+    "optimize:assets": "tsx scripts/optimize-glb-assets.mts",
+    "test:route": "tsx scripts/beacon-route.mts",
+    "test:render": "tsx scripts/beacon-render.mts",
+    "test:models": "tsx scripts/beacon-assets.mts",
+    "test:browser": "playwright test",
+    "test:crew": "playwright test -g crew",
+    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:models && npm run build"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -29,14 +35,16 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "gltf-validator": "2.0.0-dev.3.10",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

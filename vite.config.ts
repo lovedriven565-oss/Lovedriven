@@ -19,8 +19,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -30,17 +30,21 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     build: {
       target: 'es2022',
       chunkSizeWarningLimit: 700,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id: string) {
-            if (id.includes('node_modules/three')) return 'three-vendor';
-            if (id.includes('node_modules/lucide-react')) return 'ui-vendor';
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              { name: 'three-addons', test: /node_modules\/three\/examples\//, priority: 3 },
+              { name: 'three-vendor', test: /node_modules\/three\//, priority: 2 },
+              { name: 'ui-vendor', test: /node_modules\/lucide-react\//, priority: 1 },
+            ],
           },
         },
       },
