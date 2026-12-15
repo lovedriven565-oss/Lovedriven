@@ -82,11 +82,14 @@ export async function syncBook(variant:Variant, onUpdate:(book:Logbook)=>void) {
   }
 }
 
-export async function pushBook(variant:Variant, book:Logbook) {
+export async function pushBook(variant:Variant, book:Logbook, onUpdate?:(book:Logbook)=>void) {
   if (book.best <= 0) return;
   const { id, isTelegram } = getTelegramUserIdentity();
   if (!id || !remoteEnabled(isTelegram)) return;
   const books = await saveBeaconBook(id, variant, book);
   const merged = mergeBook(book, books?.[variant]);
-  if (!sameBook(book, merged)) saveBook(variant, merged);
+  if (!sameBook(book, merged)) {
+    saveBook(variant, merged, id);
+    onUpdate?.(merged);
+  }
 }

@@ -197,7 +197,11 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
             record.result=complete(current,record.book);
             record.book=record.result.book;
             saveBook(variant,record.book);
-            void pushBook(variant,record.book);
+            void pushBook(variant,record.book,(merged)=>{
+              if(!active) return;
+              record.book=merged;
+              refresh(n=>n+1);
+            });
           }
           debt -= STEP;
         }
