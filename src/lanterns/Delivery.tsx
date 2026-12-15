@@ -10,7 +10,7 @@ import { buildScene } from './scene';
 import { COST, routes, type Variant } from './beacon/profile';
 import { remaining } from './beacon/loop';
 import { feedback, mute, readMuted, runners } from './beacon/audio';
-import { complete, readBook, saveBook, stamps } from './beacon/logbook';
+import { complete, pushBook, readBook, saveBook, stamps, syncBook } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair, repair } from './beacon/checkpoint';
@@ -112,6 +112,16 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     send(true);
   }
   useEffect(()=>{
+    if (room) return;
+    let active = true;
+    void syncBook(variant, (merged) => {
+      if (!active) return;
+      record.book = merged;
+      refresh(n=>n+1);
+    });
+    return () => { active = false; };
+  }, [variant, room, record]);
+  useEffect(()=>{
     sequence.current = Date.now();
     let active = true, frame = 0, last = 0, debt = 0, hud = 0;
     let scene: Awaited<ReturnType<typeof buildScene>> | undefined;
@@ -187,6 +197,11 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
             record.result=complete(current,record.book);
             record.book=record.result.book;
             saveBook(variant,record.book);
+            void pushBook(variant,record.book,(merged)=>{
+              if(!active) return;
+              record.book=merged;
+              refresh(n=>n+1);
+            });
           }
           debt -= STEP;
         }
@@ -306,9 +321,11 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     {(r.phase==='result'||r.phase==='paused') && <div className="lt-modal"><section>
       {navigatorSeat?<h2>{o.lit?'Маяк зажёгся!':lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <h2>Пауза</h2>
-        <p>Веди сани пальцем или стрелками.<br/>На золотом вираже отпусти руль по сигналу.</p>
-        <p>Уходи от красной тени по голубым стрелкам. Щит защищает один раз за 30.</p>
-        <p>Кнопка или пробел · нажми для импульса, удерживай для троса.</p>
+        <div className="pause-keys">
+          <div><Zap size={17}/><span><b>Виражи → +30/60</b> · отпусти руль по сигналу</span></div>
+          <div><Anchor size={17}/><span><b>Кнопка / Пробел</b> · тап = импульс, держи = трос</span></div>
+          <div><Shield size={17}/><span><b>Опасность</b> · уходи по голубым стрелкам или жми Щит</span></div>
+        </div>
         <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
         lost?<Breakdown order={o} retry={()=>{if(repair(o))play(false)}}/>:
         <Report order={o} result={record.result}/>}

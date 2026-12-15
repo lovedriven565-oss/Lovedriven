@@ -186,12 +186,13 @@ function section(p:Route,a:number,b:number) {
     const start=Math.max(a,lo), end=Math.min(b,hi);
     for(let z=start;;z=Math.min(end,z+3)){
       const right=bridge?-2.25:-.35;
+      const plankCover=bridge?1:ease(lo,lo+12,z)*(1-ease(hi-12,hi,z));
       strip.row(7,i=>{
         const x=mix(-11,right,clamp((i-1)/4,0,1));
         const y=surface(p,z,x,bridge,!bridge);
-        strip.positions.push(pathX(p,z,x,bridge),y+(i===0||i===6?-.78:.055),z);
+        strip.positions.push(pathX(p,z,x,bridge),y+(i===0||i===6?-.78:.055*plankCover),z);
         strip.info.push(x,-6,0,0);
-        strip.cover.push(0,1,0);
+        strip.cover.push(0,plankCover,0);
       });
       if(z===end) break;
     }

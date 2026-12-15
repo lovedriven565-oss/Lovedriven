@@ -583,6 +583,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
       : null;
   }
 
+  renderer.compile(scene, camera);
   return {
     render,
     resize,
