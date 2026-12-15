@@ -14,11 +14,16 @@ export const stamps = [
 ];
 
 export interface Logbook { best:number; runs:number; stamps:boolean[] }
-export const recordKey=(variant:Variant)=>'sanki:beacon:1:'+variant;
+export const recordKey=(variant:Variant,owner='')=>'sanki:beacon:1:'+variant+(owner?':'+owner:'');
 
-export function readBook(variant:Variant):Logbook {
+function currentOwner() {
+  if (typeof window === 'undefined') return '';
+  return getTelegramUserIdentity().id || '';
+}
+
+export function readBook(variant:Variant,owner=currentOwner()):Logbook {
   try {
-    const raw=JSON.parse(localStorage.getItem(recordKey(variant)) || 'null');
+    const raw=JSON.parse(localStorage.getItem(recordKey(variant,owner)) || 'null');
     if(raw && Number.isFinite(raw.best) && raw.best>0 && Number.isSafeInteger(raw.runs) && raw.runs>0)
       return {best:raw.best,runs:raw.runs,stamps:stamps.map((_,i)=>raw.stamps?.[i]===true)};
   } catch { /* Private WebViews can deny storage. Keep the current session playable. */ }
@@ -34,8 +39,8 @@ export function complete(o:Order,previous:Logbook) {
   return {book,best,newStamps:stamps.filter((_,i)=>book.stamps[i]&&!previous.stamps[i])};
 }
 
-export function saveBook(variant:Variant,book:Logbook) {
-  try { localStorage.setItem(recordKey(variant),JSON.stringify(book)); }
+export function saveBook(variant:Variant,book:Logbook,owner=currentOwner()) {
+  try { localStorage.setItem(recordKey(variant,owner),JSON.stringify(book)); }
   catch { /* In-memory records remain available until the page closes. */ }
 }
 
