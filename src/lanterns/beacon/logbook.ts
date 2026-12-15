@@ -68,13 +68,17 @@ export async function syncBook(variant:Variant, onUpdate:(book:Logbook)=>void) {
   const { id, isTelegram } = getTelegramUserIdentity();
   if (!id || !remoteEnabled(isTelegram)) return;
   const books = await loadBeaconBooks(id);
-  const local = readBook(variant);
-  const merged = mergeBook(local, books?.[variant]);
+  const local = readBook(variant, id);
+  const remoteRaw = books?.[variant];
+  const merged = mergeBook(local, remoteRaw);
   if (!sameBook(local, merged)) {
-    saveBook(variant, merged);
+    saveBook(variant, merged, id);
     onUpdate(merged);
-  } else if (local.best > 0 && (!books?.[variant] || !sameBook(merged, mergeBook({ best: 0, runs: 0, stamps: stamps.map(() => false) }, books[variant])))) {
-    void saveBeaconBook(id, variant, local);
+  }
+  const empty:Logbook = { best: 0, runs: 0, stamps: stamps.map(() => false) };
+  const remoteNorm = remoteRaw ? mergeBook(empty, remoteRaw) : null;
+  if (merged.best > 0 && (!remoteNorm || !sameBook(merged, remoteNorm))) {
+    void saveBeaconBook(id, variant, merged);
   }
 }
 
