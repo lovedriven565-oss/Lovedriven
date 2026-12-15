@@ -18,14 +18,31 @@ export const recordKey=(variant:Variant,owner='')=>'sanki:beacon:1:'+variant+(ow
 
 function currentOwner() {
   if (typeof window === 'undefined') return '';
-  return getTelegramUserIdentity().id || '';
+  const { id, isTelegram } = getTelegramUserIdentity();
+  return isTelegram ? id : '';
+}
+
+function parseBook(rawText:string|null):Logbook|null {
+  if (!rawText) return null;
+  const raw=JSON.parse(rawText);
+  if(raw && Number.isFinite(raw.best) && raw.best>0 && Number.isSafeInteger(raw.runs) && raw.runs>0)
+    return {best:raw.best,runs:raw.runs,stamps:stamps.map((_,i)=>raw.stamps?.[i]===true)};
+  return null;
 }
 
 export function readBook(variant:Variant,owner=currentOwner()):Logbook {
   try {
-    const raw=JSON.parse(localStorage.getItem(recordKey(variant,owner)) || 'null');
-    if(raw && Number.isFinite(raw.best) && raw.best>0 && Number.isSafeInteger(raw.runs) && raw.runs>0)
-      return {best:raw.best,runs:raw.runs,stamps:stamps.map((_,i)=>raw.stamps?.[i]===true)};
+    const owned=parseBook(localStorage.getItem(recordKey(variant,owner)));
+    if(owned) return owned;
+    if(owner) {
+      const legacyKey=recordKey(variant);
+      const legacy=parseBook(localStorage.getItem(legacyKey));
+      if(legacy) {
+        localStorage.setItem(recordKey(variant,owner),JSON.stringify(legacy));
+        localStorage.removeItem(legacyKey);
+        return legacy;
+      }
+    }
   } catch { /* Private WebViews can deny storage. Keep the current session playable. */ }
   return {best:0,runs:0,stamps:stamps.map(()=>false)};
 }
@@ -67,12 +84,13 @@ function remoteEnabled(isTelegram:boolean) {
 export async function syncBook(variant:Variant, onUpdate:(book:Logbook)=>void) {
   const { id, isTelegram } = getTelegramUserIdentity();
   if (!id || !remoteEnabled(isTelegram)) return;
+  const owner = isTelegram ? id : '';
   const books = await loadBeaconBooks(id);
-  const local = readBook(variant, id);
+  const local = readBook(variant, owner);
   const remoteRaw = books?.[variant];
   const merged = mergeBook(local, remoteRaw);
   if (!sameBook(local, merged)) {
-    saveBook(variant, merged, id);
+    saveBook(variant, merged, owner);
     onUpdate(merged);
   }
   const empty:Logbook = { best: 0, runs: 0, stamps: stamps.map(() => false) };
@@ -86,10 +104,11 @@ export async function pushBook(variant:Variant, book:Logbook, onUpdate?:(book:Lo
   if (book.best <= 0) return;
   const { id, isTelegram } = getTelegramUserIdentity();
   if (!id || !remoteEnabled(isTelegram)) return;
+  const owner = isTelegram ? id : '';
   const books = await saveBeaconBook(id, variant, book);
   const merged = mergeBook(book, books?.[variant]);
   if (!sameBook(book, merged)) {
-    saveBook(variant, merged, id);
+    saveBook(variant, merged, owner);
     onUpdate?.(merged);
   }
 }
