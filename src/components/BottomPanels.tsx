@@ -165,6 +165,34 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
           </button>
         </div>
 
+        <div className="rounded-2xl bg-amber-400/12 border border-amber-300/35 px-3.5 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5" />
+              Заказ 01 · Кампания
+            </div>
+            <div className="font-display text-base font-extrabold text-white truncate">
+              Генератор для маяка
+            </div>
+            <div className="text-[11px] text-slate-300 truncate">
+              3,9 / 5,5 км · мельница, трос, грот · 5 марок
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set('track', 'lanterns');
+              url.searchParams.set('run', 'bridge');
+              url.searchParams.set('order', 'beacon');
+              window.location.assign(url.toString());
+            }}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 active:scale-[0.98] text-slate-950 font-display font-extrabold text-sm transition-transform whitespace-nowrap shadow-lg shrink-0"
+          >
+            В заказ
+          </button>
+        </div>
+
         {/* 5 Alpine Slopes Selector */}
         <div className="flex gap-2 overflow-x-auto pb-1 snap-x sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 sheet-scroll">
           {Object.values(TRACK_CONFIGS).map((t) => {

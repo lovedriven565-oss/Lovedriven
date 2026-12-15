@@ -1,5 +1,7 @@
 import type { Order } from '../order';
 import { COST, type Variant } from './profile';
+import { loadBeaconBooks, saveBeaconBook } from '../../services/profileClient';
+import { getTelegramUserIdentity } from '../../utils/telegram';
 
 // Collectible postal marks are independent of classic records, ghosts and
 // other orders. Every goal can be earned in a normal solo descent.
@@ -35,4 +37,47 @@ export function complete(o:Order,previous:Logbook) {
 export function saveBook(variant:Variant,book:Logbook) {
   try { localStorage.setItem(recordKey(variant),JSON.stringify(book)); }
   catch { /* In-memory records remain available until the page closes. */ }
+}
+
+export function mergeBook(local:Logbook, remote?:Partial<Logbook>|null):Logbook {
+  if(!remote || !Number.isFinite(remote.best) || (remote.best ?? 0)<=0) return local;
+  const rBest=remote.best!;
+  const best=local.best>0 ? Math.min(local.best,rBest) : rBest;
+  const runs=Math.max(local.runs, Number.isSafeInteger(remote.runs) ? remote.runs! : 0);
+  return { best, runs, stamps: stamps.map((_,i)=>local.stamps[i] || remote.stamps?.[i]===true) };
+}
+
+function sameBook(a:Logbook,b:Logbook) {
+  return a.best===b.best && a.runs===b.runs && a.stamps.every((s,i)=>s===b.stamps[i]);
+}
+
+function remoteEnabled(isTelegram:boolean) {
+  return Boolean(
+    isTelegram ||
+    (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+    (import.meta.env.VITE_WS_URL as string | undefined)?.trim()
+  );
+}
+
+export async function syncBook(variant:Variant, onUpdate:(book:Logbook)=>void) {
+  const { id, isTelegram } = getTelegramUserIdentity();
+  if (!id || !remoteEnabled(isTelegram)) return;
+  const books = await loadBeaconBooks(id);
+  const local = readBook(variant);
+  const merged = mergeBook(local, books?.[variant]);
+  if (!sameBook(local, merged)) {
+    saveBook(variant, merged);
+    onUpdate(merged);
+  } else if (local.best > 0 && (!books?.[variant] || !sameBook(merged, mergeBook({ best: 0, runs: 0, stamps: stamps.map(() => false) }, books[variant])))) {
+    void saveBeaconBook(id, variant, local);
+  }
+}
+
+export async function pushBook(variant:Variant, book:Logbook) {
+  if (book.best <= 0) return;
+  const { id, isTelegram } = getTelegramUserIdentity();
+  if (!id || !remoteEnabled(isTelegram)) return;
+  const books = await saveBeaconBook(id, variant, book);
+  const merged = mergeBook(book, books?.[variant]);
+  if (!sameBook(book, merged)) saveBook(variant, merged);
 }

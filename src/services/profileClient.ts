@@ -103,3 +103,27 @@ export async function loadReferralCount(playerId: string): Promise<number | null
   const result = await postProfileApi<{ count?: number }>('/api/referral/status', { playerId });
   return typeof result?.count === 'number' ? result.count : null;
 }
+
+export interface RemoteBeaconBook {
+  best: number;
+  runs: number;
+  stamps: boolean[];
+}
+
+export async function loadBeaconBooks(playerId: string): Promise<Record<string, RemoteBeaconBook> | null> {
+  const result = await postProfileApi<{ books?: Record<string, RemoteBeaconBook> }>('/api/beacon/get', { playerId });
+  return result?.books ?? null;
+}
+
+export async function saveBeaconBook(
+  playerId: string,
+  variant: 'standard' | 'long',
+  book: RemoteBeaconBook
+): Promise<Record<string, RemoteBeaconBook> | null> {
+  const result = await postProfileApi<{ books?: Record<string, RemoteBeaconBook> }>('/api/beacon/save', {
+    playerId,
+    variant,
+    book,
+  });
+  return result?.books ?? null;
+}

@@ -49,10 +49,10 @@ function warning(p:Route,h:Obstacle) {
         float shadow=1.-smoothstep(.2,19.-progress*6.,abs(z));
         float bars=1.-smoothstep(.37,.84+w,abs(mod(z-x*.8,4.)-2.));
         float band=1.-smoothstep(.04,.34,abs(x+.16));
-        vec3 blue=mix(vec3(.012,.19,.37),vec3(.078,.91,1.),mark);
+        vec3 blue=mix(vec3(.02,.21,.39),vec3(.22,.84,.96),mark);
         vec3 orange=mix(vec3(.22,.009,.031),vec3(1.,.165,.029),bars*.72+band);
         vec3 c=mix(blue,orange,danger);
-        float a=mix(.22+.73*mark+.6*boundary,.12+band*.78+shadow*(.55+.28*bars)+bars*.17,danger);
+        float a=mix(.14+.52*mark+.42*boundary,.12+band*.78+shadow*(.55+.28*bars)+bars*.17,danger);
         gl_FragColor=vec4(c,clamp(a*fade,0.,.97));
         #include <colorspace_fragment>
       }`

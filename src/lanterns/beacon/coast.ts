@@ -3,7 +3,7 @@ import { Craft } from '../craft';
 import type { Order } from '../order';
 import { ease } from '../course';
 import { halo } from './glow';
-import type { Light } from './light';
+import { atmosphere, type Light } from './light';
 import { timber, timberMaterial } from './timber';
 import { harbour } from './harbour';
 import { circumference, loopPose } from './loop';
@@ -81,9 +81,42 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   const dock=harbour(scene,p,models,light);
   const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
   const tower=models.place(scene,'tower',x,y+h*.47,z,h);
-  const distant=models.place(scene,'tower',axis(p,139)-1,grade(p,139)+26,139,36);
-  const peak=new T.Mesh(new T.ConeGeometry(22,42,12),new T.MeshStandardMaterial({color:0x7890a8}));
-  peak.position.set(distant.position.x,distant.position.y-33,139);
+  const distantZ=198, distantX=axis(p,139)-20, distantY=grade(p,139)+27;
+  const distant=models.place(scene,'tower',distantX,distantY,distantZ,40);
+  const peakGeo=new T.CylinderGeometry(15.5,38,48,12,3);
+  const peakPos=peakGeo.getAttribute('position');
+  for(let i=0;i<peakPos.count;i++){
+    const vx=peakPos.getX(i), vy=peakPos.getY(i), vz=peakPos.getZ(i);
+    const angle=Math.atan2(vz,vx);
+    const jag=1+.14*Math.sin(angle*3.7+vy*.13)+.09*Math.cos(angle*6.1-vy*.19);
+    peakPos.setXYZ(i,vx*jag,vy,vz*jag);
+  }
+  peakGeo.computeVertexNormals();
+  const peak=new T.Mesh(peakGeo,new T.ShaderMaterial({
+    uniforms:light.uniforms,
+    vertexShader:`
+      varying vec3 world,n;
+      void main(){
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        n=mat3(modelMatrix)*normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      ${atmosphere}
+      varying vec3 world,n;
+      void main(){
+        vec3 normal=normalize(n);
+        vec3 coarse=texture2D(grain,world.xz*.035+world.y*.018).rgb;
+        float nl=max(0.,dot(normal,normalize(vec3(.52,.78,.42))));
+        vec3 rock=mix(vec3(.07,.11,.19),vec3(.24,.29,.37),coarse.r*.7+.3*nl);
+        vec3 snowCap=mix(vec3(.34,.49,.71),vec3(1.,.93,.85),nl);
+        float cap=smoothstep(.28,.64,normal.y+coarse.g*.35-.08);
+        vec3 c=mix(rock*(.65+.55*nl),snowCap,cap);
+        gl_FragColor=vec4(air(c,world),1.);
+        #include <colorspace_fragment>
+      }`
+  }));
+  peak.position.set(distantX,distantY-40.5,distantZ);
   scene.add(peak);
   const contact=new Craft();
   const arms:T.Mesh[]=[];
@@ -130,7 +163,7 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
     turn(o);
     dock(r.z);
     tower.visible=r.z>p.end-232;
-    distant.visible=peak.visible=r.z<108;
+    distant.visible=peak.visible=r.z<175;
     frame.visible=r.z>p.end-177;
     const move=o.lit ? (reduced?1:ease(.035,.76,r.arrival)) : 0;
     arms[0].rotation.z=move*2.85;

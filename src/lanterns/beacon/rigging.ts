@@ -39,6 +39,7 @@ export function rigging(scene:T.Scene,sled:T.Group,p:Route,models:Models) {
     group.add(ring);
     const glow=halo(group,0,loc.y,-.32,5.2);
     const end=group.position.clone().add(ring.position);
+    if(!tree) end.y-=1.68;
     return {group,ring,glow,end};
   });
   const line=new T.Mesh(new T.CylinderGeometry(.062,.066,1,7,1,true).rotateX(Math.PI*.5),

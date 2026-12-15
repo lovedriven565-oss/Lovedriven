@@ -435,7 +435,12 @@ export default {
       return Response.json({ ok: true, runtime: 'cloudflare-workers' }, { headers: CORS_HEADERS });
     }
 
-    if (url.pathname === '/api/profile/get' || url.pathname === '/api/profile/save') {
+    if (
+      url.pathname === '/api/profile/get' ||
+      url.pathname === '/api/profile/save' ||
+      url.pathname === '/api/beacon/get' ||
+      url.pathname === '/api/beacon/save'
+    ) {
       if (request.method !== 'POST') {
         return Response.json({ error: 'Method not allowed' }, { status: 405, headers: CORS_HEADERS });
       }
@@ -531,6 +536,37 @@ export class ProfileDO {
       const record: StoredProfileRecord = { profile, updatedAt: Date.now() };
       await this.state.storage.put('record', record);
       return Response.json(record);
+    }
+
+    if (url.pathname === '/api/beacon/get') {
+      const stored = await this.state.storage.get<{ books: Record<string, { best: number; runs: number; stamps: boolean[] }>; updatedAt: number }>('beacon');
+      return Response.json(stored ?? { books: {}, updatedAt: 0 });
+    }
+
+    if (url.pathname === '/api/beacon/save') {
+      const variant = body.variant === 'long' ? 'long' : body.variant === 'standard' ? 'standard' : null;
+      const raw = body.book as { best?: unknown; runs?: unknown; stamps?: unknown } | undefined;
+      if (!variant || !raw || typeof raw.best !== 'number' || !Number.isFinite(raw.best) || raw.best <= 0 || raw.best > 6000 ||
+          typeof raw.runs !== 'number' || !Number.isSafeInteger(raw.runs) || raw.runs < 1 || raw.runs > 100000 || !Array.isArray(raw.stamps)) {
+        return Response.json({ error: 'Invalid beacon payload' }, { status: 400 });
+      }
+      const incoming = {
+        best: raw.best,
+        runs: raw.runs,
+        stamps: Array.from({ length: 5 }, (_, i) => raw.stamps?.[i] === true),
+      };
+      const existing = (await this.state.storage.get<{ books: Record<string, { best: number; runs: number; stamps: boolean[] }>; updatedAt: number }>('beacon')) ?? { books: {}, updatedAt: 0 };
+      const prev = existing.books[variant];
+      existing.books[variant] = prev
+        ? {
+            best: prev.best > 0 ? Math.min(prev.best, incoming.best) : incoming.best,
+            runs: Math.max(prev.runs, incoming.runs),
+            stamps: Array.from({ length: 5 }, (_, i) => prev.stamps[i] === true || incoming.stamps[i] === true),
+          }
+        : incoming;
+      existing.updatedAt = Date.now();
+      await this.state.storage.put('beacon', existing);
+      return Response.json(existing);
     }
 
     return Response.json({ error: 'Not found' }, { status: 404 });
