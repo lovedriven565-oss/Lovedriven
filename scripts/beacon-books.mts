@@ -185,6 +185,39 @@ assert.equal(reloaded.book.runs,37);
 assert.equal(reloaded.book.pending.length,0);
 assert.equal((await load(queued)).books.long?.runs,37);
 
+// Independent deliveries on the two routes commit into one profile record.
+const crossed=player+'4';
+await Promise.all([
+  save(crossed,{variant:'standard',book:{best:91,runs:1,stamps:[true,false,false,false,false]},deliveryIds:[receipt()]}),
+  save(crossed,{variant:'long',book:{best:131,runs:1,stamps:[true,false,false,false,false,true]},deliveryIds:[receipt()]}),
+]);
+const both=await load(crossed);
+assert.equal(both.books.standard?.runs,1);
+assert.equal(both.books.standard?.stamps.length,5);
+assert.equal(both.books.long?.runs,1);
+assert.equal(both.books.long?.stamps.length,6);
+
+// Two open journals in the same account can finish in parallel. Their uploads
+// overlap, but each receipt is counted once and both views converge.
+const shared=player+'5';
+const left=createJournal('long',shared,{load,save});
+const right=createJournal('long',shared,{load,save});
+await Promise.all([left.finish(delivered(121)),right.finish(delivered(119))]);
+await Promise.all([left.sync(),right.sync()]);
+assert.equal((await load(shared)).books.long?.runs,2);
+for(const view of [left,right]){
+  assert.equal(view.book.runs,2);
+  assert.equal(view.book.pending.length,0);
+  assert.equal(view.book.best,119);
+}
+
+// A well-formed receipt write carries its confirmed floor. A late migration
+// upload therefore cannot erase a delivery that overtook it on the network.
+const overtaken=player+'6';
+await save(overtaken,{variant:'long',book:{best:118,runs:6,stamps:[true,false,false,false,false,false]},deliveryIds:[receipt()]});
+await save(overtaken,{variant:'long',book:{best:120,runs:5,stamps:[false,false,false,false,false,false]},deliveryIds:[]});
+assert.equal((await load(overtaken)).books.long?.runs,6);
+
 const failed=player+'3';
 Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('denied')}});
 const privateLog=createJournal('long',failed,{load:async()=>reply(),save:async()=>null});
@@ -192,4 +225,4 @@ await privateLog.finish(delivered(125));
 assert.equal(createJournal('long',failed).book.runs,1);
 assert.equal(createJournal('long',failed+'B').book.runs,0);
 assert.equal(createJournal('standard',failed).book.runs,0);
-console.log('Beacon books OK ·',endpoint || 'ProfileDO','· signed fixtures, expiry, legacy 5/6, isolation, races, retries, delayed replies, offline batches, storage denied');
+console.log('Beacon books OK ·',endpoint || 'ProfileDO','· signed fixtures, expiry, legacy 5/6, isolation, races, retries, delayed replies, offline batches, crossed routes, shared journals, overtaken migrations, storage denied');
