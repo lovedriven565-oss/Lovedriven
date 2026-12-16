@@ -52,6 +52,7 @@ export function courierScarf(parent:T.Object3D) {
   const previous: T.Vector3[]=[];
   const inverse=new T.Matrix4();
   const constraints: Constraint[]=[];
+  const rootStiffness=[58,38,22];
   const colliders: Collider[]=[
     {center:new T.Vector3(.02,-.10,.12),radius:.21},
     {center:new T.Vector3(0,-.30,.08),radius:.25},
@@ -176,7 +177,7 @@ export function courierScarf(parent:T.Object3D) {
     const h2=h*h;
     for(let c=0;c<colliders.length;c++)
       colliderWorlds[c].copy(colliders[c].center).applyMatrix4(cloth.matrixWorld);
-    for(let row=pinRows;row<8;row++)for(let col=0;col<cols;col++){
+    for(let row=pinRows;row<6;row++)for(let col=0;col<cols;col++){
       const at=index(row,col);
       springTargets[at].copy(local[at]).applyMatrix4(cloth.matrixWorld);
     }
@@ -205,13 +206,13 @@ export function courierScarf(parent:T.Object3D) {
         // The shoulder wake is asymmetric: air escaping around the raised
         // shoulder carries the loose end sideways instead of letting it hide
         // exactly behind the rider in the chase view.
-        acceleration.addScaledVector(side,wind*wind*22*(reduced?.55:1));
-        if(row>=pinRows&&row<8){
+        acceleration.addScaledVector(side,wind*wind*12*(reduced?.55:1));
+        if(row>=pinRows&&row<6){
           // The first hand-width of a tied scarf is not a free pendulum: the
           // knot and shoulder keep it aimed over the shoulder, while the rest
           // of the cloth remains fully simulated.
           targetWorld.copy(springTargets[i]).sub(p);
-          acceleration.addScaledVector(targetWorld,[58,38,22,11,5][row-pinRows]??0);
+          acceleration.addScaledVector(targetWorld,rootStiffness[row-pinRows]??0);
         }
         if(gustScale>0){
           const travelling=time*(2.4+wind*3.6)-u*(5.2+wind*2.4)+s*.38;
