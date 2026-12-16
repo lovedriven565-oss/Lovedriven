@@ -1,0 +1,1114 @@
+diff --git a/scripts/beacon-route.mts b/scripts/beacon-route.mts
+index 3fc60313d8651758deb6d6fb3257570e44bf6be3..d2d1d7bb1eee04e7bbff4a7c200c7256252f0a1d 100644
+--- a/scripts/beacon-route.mts
++++ b/scripts/beacon-route.mts
+@@ -8,7 +8,11 @@ import { axis, grade, surface } from '../src/lanterns/beacon/surface.ts';
+ import { circumference, loopPose, loopStart } from '../src/lanterns/beacon/loop.ts';
+ import { activeHazard, inPass } from '../src/lanterns/beacon/hazards.ts';
+ import { canRepair, repair, repairPenalty } from '../src/lanterns/beacon/checkpoint.ts';
+-import { complete, recordKey } from '../src/lanterns/beacon/logbook.ts';
++import { controls } from '../src/lanterns/beacon/controls.ts';
++import { pilot } from '../src/lanterns/localCrew.ts';
++import { RideMeter } from '../src/lanterns/beacon/metrics.ts';
++import { nextSignal, signalSide } from '../src/lanterns/beacon/signals.ts';
++import { complete, goals, recordKey } from '../src/lanterns/beacon/logbook.ts';
+
+ const noop = () => {};
+ const close = (x:number,y:number,epsilon=1e-5) =>
+@@ -341,6 +345,107 @@ function simulate(variant:Variant,pilot:Pilot) {
+   return o;
+ }
+
++function testSignals(){
++  assert.equal(routes.standard.signals.length,0);
++  const p=routes.long;
++  assert.equal(p.signals.length,3);
++  assert.equal(goals('long').length,6);
++  for(const [index,s] of p.signals.entries()){
++    assert.ok(s.left!==s.right && [s.left,s.right].includes(s.requested));
++    assert.ok(!p.hazards.some(h=>s.start<h.z && s.z>h.start));
++    const side=signalSide(s);
++    for(const dir of [-1,0,1]){
++      const o=prepare('long',s.start,60,55,0);
++      o.signals.next=index;
++      let sparks=0;
++      const watch=(id:string)=>{if(id==='spark')sparks++};
++      assert.equal(nextSignal(o,p),s);
++      while(o.race.z<s.z+6)advance(o,dir,false,null,watch);
++      assert.equal(o.signals.correct,dir===side?1:0);
++      assert.equal(o.signals.lights,dir===side?1<<index:0);
++      assert.equal(o.energy,60);
++      assert.equal(o.integrity,100);
++      assert.equal(sparks,dir===side?1:0);
++      assert.equal(o.signals.next,index+1);
++      assert.equal(nextSignal(o,p),null);
++    }
++  }
++  const codes=new Set<string>();
++  for(let n=0;n<8;n++){
++    const run=newOrder('long',n);
++    const marks=[];
++    for(const [index,s] of p.signals.entries()){
++      run.race.phase='run';
++      run.race.speed=45;
++      run.race.z=s.z-.1;
++      const active=nextSignal(run,p)!;
++      marks.push(active.requested);
++      run.race.x=signalSide(active)*5;
++      update(run);
++      assert.equal(run.signals.correct,index+1);
++    }
++    codes.add(marks.join(''));
++  }
++  assert.equal(codes.size,8);
++  const route=prepare('long');
++  const solve:Pilot=o=>{
++    const gate=nextSignal(o,p);
++    if(!gate || o.race.z<gate.start+30)return full(o);
++    return [clamp((signalSide(gate)*5-o.race.x)*.45,-1,1),null];
++  };
++  until(route,p.end,solve);
++  assert.ok(route.lit && route.signals.lights===7 && route.signals.correct===3);
++  assert.ok(route.saved?.signals.correct===1 && route.refuge?.signals.correct===1);
++  assert.ok(goals('long').at(-1)?.won(route));
++  assert.ok(complete(route,{best:85,runs:1,stamps:[true,true,true,true,true]}).book.stamps.every(Boolean));
++}
++
++function testInput(){
++  const o=prepare('standard',790,60,45);
++  const c=controls(()=>o,'solo',noop);
++  c.input.drag={id:1,x:0,origin:175,aim:0};
++  c.move(2,340,390);
++  assert.equal(c.steer(),0);
++  c.move(1,80,390);
++  assert.equal(c.steer(),1);
++  c.press(2);
++  assert.equal(c.input.pressed,'ice');
++  c.pointerEnd({pointerId:2,type:'pointercancel'} as PointerEvent);
++  assert.equal(c.input.pressed,null);
++  assert.equal(c.steer(),1);
++  c.press(3);
++  c.pointerEnd({pointerId:1,type:'pointerup'} as PointerEvent);
++  assert.equal(c.steer(),0);
++  assert.ok(c.input.held);
++  c.pointerEnd({pointerId:3,type:'pointerup'} as PointerEvent);
++  assert.ok(!c.input.held && c.input.pressed==='ice');
++  c.clear();
++  assert.ok(!c.input.pressed && !o.rope);
++
++  const fake={onmessage:null as ((e:{data:unknown})=>void)|null,postMessage:noop};
++  const drive=pilot(fake as unknown as BroadcastChannel,o,111);
++  const tap={attempt:111,seq:1,held:true,pressed:'ice'};
++  fake.onmessage!({data:{...tap,attempt:109}});
++  drive(0,noop);
++  assert.equal(o.energy,60);
++  fake.onmessage!({data:tap});
++  fake.onmessage!({data:tap});
++  drive(0,noop);
++  drive(0,noop);
++  assert.equal(o.energy,30);
++  const meter=new RideMeter();
++  for(let i=0;i<20;i++)meter.sample(i===0?78:16,145+i,{triangles:39000+i,calls:31});
++  assert.equal(meter.p95,16);
++  assert.equal(meter.slow,1);
++  assert.equal(meter.peakAt,145);
++  assert.equal(meter.triangles,39019);
++  meter.reset();
++  assert.equal(meter.fps,0);
++  assert.equal(meter.p95,0);
++}
++
++testSignals();
++testInput();
+ testMill();
+ assert.notEqual(recordKey('standard'),recordKey('long'));
+ for(const variant of ['standard','long'] as const) {
+@@ -352,9 +457,10 @@ for(const variant of ['standard','long'] as const) {
+   const quick=simulate(variant,full), safe=simulate(variant,save), slow=simulate(variant,cautious);
+   assert.ok(quick.race.time<safe.race.time && safe.race.time<slow.race.time);
+   const first=complete(quick,{best:0,runs:0,stamps:[]});
+-  assert.deepEqual(first.book.stamps,[true,true,true,false,true]);
++  assert.deepEqual(first.book.stamps.slice(0,5),[true,true,true,false,true]);
++  assert.equal(first.book.stamps.length,goals(variant).length);
+   const second=complete(safe,first.book);
+-  assert.deepEqual(second.book.stamps,[true,true,true,true,true]);
++  assert.deepEqual(second.book.stamps.slice(0,5),[true,true,true,true,true]);
+   assert.equal(second.book.best,quick.race.time);
+   assert.equal(second.book.runs,2);
+ }
+diff --git a/src/lanterns/Delivery.tsx b/src/lanterns/Delivery.tsx
+index 6358fda74117bcd55b90ace45585db97ebdf65c4..e486768bbb6e21de01eaef31749fb795be5dd7e4 100644
+--- a/src/lanterns/Delivery.tsx
++++ b/src/lanterns/Delivery.tsx
+@@ -8,9 +8,11 @@ import { decorateOrder } from './orderView';
+ import { pilot } from './localCrew';
+ import { buildScene } from './scene';
+ import { COST, routes, type Variant } from './beacon/profile';
++import { controls } from './beacon/controls';
++import { RideMeter } from './beacon/metrics';
+ import { remaining } from './beacon/loop';
+ import { feedback, mute, readMuted, runners } from './beacon/audio';
+-import { complete, readBook, saveBook, stamps } from './beacon/logbook';
++import { complete, readBook, saveBook, goals } from './beacon/logbook';
+ import { Breakdown, Report } from './beacon/Report';
+ import { activeHazard, inPass } from './beacon/hazards';
+ import { canRepair, repair } from './beacon/checkpoint';
+@@ -45,10 +47,11 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+   const attempt = useRef(0);
+   const sequence = useRef(0);
+   const [order] = useState(() => ({current:newOrder(variant)}));
+-  const [input] = useState(() => ({
+-    keys:new Set<string>(), drag:null as null | {id:number; origin:number; x:number; aim:number},
+-    held:false, pointer:null as number|null, pressed:null as ReturnType<typeof target>,
+-  }));
++  const [{input,clear,press,release,pointerEnd,move,steer}]=useState(()=>controls(
++    ()=>order.current,navigatorSeat?'navigator':room?'pilot':'solo',
++    (held,pressed)=>link.current?.postMessage({attempt:attempt.current,seq:++sequence.current,held,pressed})
++  ));
++  const [meter]=useState(()=>query.get('stats')==='1'?new RideMeter():null);
+   const [loaded,setLoaded] = useState(false);
+   const [error,setError] = useState(false);
+   const [muted,setMuted] = useState(readMuted);
+@@ -64,30 +67,15 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+   const danger=!!hazard && !safe;
+   const impact=r.time-o.damageAt;
+   const lost=o.integrity===0;
++  const stamps=goals(variant);
+   const next=stamps.find((_,i)=>!record.book.stamps[i]);
+-  function send(held:boolean) {
+-    if (navigatorSeat) link.current?.postMessage({
+-      attempt:attempt.current, seq:++sequence.current, held,
+-      pressed:held ? target(order.current) : null,
+-    });
+-  }
+-  function release() {
+-    input.pointer=null;
+-    if(input.held) send(false);
+-    input.held = false;
+-  }
+-  function clear() {
+-    input.keys.clear();
+-    input.drag = input.pressed = null;
+-    release();
+-    order.current.rope = false;
+-  }
+   function play(reset:boolean) {
+     clear();
+     if (reset) {
+-      order.current = newOrder(variant);
++      order.current = newOrder(variant,record.book.runs);
+       record.result=null;
+-      attempt.current = Date.now();
++      meter?.reset();
++      attempt.current = Math.max(attempt.current+1,Date.now());
+     }
+     order.current.race.phase = 'run';
+     sound.unlock();
+@@ -99,18 +87,15 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+     if (order.current.race.phase !== 'run' || order.current.integrity===0) return;
+     clear();
+     order.current.race.phase = 'paused';
++    if(link.current){
++      // Invalidate queued commands even when pausing immediately before
++      // the browser freezes requestAnimationFrame in the background.
++      attempt.current=Math.max(Date.now(),attempt.current+1);
++      link.current.postMessage({attempt:attempt.current+order.current.attempt,order:order.current});
++    }
+     sound.suspend();
+     refresh(n=>n+1);
+   }
+-  function press(pointer:number|null=null) {
+-    if (order.current.race.phase !== 'run' || input.held || (room && !navigatorSeat)) return;
+-    const goal=target(order.current);
+-    if(!goal || (goal!=='pine' && goal!=='ring' && order.current.energy<COST)) return;
+-    input.pointer=pointer;
+-    input.held = true;
+-    input.pressed = goal;
+-    send(true);
+-  }
+   useEffect(()=>{
+     sequence.current = Date.now();
+     let active = true, frame = 0, last = 0, debt = 0, hud = 0;
+@@ -125,7 +110,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+       else if(phase==='ready' || phase==='result') location.assign(location.pathname);
+     };
+     const down = (e:KeyboardEvent) => {
+-      if(e.repeat) return;
++      if(e.repeat || (navigatorSeat && e.code!=='Space')) return;
+       if(e.code==='Escape' && order.current.race.phase==='paused') return play(false);
+       if(order.current.race.phase!=='run') return;
+       if(e.code==='Escape') return pause();
+@@ -139,14 +124,12 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+       input.keys.delete(e.code);
+       if (e.code === 'Space' && input.pointer===null) release();
+     };
+-    // A successful tap removes its own button. Listen outside React's button
+-    // lifecycle so lifting that finger cannot leave the next hook latched.
+-    function pointerEnd(e:PointerEvent) {
+-      if(input.drag?.id===e.pointerId) input.drag=null;
+-      if(input.pointer!==e.pointerId) return;
+-      if(e.type==='pointercancel') input.pressed=null;
+-      release();
+-    }
++    const loseFocus=()=>{
++      // Two visible local windows can share one keyboard. Release steering
++      // on focus change. A hidden pilot still pauses through visibilitychange.
++      if(room && !navigatorSeat && !document.hidden) clear();
++      else pause();
++    };
+     function background() {
+       if(document.hidden) pause();
+       sound.setBackgrounded(document.hidden);
+@@ -154,7 +137,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+     }
+     const channel = link.current = room ? new BroadcastChannel('delivery:'+room+':'+variant) : null;
+     let host:ReturnType<typeof pilot> | undefined;
+-    let previousOrder: typeof o | undefined;
++    let lastAttempt=-1;
++    let lastSync=0;
+     let lastPhase: typeof r.phase | undefined;
+     if (channel && navigatorSeat) channel.onmessage = ({data})=>{
+       if (!data.order || data.attempt < attempt.current) return;
+@@ -164,23 +148,23 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+     };
+     function draw(now:number) {
+       if (!active || !scene) return;
+-      const dt = last ? clamp((now-last)/1000,0,.15) : 0;
++      const frameMs=last?now-last:0;
++      const dt=clamp(frameMs/1000,0,.15);
+       last = now;
+       const current = order.current;
+       const race = current.race;
+-      if (channel && !navigatorSeat && previousOrder !== current) {
++      if (channel && !navigatorSeat && lastAttempt!==attempt.current) {
+         host = pilot(channel,current,attempt.current);
+-        previousOrder = current;
++        lastAttempt=attempt.current;
+       }
+       if (!navigatorSeat && (race.phase === 'run' || race.phase === 'arrival')) {
+         debt += dt;
+         const effect = (id:import('./race').Effect)=>feedback(current,id);
+         while (debt >= STEP) {
+-          const steer = input.drag ? clamp((input.drag.aim-race.x)*.39,-1,1)
+-            : Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
++          const direction=steer();
+           const generation=current.attempt;
+-          if (host) host(steer,effect);
+-          else advance(current,steer,input.held,input.pressed,effect);
++          if (host) host(direction,effect);
++          else advance(current,direction,input.held,input.pressed,effect);
+           input.pressed = null;
+           if(generation!==current.attempt) clear();
+           if (!room && current.lit && !record.result) {
+@@ -192,8 +176,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+         }
+         runners(current);
+       } else debt = 0;
+-      if (channel && !navigatorSeat && race.phase !== 'run' && now-hud>42)
++      if (channel && !navigatorSeat && race.phase !== 'run' && (lastPhase!==race.phase || now-lastSync>300)) {
+         channel.postMessage({attempt:attempt.current+current.attempt,order:current});
++        lastSync=now;
++      }
+       // Stop drawing under a static modal. The next RAF only checks input,
+       // so resuming doesn't have to replay any idle time.
+       const moving=race.phase==='run'||race.phase==='arrival';
+@@ -201,6 +187,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+       const changed=lastPhase!==race.phase;
+       if(!document.hidden && (moving || idle || changed || dirty)){
+         scene.render(race,race.phase==='ready' && !changed ? (now-hud)/1000 : dt,current.lit);
++        if(meter && race.phase==='run' && !changed)meter.sample(frameMs,race.z,scene.stats());
+         dirty=false;
+         lastPhase=race.phase;
+         if (changed || now-hud>42 || idle) {
+@@ -225,7 +212,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+     }
+     window.visualViewport?.addEventListener('resize',resize);
+     window.addEventListener('resize',resize);
+-    window.addEventListener('blur',pause);
++    window.addEventListener('blur',loseFocus);
+     window.addEventListener('keydown',down);
+     window.addEventListener('keyup',up);
+     window.addEventListener('pointerup',pointerEnd);
+@@ -243,14 +230,14 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+       }
+       window.visualViewport?.removeEventListener('resize',resize);
+       window.removeEventListener('resize',resize);
+-      window.removeEventListener('blur',pause);
++      window.removeEventListener('blur',loseFocus);
+       window.removeEventListener('keydown',down);
+       window.removeEventListener('keyup',up);
+       window.removeEventListener('pointerup',pointerEnd);
+       window.removeEventListener('pointercancel',pointerEnd);
+       document.removeEventListener('visibilitychange',background);
+     };
+-  },[order,input,variant,record]);
++  },[order,input,variant,record,meter,steer,pointerEnd]);
+   const exit = <button className="lt-other" onClick={()=>location.assign(location.pathname)}>В обычный спуск</button>;
+   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
+     mute(!muted);
+@@ -262,17 +249,14 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+       if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall) return;
+       e.currentTarget.setPointerCapture(e.pointerId);
+       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
+-    }} onPointerMove={e=>{
+-      const d = input.drag;
+-      if (d?.id === e.pointerId) d.aim = clamp(d.x+(d.origin-e.clientX)/Math.min(innerWidth/40,18),-10.4,10.4);
+-    }} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
++    }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
+     <div className="lt-shade"/>
+     {r.phase==='ready' && <>
+       <header><div className="lt-eyebrow">Санки  /  Заказ 01</div><h1>Генератор<br/>для маяка</h1>
+         {record.book.best>0 && <p>Лучшее {record.book.best.toFixed(2)} с · Марки {record.book.stamps.filter(Boolean).length}/{stamps.length}</p>}
+       </header>
+       <footer>
+-        <p>{record.book.runs && next ? next.goal : <>Заряди генератор на виражах.<br/>Оставь 30 на запуск маяка.</>}</p>
++        <p>{record.book.runs && next ? next.goal : <>Заряди генератор на виражах.<br/>Оставь 30 на запуск маяка.{variant==="long" && <><br/>Зажги огни гавани по коду смотрителя.</>}</>}</p>
+         {!room && <div className="distances" role="group" aria-label="Длина маршрута">
+           {(['standard','long'] as const).map(v=><button key={v} aria-pressed={variant===v} onClick={()=>choose(v)}>
+             {v==='standard'?'Обычный':'Дальний'} · {(routes[v].end/1000).toFixed(1).replace('.',',')} км
+@@ -289,6 +273,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+         <div>{Math.ceil(remaining(r))} м · {r.time.toFixed(1)} с</div>
+         {r.pressure>0 && route.bank(r.z)?.reward ? <div className="bank-charge" style={{transform:'scaleX('+r.pressure+')'}}/> : null}
+       </section>
++      {meter && <div className="frame-meter">{meter.fps} FPS · p95 {meter.p95} мс</div>}
+       {!navigatorSeat && <div className="lt-tools">{audio}<button aria-label="Пауза" onClick={pause}><Pause/></button></div>}
+       {hint && <div className={'lt-tip'+(lost||danger?' avoid':safe?' safe':r.releaseWindow ||
+           (o.until>r.time && o.message===hint)?' lt-lit':'')}>
+@@ -308,10 +293,16 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+         <h2>Пауза</h2>
+         <p>Веди сани пальцем или стрелками.<br/>На золотом вираже отпусти руль по сигналу.</p>
+         <p>Уходи от красной тени по голубым стрелкам. Щит защищает один раз за 30.</p>
++        {variant==='long' && <p>Код смотрителя · проезжай под нужным числом фонарей, чтобы зажечь огни гавани.</p>}
+         <p>Кнопка или пробел · нажми для импульса, удерживай для троса.</p>
+         <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
+         lost?<Breakdown order={o} retry={()=>{if(repair(o))play(false)}}/>:
+         <Report order={o} result={record.result}/>}
++      {meter && meter.frames>0 && <p className="measurements">
++        {meter.fps} FPS · p95 {meter.p95} мс · {meter.slow} из {meter.frames} дольше 50 мс<br/>
++        Пик {meter.worst.toFixed()} мс на {meter.peakAt.toFixed()} м<br/>
++        До {meter.triangles} треугольников · {meter.calls} вызовов
++      </p>}
+       {!navigatorSeat && <button className={r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>Ещё раз</button>}
+       {r.phase==='result' && !room &&
+         <button className="lt-other" onClick={()=>choose(variant==='standard'?'long':'standard')}>
+diff --git a/src/lanterns/beacon/Report.tsx b/src/lanterns/beacon/Report.tsx
+index 513725493d3637479c49f585fcac580505ec1559..89537f02952f68b5294bb713c1ef677e44a3c015 100644
+--- a/src/lanterns/beacon/Report.tsx
++++ b/src/lanterns/beacon/Report.tsx
+@@ -1,10 +1,10 @@
+-import { Award, Gem, MountainSnow, Zap, Wind, Wrench } from 'lucide-react';
++import { Award, Gem, MountainSnow, Zap, Wind, Wrench, Lamp } from 'lucide-react';
+ import type { Order } from '../order';
+-import { stamps, type complete } from './logbook';
++import { goals, type complete } from './logbook';
+
+ import { canRepair, repairPenalty } from './checkpoint';
+
+-const icons=[Award,Zap,MountainSnow,Gem,Wind];
++const icons=[Award,Zap,MountainSnow,Gem,Wind,Lamp];
+
+ export function Breakdown({order:o,retry}:{order:Order;retry:()=>void}){
+   const fix=canRepair(o);
+@@ -21,6 +21,7 @@ export function Breakdown({order:o,retry}:{order:Order;retry:()=>void}){
+ }
+ export function Report({order:o, result}:{order:Order;result:ReturnType<typeof complete>|null}) {
+   const book=result?.book;
++  const stamps=goals(o.variant);
+   const next=stamps.find((_,i)=>!book?.stamps[i]);
+   return <>
+     <div className="receipt-head">Заказ 01 · Доставлен</div>
+@@ -31,8 +32,9 @@ export function Report({order:o, result}:{order:Order;result:ReturnType<typeof c
+     <p>{o.repaired?'После ремонта':o.loop?'С петлёй':'С ходу'} · Груз {o.integrity}%</p>
+     <p>Уклонения {o.hazards.dodges}/{o.hazards.next} · Заряд {o.energy}</p>
+     <p className="receipt-route">{o.iceJump?'Лёд':'Брод'} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
++    {o.variant==='long' && <p className="receipt-route">Огни гавани · {o.signals.correct}/3<br/>В следующем рейсе код изменится</p>}
+     {book && <>
+-      <div className="postal" aria-label="Марки за все доставки">
++      <div className={o.variant==="long"?"postal extra":"postal"} aria-label="Марки за все доставки">
+         {stamps.map((s,i)=>{
+           const Icon=icons[i];
+           return <div key={s.title} className={result?.newStamps.includes(s)?'stamped fresh':book.stamps[i]?'stamped':''} title={s.goal}>
+diff --git a/src/lanterns/beacon/audio.ts b/src/lanterns/beacon/audio.ts
+index 7b29085f18af3b55cd7d5f544994d913ea505f34..fc6616844a8f7607c2624371329406a0a0ef0616 100644
+--- a/src/lanterns/beacon/audio.ts
++++ b/src/lanterns/beacon/audio.ts
+@@ -2,7 +2,7 @@ import { hapticImpact, hapticNotify } from '../../utils/telegram';
+ import { soundEngine as sound } from '../../utils/sound';
+ import type { Order } from '../order';
+ import type { Effect } from '../race';
+-import { blueIce, clamp } from '../course';
++import { blueIce, clamp, windowAt } from '../course';
+ import { routes } from './profile';
+
+ const key='sanki:beacon:muted';
+@@ -17,7 +17,13 @@ export function mute(value:boolean){
+ }
+
+ export function feedback(o:Order,id:Effect) {
+-  if(id==='warning') sound.playCountdown(false);
++  if(id==='warning'){
++    if(routes[o.variant].hazards[o.hazards.next]?.kind==='ice')sound.playIceCrack();
++    else sound.playSnowSlide();
++  }
++  if(id==='bell')sound.playHarbourBell();
++  if(id==='splash')sound.playSplash();
++  if(id==='spark') sound.playGate(o.signals.correct);
+   if(id==='dodge') sound.playCoin(o.hazards.chain);
+   if(id==='carve') sound.playCoin();
+   if(!sound.isMuted()){
+@@ -33,11 +39,18 @@ export function feedback(o:Order,id:Effect) {
+   if(id==='miss') sound.playCrash();
+   if(id==='land'||id==='bridge') sound.playLandingSnow();
+   if(id==='gate') sound.playGate();
+-  if(id==='finish') sound.playFinish();
++  if(id==='finish') {sound.playHarbourBell();sound.playFinish();}
+ }
+
+ export function runners(o:Order) {
+   const r=o.race;
++  const mark=routes[o.variant].survey(r.z);
++  const running=r.phase==='run' && o.integrity>0;
++  const wheel=windowAt(mark,724,960,103);
++  const stream=wheel*(r.ford?.98:r.onIce?.49:.71)+.81*windowAt(mark,2150,2340,82);
++  const surf=.27*windowAt(mark,3540,3770,74);
++  const foam=.46+wheel*.31*Math.sin(r.time*10.64)+.12*Math.sin(r.time*3.35);
++  sound.updateWater(running?stream+surf:0,foam);
+   sound.updateCarve(clamp(r.speed/73,0,1),Math.abs(r.edge),
+-    r.onIce || blueIce(routes[o.variant].survey(r.z))>.4,!!r.air,r.phase==='run' && o.integrity>0);
++    r.onIce || blueIce(mark)>.4,!!r.air,running);
+ }
+diff --git a/src/lanterns/beacon/checkpoint.ts b/src/lanterns/beacon/checkpoint.ts
+index 4a9192ed7d605f5b66339d060eabd3982dbdbb38..1adb808adcbfc120e0ecf132f06bb8ff91fe7db5 100644
+--- a/src/lanterns/beacon/checkpoint.ts
++++ b/src/lanterns/beacon/checkpoint.ts
+@@ -6,20 +6,21 @@ export interface Snapshot {
+   energy:number; integrity:number; ice:boolean; iceTime:number;
+   mill:boolean; arch:boolean; shortcut:boolean; iceJump:boolean;
+   paid:Set<number>; race:Race; hazards:HazardState;
++  signals:Order['signals'];
+   transitions:Record<'ice'|'mill'|'arch'|'beacon',number>;
+ }
+
+ export function checkpoint(o:Order):Snapshot {
+   const {energy,integrity,ice,iceTime,mill,arch,shortcut,iceJump,race,paid,transitions}=o;
+   return {energy,integrity,ice,iceTime,mill,arch,shortcut,iceJump,
+-    hazards:{...o.hazards},race:{...race,earned:new Set(race.earned)},paid:new Set(paid),transitions:{...transitions}};
++    hazards:{...o.hazards},signals:{...o.signals},race:{...race,earned:new Set(race.earned)},paid:new Set(paid),transitions:{...transitions}};
+ }
+
+ export function recover(o:Order, saved:Snapshot) {
+   // Retain elapsed time and the fixed-step counter across a retry. The
+   // snapshot itself stays immutable, including on a second fall.
+   const r=o.race, time=r.time;
+-  Object.assign(o,saved,{race:r,hazards:{...saved.hazards},paid:new Set(saved.paid),transitions:{...saved.transitions},
++  Object.assign(o,saved,{race:r,hazards:{...saved.hazards},signals:{...saved.signals},paid:new Set(saved.paid),transitions:{...saved.transitions},
+     attempt:o.attempt+1,rope:false,swung:false,fall:0,damageAt:-10,brokeAt:-10,chargedAt:-10,landedAt:-10});
+   Object.assign(r,saved.race,{time,earned:new Set(saved.race.earned),noticeUntil:0});
+ }
+diff --git a/src/lanterns/beacon/logbook.ts b/src/lanterns/beacon/logbook.ts
+index 38286e8c8f18199f387900dd25e63fd708838886..c6280ff57b3b1bcb3bd41b1bbb01206858492829 100644
+--- a/src/lanterns/beacon/logbook.ts
++++ b/src/lanterns/beacon/logbook.ts
+@@ -1,5 +1,5 @@
+ import type { Order } from '../order';
+-import { COST, type Variant } from './profile';
++import { COST, routes, type Variant } from './profile';
+
+ // Collectible postal marks are independent of classic records, ghosts and
+ // other orders. Every goal can be earned in a normal solo descent.
+@@ -11,28 +11,39 @@ export const stamps = [
+   { title:'Ловкач', goal:'Обойди все обвалы и сосульки без щита', won:(o:Order)=>o.hazards.dodges===o.hazards.next && o.hazards.next>0 && !o.repaired },
+ ];
+
++const longStamps=[...stamps,{
++  title:'Код',goal:'Проедь под нужным числом фонарей трижды',
++  won:(o:Order)=>o.variant==='long' && o.signals.correct===routes.long.signals.length,
++}];
++export const goals=(variant:Variant)=>variant==='long'?longStamps:stamps;
++
+ export interface Logbook { best:number; runs:number; stamps:boolean[] }
+ export const recordKey=(variant:Variant)=>'sanki:beacon:1:'+variant;
+
++const sessionBooks=new Map<Variant,Logbook>();
++
+ export function readBook(variant:Variant):Logbook {
++  const marks=goals(variant);
+   try {
+     const raw=JSON.parse(localStorage.getItem(recordKey(variant)) || 'null');
+     if(raw && Number.isFinite(raw.best) && raw.best>0 && Number.isSafeInteger(raw.runs) && raw.runs>0)
+-      return {best:raw.best,runs:raw.runs,stamps:stamps.map((_,i)=>raw.stamps?.[i]===true)};
++      return {best:raw.best,runs:raw.runs,stamps:marks.map((_,i)=>raw.stamps?.[i]===true)};
+   } catch { /* Private WebViews can deny storage. Keep the current session playable. */ }
+-  return {best:0,runs:0,stamps:stamps.map(()=>false)};
++  return sessionBooks.get(variant) ?? {best:0,runs:0,stamps:marks.map(()=>false)};
+ }
+
+ export function complete(o:Order,previous:Logbook) {
++  const marks=goals(o.variant);
+   const best=!previous.best || o.race.time<previous.best;
+   const book={
+     best:best?o.race.time:previous.best, runs:previous.runs+1,
+-    stamps:stamps.map((s,i)=>previous.stamps[i] || s.won(o)),
++    stamps:marks.map((s,i)=>previous.stamps[i] || s.won(o)),
+   };
+-  return {book,best,newStamps:stamps.filter((_,i)=>book.stamps[i]&&!previous.stamps[i])};
++  return {book,best,newStamps:marks.filter((_,i)=>book.stamps[i]&&!previous.stamps[i])};
+ }
+
+ export function saveBook(variant:Variant,book:Logbook) {
++  sessionBooks.set(variant,book);
+   try { localStorage.setItem(recordKey(variant),JSON.stringify(book)); }
+   catch { /* In-memory records remain available until the page closes. */ }
+ }
+diff --git a/src/lanterns/beacon/profile.ts b/src/lanterns/beacon/profile.ts
+index a1751e0ecc5cda6231e6ed44d4ef4a2b10f65bcf..41cd9a4f41ad9570625fb009f8199e6433203b44 100644
+--- a/src/lanterns/beacon/profile.ts
++++ b/src/lanterns/beacon/profile.ts
+@@ -1,3 +1,4 @@
++import { signalLayout } from './signals';
+ import { hazardLayout } from './hazards';
+ import { banks, clamp, ease, FINISH, FORK, guide, jumps, MILL_RAMP, mix, windowAt } from '../course';
+
+@@ -75,6 +76,7 @@ function createRoute(variant: Variant) {
+   const quay = { crest:at(3540), foot:at(3620), pier:at(3667), last:at(3780) };
+   const ramps = jumps.map(at);
+   const hazards=hazardLayout(at,variant==='long');
++  const signals=signalLayout(at,variant==='long');
+   const stages = chapters.map(([name,mark],i) => ({
+     name, start: at(mark), end: i+1 === chapters.length ? end : at(chapters[i+1][1]),
+   }));
+@@ -100,7 +102,7 @@ function createRoute(variant: Variant) {
+     }
+     return line(z);
+   }
+-  return {variant, at, survey, end, stages, bends, bank, fork, mill, pine, yard, quay, line, runnerLine, ramps, hazards,
++  return {variant, at, survey, end, stages, bends, bank, fork, mill, pine, yard, quay, line, runnerLine, ramps, hazards, signals,
+     extensions: variant==='long' ? extensions.map(([a,b])=>[at(a),at(b)]) : []};
+ }
+
+diff --git a/src/lanterns/beacon/road.ts b/src/lanterns/beacon/road.ts
+index 5a1376d953b59bc3555d066ec63adca555866e18..eb09e9675a6895b3e160bd71e5175b19ee375a5c 100644
+--- a/src/lanterns/beacon/road.ts
++++ b/src/lanterns/beacon/road.ts
+@@ -159,7 +159,7 @@ function section(p:Route,a:number,b:number) {
+     const guideFade=1-windowAt(z,mill.start-18,mill.lip+60,14);
+     const reward=p.bank(z)?.reward;
+     const yard=z>=p.bends[1].end && z<p.yard.merge;
+-    const warning=p.hazards.some(h=>z>=h.z-52 && z<=h.z+5);
++    const warning=p.hazards.some(h=>z>=h.z-52 && z<=h.z+5) || p.signals.some(s=>z>=s.z-75 && z<=s.z+8);
+     const glow=(warning?.07:1)*(yard?-1:1)*guideFade*(reward?1.12:.53)*(1-ease(p.end-12,p.end+12,z));
+     const dz=z-spacing*Math.round(z/spacing);
+     strip.row(lanes+1+2*bank.length,i=>{
+diff --git a/src/lanterns/delivery.css b/src/lanterns/delivery.css
+index 88dea4e6fae75caf22f188cd9055c4b5d12f1280..5ff109157d7d08fbbf89df9f537720cad6271a33 100644
+--- a/src/lanterns/delivery.css
++++ b/src/lanterns/delivery.css
+@@ -81,3 +81,10 @@
+ @media (prefers-reduced-motion: reduce){
+   .delivery .bruise {box-shadow:inset 0 0 12px #df361a}
+ }
++.delivery .postal.extra div {width:15.5%;font-size:clamp(8px,2.24vw,10px);line-height:1.04}
++.delivery .frame-meter {
++  position:absolute;bottom:calc(var(--bottom) + 49px);left:13px;
++  pointer-events:none;color:#b9f4ff;background:#061830d9;
++  border-radius:12px;padding:5px 9px;font-size:11px;
++}
++.delivery .measurements {font-size:11px;line-height:1.55;color:#b9f4ff}
+diff --git a/src/lanterns/localCrew.ts b/src/lanterns/localCrew.ts
+index 69bfbd78bb642cd6eba1cdfbea67a0d0f30dcabb..14f7cbf4b6e6d6717231b08d3716e82ae83f6eba 100644
+--- a/src/lanterns/localCrew.ts
++++ b/src/lanterns/localCrew.ts
+@@ -9,6 +9,7 @@ export function pilot(channel: BroadcastChannel, order: Order, attempt: number)
+   let held = false;
+   const queue: Command[] = [];
+   channel.onmessage = ({data}: MessageEvent<Command>) => {
++    if (!data || order.race.phase!=='run' || typeof data.held!=='boolean')return;
+     if (data.attempt !== attempt+order.attempt || !Number.isSafeInteger(data.seq) || data.seq <= last) return;
+     last = data.seq;
+     queue.push(data);
+diff --git a/src/lanterns/order.ts b/src/lanterns/order.ts
+index 9a889389439205724e46c6be4e3e3085298c9ef8..90d6ed6ba896091d90d7eb80be5199b93fbad1e3 100644
+--- a/src/lanterns/order.ts
++++ b/src/lanterns/order.ts
+@@ -4,9 +4,10 @@ import { clamp, STEP } from './course';
+ import { newRace, tick, type Effect } from './race';
+ import { COST, iceLine, mill, routes, type Variant } from './beacon/profile';
+ import { activeHazard, hazardHint, newHazards, stepHazards } from './beacon/hazards';
++import { newSignals, nextSignal, signalHint, stepSignals } from './beacon/signals';
+ import { tension } from './beacon/tether';
+
+-export function newOrder(variant:Variant='standard') {
++export function newOrder(variant:Variant='standard',deliveries=0) {
+   const race = newRace(false,false,false);
+   race.variant = variant;
+   race.end = routes[variant].end;
+@@ -16,7 +17,7 @@ export function newOrder(variant:Variant='standard') {
+     rope: false, swung: false, paid: new Set<number>(), frame: 0,
+     message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10,
+     attempt:0, fall:0, saved:null as Snapshot|null,
+-    hazards:newHazards(), repaired:false, refuge:null as Snapshot|null,
++    hazards:newHazards(), signals:newSignals(variant==='long'?deliveries:0), repaired:false, refuge:null as Snapshot|null,
+     transitions:{ice:-1,mill:-1,arch:-1,beacon:-1},
+     iceJump: false, shortcut: false, damageAt: -10,
+   };
+@@ -115,7 +116,10 @@ export function advance(o: Order, steer: number, held: boolean,
+   if (crossed(p.fork.lip-154)) o.saved=checkpoint(o);
+   if (crossed(p.fork.merge)) o.refuge=checkpoint(o);
+   stepHazards(o,p,before,oldX,effect);
++  stepSignals(o,p,before,oldX,effect);
+   if (crossed(p.pine)) o.rope = false;
++  if (crossed(mill.start) && r.ford) effect('splash');
++  if (crossed(p.quay.pier-29))effect('bell');
+   if (crossed(mill.lip)) {
+     o.iceJump=!!r.air;
+     if (r.air) tell(o,'Прыжок со льда!');
+@@ -185,6 +189,8 @@ export function cue(o: Order) {
+     if(o.hazards.last==='shield') return 'Щит принял удар';
+     return o.hazards.chain>1?'Без касаний ×'+o.hazards.chain:'Чистый проход';
+   }
++  const signal=nextSignal(o,p);
++  if(signal)return signalHint(signal);
+   if (r.detour) return charged ? 'Есть искра! К маяку' : 'Петля · подбери искру';
+   if (!o.rope && r.releaseWindow && p.bank(z)?.reward) return 'Отпусти палец!';
+   if (o.rope) return 'Держи трос до выхода';
+@@ -212,6 +218,8 @@ export function cue(o: Order) {
+   if (o.lit) return '';
+   if (z>p.at(2190) && z<=p.fork.merge) return 'В гроте держись синего света';
+   if (z>p.at(2700) && z<p.at(2770)) return 'Впереди снежная волна';
++  if (p.signals.length && z>p.quay.crest && z<p.quay.pier)
++    return 'Огни гавани · '+o.signals.correct+'/'+p.signals.length;
+   if (z>p.bends[4].end) return charged ? 'К маяку!' : 'Подзарядка у маяка';
+   return '';
+ }
+diff --git a/src/lanterns/orderView.ts b/src/lanterns/orderView.ts
+index a0c2b54ff99d883fab746e91ce6fe615d4303c45..72a168fde6679d79a21a3c2d524ab80c2edca5c5 100644
+--- a/src/lanterns/orderView.ts
++++ b/src/lanterns/orderView.ts
+@@ -1,3 +1,4 @@
++import { signalView } from './beacon/signalView';
+ import { hazardView } from './beacon/hazardView';
+ import { glacier } from './beacon/glacier';
+ import { coastline } from './beacon/coast';
+@@ -32,6 +33,7 @@ export function decorateOrder(current: () => Order) {
+     const drawCanyon=canyon(scene,p,models,light);
+     const drawCoastline=coastline(scene,p,models,light);
+     const drawGlacier=glacier(scene,p,models,light);
++    const signals=signalView(scene,p,light);
+     const hazards=hazardView(scene,sled,p,light);
+     const generator=cargo(scene,sled,models,p);
+     return {
+@@ -54,6 +56,7 @@ export function decorateOrder(current: () => Order) {
+         drawCoastline(o,reduced);
+         drawGlacier(o,reduced);
+         hazards(o,reduced);
++        signals(o);
+         generator(o,reduced);
+       },
+       dispose() {
+diff --git a/src/lanterns/race.ts b/src/lanterns/race.ts
+index d696575af7af4d3914675294905871995d40859a..bdc93cb06e54042ba6105a74b6bfd15f57d43864 100644
+--- a/src/lanterns/race.ts
++++ b/src/lanterns/race.ts
+@@ -36,6 +36,8 @@ export type Effect =
+   | 'bridge'
+   | 'canyon'
+   | 'village'
++  | 'bell'
++  | 'splash'
+   | 'warning'
+   | 'dodge';
+ export const sprintTime = 14.1;
+diff --git a/src/utils/sound.ts b/src/utils/sound.ts
+index d4118b2a561c40eae41bb8f93493d94935d823cc..96f577511bea4eb79eae910ca1e4728804016f13 100644
+--- a/src/utils/sound.ts
++++ b/src/utils/sound.ts
+@@ -7,12 +7,19 @@ class SoundEngine {
+   private windFilter: BiquadFilterNode | null = null;
+   private iceOsc: OscillatorNode | null = null;
+   private iceGain: GainNode | null = null;
++  private waterFilter: BiquadFilterNode | null = null;
++  private waterGain: GainNode | null = null;
++  private master: GainNode | null = null;
+   private loopActive = false;
+   private backgrounded = false;
+
+   public setMuted(muted: boolean) {
+     this.muted = muted;
++    if (this.ctx && this.master) {
++      this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, .02);
++    }
+     if (muted && this.ctx) {
++      this.waterGain?.gain.setTargetAtTime(0, this.ctx.currentTime, .05);
+       if (this.snowGain) this.snowGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+       if (this.windGain) this.windGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+       if (this.iceGain) this.iceGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+@@ -48,7 +55,16 @@ class SoundEngine {
+         window.AudioContext ||
+         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+       if (AudioCtx) {
+-        this.ctx = new AudioCtx();
++        try {
++          this.ctx = new AudioCtx();
++          this.master = this.ctx.createGain();
++          this.master.gain.value = this.muted ? 0 : 1;
++          this.master.connect(this.ctx.destination);
++        } catch {
++          // A WebView can deny audio without denying play.
++          this.ctx = null;
++          return;
++        }
+       }
+     }
+     if (this.ctx && this.ctx.state === 'suspended') {
+@@ -83,7 +99,7 @@ class SoundEngine {
+
+       whiteNoise.connect(filter);
+       filter.connect(gain);
+-      gain.connect(this.ctx.destination);
++      gain.connect(this.master!);
+
+       const windFilter = this.ctx.createBiquadFilter();
+       windFilter.type = 'bandpass';
+@@ -93,7 +109,18 @@ class SoundEngine {
+       windGain.gain.value = 0;
+       whiteNoise.connect(windFilter);
+       windFilter.connect(windGain);
+-      windGain.connect(this.ctx.destination);
++      windGain.connect(this.master!);
++      const waterFilter = this.ctx.createBiquadFilter();
++      waterFilter.type = 'lowpass';
++      waterFilter.frequency.value = 650;
++      waterFilter.Q.value = 1.1;
++      const waterGain = this.ctx.createGain();
++      waterGain.gain.value = 0;
++      whiteNoise.connect(waterFilter);
++      waterFilter.connect(waterGain);
++      waterGain.connect(this.master!);
++      this.waterFilter = waterFilter;
++      this.waterGain = waterGain;
+       whiteNoise.start();
+
+       const iceOsc = this.ctx.createOscillator();
+@@ -102,7 +129,7 @@ class SoundEngine {
+       const iceGain = this.ctx.createGain();
+       iceGain.gain.value = 0;
+       iceOsc.connect(iceGain);
+-      iceGain.connect(this.ctx.destination);
++      iceGain.connect(this.master!);
+       iceOsc.start();
+
+       this.snowFilter = filter;
+@@ -165,11 +192,44 @@ class SoundEngine {
+     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+     osc.connect(gain);
+-    gain.connect(this.ctx.destination);
++    gain.connect(this.master!);
+     osc.start(now);
+     osc.stop(now + duration);
+   }
+
++  // Reuse the runner noise source rather than allocating a buffer per wave.
++  public updateWater(strength:number, foam:number) {
++    if (!this.ctx || !this.waterGain || !this.waterFilter) return;
++    const now=this.ctx.currentTime;
++    this.waterGain.gain.setTargetAtTime(this.muted ? 0 : .29*strength,now,.095);
++    this.waterFilter.frequency.setTargetAtTime(470+foam*1220,now,.053);
++  }
++
++  public playHarbourBell() {
++    // Inharmonic overtones and a short strike on the lip of the bell.
++    this.playNoiseBurst(.064,2100,450,.13);
++    this.playTone(392,391.7,1.56,'sine',.11);
++    this.playTone(793,793,1.13,'sine',.063);
++    this.playTone(1290,1289,.72,'sine',.031);
++    this.playTone(1982,1982,.2,'sine',.024);
++  }
++
++  public playIceCrack() {
++    this.playNoiseBurst(.24,4700,920,.4);
++    this.playTone(2110,770,.113,'triangle',.13);
++    this.playTone(522,310,.27,'sine',.085);
++  }
++
++  public playSnowSlide() {
++    this.playNoiseBurst(.88,1430,167,.52);
++    this.playTone(96,45,.51,'sine',.12);
++  }
++
++  public playSplash() {
++    this.playNoiseBurst(.34,740,5200,.44);
++    this.playNoiseBurst(.64,1260,240,.42);
++  }
++
+   public playClick() {
+     this.playTone(540, 720, 0.05, 'triangle', 0.07);
+   }
+@@ -201,7 +261,7 @@ class SoundEngine {
+
+     source.connect(filter);
+     filter.connect(gain);
+-    gain.connect(this.ctx.destination);
++    gain.connect(this.master!);
+     source.start(now);
+   }
+
+diff --git a/src/lanterns/beacon/controls.ts b/src/lanterns/beacon/controls.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5a6522fde2fba5db3da4b5d89c8b14aacba7817
+--- /dev/null
++++ b/src/lanterns/beacon/controls.ts
+@@ -0,0 +1,56 @@
++import { clamp } from '../course';
++import { target, type Order } from '../order';
++import { COST } from './profile';
++
++type Drag={id:number;origin:number;x:number;aim:number};
++type Goal=ReturnType<typeof target>;
++type Role='solo'|'pilot'|'navigator';
++
++// The steering thumb and the action thumb have independent lifetimes.
++// A disappearing button must not eat pointerup, leaving a later hook held.
++export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goal)=>void) {
++  const input={
++    keys:new Set<string>(),
++    drag:null as Drag|null,
++    held:false,
++    pointer:null as number|null,
++    pressed:null as Goal,
++  };
++  function release(){
++    input.pointer=null;
++    if(input.held && role==='navigator')send(false,null);
++    input.held=false;
++  }
++  function clear(){
++    input.keys.clear();
++    input.drag=null;
++    input.pressed=null;
++    release();
++    current().rope=false;
++  }
++  function press(pointer:number|null=null){
++    const order=current();
++    if(order.race.phase!=='run' || input.held || role==='pilot')return;
++    const goal=target(order);
++    if(!goal || (goal!=='pine' && goal!=='ring' && order.energy<COST))return;
++    input.pointer=pointer;
++    input.held=true;
++    input.pressed=goal;
++    if(role==='navigator')send(true,goal);
++  }
++  function pointerEnd(e:PointerEvent){
++    if(input.drag?.id===e.pointerId)input.drag=null;
++    if(input.pointer!==e.pointerId)return;
++    if(e.type==='pointercancel')input.pressed=null;
++    release();
++  }
++  function move(id:number,x:number,width:number){
++    const d=input.drag;
++    if(d?.id===id)d.aim=clamp(d.x+(d.origin-x)/Math.min(width/40,18),-10.4,10.4);
++  }
++  function steer(){
++    return input.drag?clamp((input.drag.aim-current().race.x)*.39,-1,1)
++      :Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
++  }
++  return {input,clear,press,release,pointerEnd,move,steer};
++}
+diff --git a/src/lanterns/beacon/metrics.ts b/src/lanterns/beacon/metrics.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..404e69493d7763724641fbe895a36b12ade22a09
+--- /dev/null
++++ b/src/lanterns/beacon/metrics.ts
+@@ -0,0 +1,40 @@
++// Device diagnostics are opt-in. Track display time BEFORE the physics clamp.
++// A histogram avoids retaining every frame or periodically sorting a run.
++export class RideMeter {
++  private bins=new Uint32Array(1001);
++  frames=0;
++  elapsed=0;
++  slow=0;
++  worst=0;
++  triangles=0;
++  calls=0;
++  peakAt=0;
++
++  reset(){
++    this.bins.fill(0);
++    this.frames=this.elapsed=this.slow=this.worst=0;
++    this.triangles=this.calls=this.peakAt=0;
++  }
++
++  sample(ms:number,z:number,render:{triangles:number;calls:number}){
++    if(ms<=0 || !Number.isFinite(ms))return;
++    this.frames++;
++    this.elapsed+=ms;
++    if(ms>50)this.slow++;
++    if(ms>this.worst){
++      this.worst=ms;
++      this.peakAt=z;
++    }
++    this.bins[Math.min(1000,Math.round(ms))]++;
++    this.triangles=Math.max(this.triangles,render.triangles);
++    this.calls=Math.max(this.calls,render.calls);
++  }
++
++  get fps(){return this.elapsed?Math.round(this.frames*1000/this.elapsed):0;}
++
++  get p95(){
++    let cutoff=Math.ceil(.95*this.frames);
++    for(let i=0;i<this.bins.length;i++) if((cutoff-=this.bins[i])<=0)return i;
++    return 1000;
++  }
++}
+diff --git a/src/lanterns/beacon/signalView.ts b/src/lanterns/beacon/signalView.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f010fcc5cc2af4336ad119e8f82494f17e3002bb
+--- /dev/null
++++ b/src/lanterns/beacon/signalView.ts
+@@ -0,0 +1,73 @@
++import * as T from 'three';
++import { Craft } from '../craft';
++import type { Order } from '../order';
++import type { Route } from './profile';
++import type { Light } from './light';
++import { grade, axis, pathX } from './surface';
++import { timber, timberMaterial } from './timber';
++import { halo } from './glow';
++
++function lamp(b:Craft,x:number,y:number,z:number){
++  b.add(new T.CylinderGeometry(.71,.64,1.53,9),0xffbd36,x,y,z,0,0,0,true);
++  b.add(new T.CylinderGeometry(.56,.85,.39,9),0x642e1c,x,y+.94,z);
++  b.add(new T.CylinderGeometry(.47,.67,.23,9),0xf0f6ff,x,y+1.23,z);
++  b.add(new T.CylinderGeometry(.72,.53,.35,9),0x792715,x,y-.92,z);
++  for(const s of [-1,1]) b.box(0x743712,x+s*.55,y,z-.32,.089,1.62,.12);
++}
++
++// Each bracket is a physical row of lamps. A narrow pennant marks the
++// centre without placing a post on the route through the snow.
++export function signalView(scene:T.Scene,p:Route,light:Light) {
++  if(!p.signals.length)return ()=>{};
++  const wood=timberMaterial(light);
++  const gates=p.signals.map(({left,right,z})=>{
++    const gate=new T.Group();
++    gate.position.set(axis(p,z),grade(p,z),z);
++    const b=new Craft();
++    for(const side of [-1,1]){
++      const x=side*11.75;
++      b.box(0x6a3821,x,4,0,.81,12.8,.85);
++      b.box(0xfafcff,x,10.64,0,1.06,.53,1.12);
++      b.box(0x894026,x-side*1.63,7.36,0,5.25,.62,.48,-side*.75);
++      for(let j=0;j<3;j++) b.box(j===1?0xf9cd7e:0xab2417,x,3+j*.56,0,.91,.56,.94);
++      const n=side>0?left:right;
++      for(let i=0;i<n;i++){
++        const dx=side*5.48+2.55*(i-(n-1)/2);
++        b.box(0x2b221d,dx,8.52,0,.12,1.51,.12);
++        lamp(b,dx,6.53,0);
++        halo(gate,dx,6.53,-.85,3.75,0xffab2f).material.opacity=.49;
++      }
++    }
++    b.box(0x653625,0,9.43,0,26.8,.96,1.15);
++    b.box(0xe9f8ff,0,10.06,0,27.1,.38,1.34);
++    b.box(0x82170f,0,7.03,0,1.15,4.73,.27);
++    b.box(0xfbe1a6,0,6.55,-.16,.71,.71,.07,Math.PI*.25);
++    gate.add(timber(b,wood));
++    scene.add(gate);
++    return gate;
++  });
++  const harbour=new T.Group();
++  scene.add(harbour);
++  const bases=new Craft();
++  const buoys=p.signals.map((_,i)=>{
++    const z=p.quay.pier-33-10*i;
++    const x=pathX(p,z,-15.7-2.1*i);
++    const y=grade(p,p.quay.foot)-1.2;
++    bases.add(new T.CylinderGeometry(.94,1.6,2.1,10),0xb7311e,x,y+.18,z);
++    bases.add(new T.CylinderGeometry(1.05,1.16,.39,10),0xf9e6d5,x,y+.86,z);
++    bases.add(new T.CylinderGeometry(.25,.41,2.87,8),0x34282b,x,y+2.47,z);
++    const lampbox=new Craft();
++    lamp(lampbox,x,y+4.18,z);
++    const bulb=timber(lampbox,wood);
++    halo(bulb,x,y+4.16,z-1,8.1,0xffac37);
++    harbour.add(bulb);
++    return bulb;
++  });
++  harbour.add(timber(bases,wood));
++  return (o:Order)=>{
++    const {z}=o.race;
++    gates.forEach((g,i)=>g.visible=z>p.signals[i].z-204 && z<p.signals[i].z+15);
++    harbour.visible=z>p.quay.pier-173 && z<p.quay.pier-12;
++    if(harbour.visible) buoys.forEach((bulb,i)=>bulb.visible=!!(o.signals.lights&(1<<i)));
++  };
++}
+diff --git a/src/lanterns/beacon/signals.ts b/src/lanterns/beacon/signals.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc119f143656a0ef3b2b0df3bf1cd5138eafa40f
+--- /dev/null
++++ b/src/lanterns/beacon/signals.ts
+@@ -0,0 +1,66 @@
++import { clamp } from '../course';
++import type { Order } from '../order';
++import type { Effect } from '../race';
++import type { Route } from './profile';
++
++type Count=1|2|3;
++export type Signal={
++  start:number;
++  z:number;
++  left:Count;
++  right:Count;
++  requested:Count;
++};
++
++// Suspended lanterns use the longer approaches. No central upright, so
++// missing the optional code never blocks the delivery or breaks the cargo.
++export function signalLayout(at:(mark:number)=>number,extended:boolean):Signal[]{
++  if(!extended)return [];
++  function gate(mark:number,left:Count,right:Count,requested:Count):Signal{
++    const z=at(mark);
++    return {start:z-145,z,left,right,requested};
++  }
++  return [gate(1262,2,1,2),gate(2295,3,1,1),gate(3464,3,2,3)];
++}
++
++// Every delivered long order changes the keeper's message. An accident
++// keeps the same code, including across repairs and a full retry.
++const messages=[0,5,3,6,1,7,2,4];
++export function newSignals(deliveries=0){
++  return {next:0,correct:0,lights:0,code:messages[deliveries%messages.length]};
++}
++
++function decode(gate:Signal,state:ReturnType<typeof newSignals>){
++  if(!(state.code & (1<<state.next)))return gate;
++  return {...gate,requested:gate.requested===gate.left?gate.right:gate.left};
++}
++
++export const signalSide=(s:Signal)=>s.left===s.requested?1:-1;
++
++export function nextSignal(o:Order,p:Route) {
++  const s=p.signals[o.signals.next];
++  return s && o.race.z>=s.start && o.race.z<s.z?decode(s,o.signals):null;
++}
++
++export function signalHint(s:Signal) {
++  return ['','Под один фонарь','Под два фонаря','Под три фонаря'][s.requested];
++}
++
++export function stepSignals(o:Order,p:Route,oldZ:number,oldX:number,effect:(id:Effect)=>void) {
++  const state=o.signals;
++  const gate=p.signals[state.next],r=o.race;
++  if(!gate || r.z<gate.z || oldZ>=gate.z)return;
++  const u=clamp((gate.z-oldZ)/Math.max(1e-6,r.z-oldZ),0,1);
++  const x=oldX+(r.x-oldX)*u;
++  const lit=x*signalSide(decode(gate,state))>=.65;
++  if(lit){
++    state.lights|=1<<state.next;
++    state.correct++;
++    r.boost=Math.max(r.boost,.78);
++    effect('spark');
++  }
++  state.next++;
++  const count=state.correct+'/'+p.signals.length;
++  o.message=lit?'Огни гавани · '+count:'Сигнал пропущен · '+count;
++  o.until=r.time+1.5;
++}
