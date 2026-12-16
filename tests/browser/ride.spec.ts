@@ -1,4 +1,4 @@
-import { expect,test } from '@playwright/test';
+import { expect,test,type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { routes } from '../../src/lanterns/beacon/profile';
@@ -13,11 +13,47 @@ const width=capture?390:320;
 const height=capture?800:640;
 test.use({viewport:{width,height},deviceScaleFactor:capture?1:.25});
 
-for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fast']] as const){
+// One thumb stays down on the canvas through both hooks. The other taps or
+// holds the visible action button, even if it disappears before pointerup.
+async function driver(page:Page,touch:boolean){
+  const y=height*.65;
+  if(!touch){
+    await page.mouse.move(width/2,y);
+    await page.mouse.down();
+    return {
+      move:(x:number)=>page.mouse.move(x,y),
+      press:()=>page.keyboard.down('Space'),
+      release:()=>page.keyboard.up('Space'),
+      end:()=>page.mouse.up(),
+    };
+  }
+  const cdp=await page.context().newCDPSession(page);
+  const steering={id:1,x:width/2,y},action={id:2,x:0,y:0};
+  const send=(type:'touchStart'|'touchMove'|'touchEnd',...touchPoints:typeof steering[])=>
+    cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+  await send('touchStart',steering);
+  return {
+    move:(x:number)=>send('touchMove',{...steering,x}),
+    press:async()=>{
+      const box=await page.locator('.lt-action.lt-live').boundingBox({timeout:3000});
+      if(!box)throw new Error('Missing touch target');
+      action.x=box.x+box.width/2;
+      action.y=box.y+box.height/2;
+      await send('touchStart',action);
+    },
+    release:()=>send('touchEnd',action),
+    end:async()=>{
+      await send('touchEnd');
+      await cdp.detach();
+    },
+  };
+}
+
+for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fast'],['standard','touch']] as const){
   test('ride · '+variant+' '+line+' · delivery, journal and replay',async({page})=>{
     test.setTimeout(capture?7_200_000:1_200_000);
     const faults:string[]=[];
-    const fast=line==='fast',p=routes[variant];
+    const fast=line!=='ford',p=routes[variant];
     page.on('pageerror',e=>faults.push(e.message));
     page.on('console',m=>{if(m.type()==='error')faults.push(m.text())});
     await page.addInitScript(()=>{
@@ -35,8 +71,7 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
     await start.tap();
     await expect(page.locator('.lt-status')).toBeVisible({timeout:150_000});
     await page.clock.fastForward(18);
-    await page.mouse.move(width/2,height*.65);
-    await page.mouse.down();
+    const player=await driver(page,line==='touch');
     let button='',held=false,appeared=0,aim=0;
     const actions:string[]=[];
     const headings=new Set<string>();
@@ -68,27 +103,26 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
         if(hud.gain)changes.add(hud.gain);
         const goal=hazard?hazard.safe*5:!fast?0:gate?signalSide(gate)*5:p.line(z+11);
         if(Math.abs(goal-aim)>.035){
-          await page.mouse.move(width/2-goal*width/40,height*.65);
+          await player.move(width/2-goal*width/40);
           aim=goal;
         }
         if(hud.action!==button){
-          if(held)await page.keyboard.up('Space');
+          if(held)await player.release();
           held=false;
           button=hud.action;
           appeared=frame;
         }
         if(fast && button && !button.includes('Щит') && frame-appeared===Math.ceil(fps*.36)){
           actions.push(button);
-          if(button.includes('Трос')){
-            await page.keyboard.down('Space');
-            held=true;
-          }else await page.keyboard.press('Space');
+          await player.press();
+          held=button.includes('Трос');
+          if(!held)await player.release();
         }
       }
       const dt=Math.round((frame+1)*1000/fps)-Math.round(frame*1000/fps);
       await page.clock.fastForward(dt);
     }
-    await page.mouse.up();
+    await player.end();
     const modal=page.locator('.lt-modal');
     console.log(variant,line,'actions',actions,'receipt',await modal.textContent({timeout:3000}));
     await expect(modal.getByRole('heading')).toHaveText('Маяк зажёгся!');
@@ -104,7 +138,10 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
     expect(await end.evaluate((v:HTMLVideoElement)=>v.muted && v.playsInline && !v.loop)).toBe(true);
     await photo(frame);
     expect(headings.size).toBe(10);
-    if(fast)expect([...changes]).toEqual(expect.arrayContaining(['+60','−30']));
+    if(fast){
+      expect([...changes]).toEqual(expect.arrayContaining(['+60','−30']));
+      expect(actions).toEqual(['Лёд−30','ТросДержи','Завал−30','ТросДержи','Арка−30']);
+    }
     else expect([...changes]).toEqual(['+30']);
     if(variant==='long'){
       expect(requests.size).toBe(3);

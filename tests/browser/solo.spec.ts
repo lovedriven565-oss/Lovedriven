@@ -28,7 +28,9 @@ test('solo · touch, sound, pause, clean restart and route change',async({page})
   await expect(page.getByRole('button',{name:'Начать спуск'})).toBeEnabled();
   expect(await page.evaluate('window.calls')).toEqual(expect.arrayContaining(
     ['ready','expand','disableVerticalSwipes','fullscreen','portrait','show']));
-  await page.getByText('Дальний · 5,5 км').tap();
+  const longRoute=page.getByRole('button',{name:'Дальний · 5,5 км',exact:true});
+  await longRoute.tap();
+  await expect(longRoute).toHaveAttribute('aria-pressed','true');
   await expect(page).toHaveURL(/route=long/);
   await page.getByRole('button',{name:'Начать спуск'}).tap();
   await expect(page.locator('.lt-status')).toContainText(/5[0-5]\d\d м/);
@@ -46,7 +48,7 @@ test('solo · touch, sound, pause, clean restart and route change',async({page})
   await page.keyboard.press('Escape');
   await expect(page.getByText('Продолжить')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button',{name:'Дальний · 5,5 км'})).toHaveAttribute('aria-pressed','true');
+  await expect(longRoute).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Начать спуск'}).tap();
   await expect(page.getByLabel('Включить звук')).toBeVisible();
   expect(faults).toEqual([]);
