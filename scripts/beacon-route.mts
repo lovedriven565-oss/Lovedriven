@@ -4,6 +4,7 @@ import { clamp, STEP } from '../src/lanterns/course.ts';
 import { riderY } from '../src/lanterns/race.ts';
 import { iceGeometry } from '../src/lanterns/millCreek.ts';
 import { bellSwing, logFeed, millState, socketState } from '../src/lanterns/beacon/mechanisms.ts';
+import { contact, traction } from '../src/lanterns/beacon/ride.ts';
 import { freezeFront, iceDuration, iceLine, iceRise, iceWidth, mill, routes, type Variant } from '../src/lanterns/beacon/profile.ts';
 import { axis, grade, surface } from '../src/lanterns/beacon/surface.ts';
 import { circumference, loopPose, loopStart } from '../src/lanterns/beacon/loop.ts';
@@ -136,6 +137,50 @@ function testMechanisms(){
   }
 }
 
+function testRide(variant:Variant){
+  const p=routes[variant];
+  const o=prepare(variant,160,0,45,0);
+  const r=o.race;
+  assert.equal(contact(r,p),'snow');
+  const snow=traction(r,p,8);
+  for(let i=0;i<42;i++)advance(o,1,false,null,noop);
+  assert.ok(o.ride.lean<-.12,'rider shifts weight independently');
+  const pose=structuredClone(o.ride);
+  r.phase='paused';
+  for(let i=0;i<24;i++)advance(o,-1,false,null,noop);
+  assert.deepEqual(o.ride,pose);
+  r.phase='run';
+  for(let i=0;i<75;i++)advance(o,-1,false,null,noop);
+  assert.ok(o.ride.lean>.12,'weight transfer after reversal');
+  r.z=p.at(3665);
+  r.x=0;
+  const wood=traction(r,p,8);
+  assert.equal(contact(r,p),'wood');
+  r.z=p.at(2465);
+  assert.equal(contact(r,p),'ice');
+  r.z=mill.start+1;
+  r.ford=true;
+  const water=traction(r,p,8);
+  assert.equal(contact(r,p),'water');
+  r.ford=false;
+  r.onIce=true;
+  assert.equal(contact(r,p),'ice');
+  assert.ok(water>snow && snow>wood && wood>traction(r,p,8));
+
+  const jump=prepare(variant,mill.lip-108,60,55,0);
+  advance(jump,0,false,'ice',noop);
+  until(jump,mill.lip+5);
+  assert.equal(contact(jump.race,p),'air');
+  until(jump,mill.landing);
+  let drop=0;
+  for(let i=0;i<72;i++){
+    update(jump);
+    drop=Math.min(drop,jump.ride.heave);
+  }
+  assert.ok(drop<-.045 && drop>-.12,'landing absorbs a bounded impulse');
+  assert.ok(Math.abs(jump.ride.heave)<.028,'suspension settles');
+}
+
 function testMill() {
   assert.equal(freezeFront(-1),mill.start);
   assert.equal(freezeFront(iceDuration),mill.lip);
@@ -259,6 +304,8 @@ function testRopeAndCheckpoint(variant:Variant) {
     assert.equal(o.race.speed,snapshot.race.speed);
     assert.equal(o.energy,snapshot.energy);
     assert.equal(o.integrity,snapshot.integrity);
+    assert.deepEqual(o.ride,snapshot.ride);
+    assert.notEqual(o.ride,snapshot.ride);
     assert.deepEqual(o.paid,snapshot.paid);
     assert.notEqual(o.paid,snapshot.paid);
     assert.ok(!o.rope&&!o.arch&&!o.race.fallDepth);
@@ -484,8 +531,11 @@ function testInput(){
   assert.equal(drive.receive(tap),true);
   assert.equal(drive.receive(tap),false);
   drive.step(0,null,noop);
+  const spentAt=o.race.time;
   drive.step(0,null,noop);
   assert.equal(o.energy,30);
+  assert.equal(o.energyDelta,-30);
+  assert.equal(o.energyAt,spentAt);
   const meter=new RideMeter();
   for(let i=0;i<20;i++)meter.sample(i===0?78:16,145+i,{triangles:39000+i,calls:31});
   assert.equal(meter.p95,16);
@@ -504,6 +554,7 @@ testMechanisms();
 assert.notEqual(recordKey('standard'),recordKey('long'));
 for(const variant of ['standard','long'] as const) {
   testMap(variant);
+  testRide(variant);
   testHazards(variant);
   testYard(variant);
   testRopeAndCheckpoint(variant);

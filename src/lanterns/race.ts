@@ -1,6 +1,7 @@
 import { freezeFront, iceLine, iceWidth, mill, routes, type Variant } from './beacon/profile';
 import { circumference, loopPose } from './beacon/loop';
 import { flightY, split, surface } from './beacon/surface';
+import { traction } from './beacon/ride';
 import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
   blueIce, foxChannel, windowAt,
@@ -287,8 +288,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   r.edge = r.classic ? steer : mix(r.edge, steer, STEP * (reversing ? 26 : 19));
   if (r.time >= r.turnUntil || r.air || r.skid > 0) r.turnDir = 0;
   const catching = r.turnDir * steer > 0.55;
-  const grip = catching ? mix(15, 10, ice) : r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
-  r.vx = mix(r.vx, r.edge * (r.air ? 13 : 19) + edgePull, STEP * (r.air ? 5 : grip));
+  const normalGrip = catching ? mix(15, 10, ice) : r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
+  const grip = p ? traction(r,p,normalGrip) : normalGrip;
+  const lateral = r.air ? 13 : p && r.ford ? 14.5 : 19;
+  r.vx = mix(r.vx, r.edge * lateral + edgePull, STEP * (r.air ? 5 : grip));
   r.x += r.vx * STEP;
   // Reward actual sideways travel, never a tap or passive slide.
   if (catching && (r.x - r.turnX) * r.turnDir >= 1.5 && r.vx * r.turnDir > 6) {

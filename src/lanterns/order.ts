@@ -6,13 +6,14 @@ import { COST, iceLine, mill, routes, type Variant } from './beacon/profile';
 import { activeHazard, hazardHint, newHazards, stepHazards } from './beacon/hazards';
 import { newSignals, nextSignal, signalHint, stepSignals } from './beacon/signals';
 import { tension } from './beacon/tether';
+import { newRide, suspend } from './beacon/ride';
 
 export function newOrder(variant:Variant='standard',deliveries=0) {
   const race = newRace(false,false,false);
   race.variant = variant;
   race.end = routes[variant].end;
   return {
-    race, variant, energy: 0, integrity: 100,
+    race, variant, ride:newRide(), energy: 0, energyDelta:0, energyAt:-10, integrity: 100,
     ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
     message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10, rangAt: -10,
@@ -51,8 +52,11 @@ export function advance(o: Order, steer: number, held: boolean,
   pressed: ReturnType<typeof target>, effect: (id: Effect) => void, attempt=o.attempt) {
   if (attempt!==o.attempt) return;
   const r = o.race;
-  if (r.phase !== 'run') return tick(r, 0, effect);
   const p = routes[o.variant];
+  if (r.phase !== 'run') {
+    if(r.phase==='arrival')suspend(o.ride,r,p,false,false);
+    return tick(r,0,effect);
+  }
   o.frame++;
   if (o.integrity===0) {
     r.time+=STEP;
@@ -69,6 +73,7 @@ export function advance(o: Order, steer: number, held: boolean,
     }
     return;
   }
+  const chargeBefore=o.energy;
   const t = target(o);
   if (pressed && pressed === t) {
     if (t === 'pine' || t === 'ring') {
@@ -171,10 +176,15 @@ export function advance(o: Order, steer: number, held: boolean,
     o.chargedAt=r.time;
     effect('carve');
   }
+  suspend(o.ride,r,p,!!wasAir && !r.air,o.damageAt===r.time);
   if (crossed(r.end) && !o.lit && o.energy>=COST) {
     o.energy-=COST;
     o.transitions.beacon=o.frame;
     o.lit=true;
+  }
+  if(o.energy!==chargeBefore){
+    o.energyDelta=o.energy-chargeBefore;
+    o.energyAt=r.time;
   }
 }
 

@@ -4,6 +4,7 @@ import type { Order } from '../order';
 import { atmosphere, type Light } from './light';
 import { mill, type Route } from './profile';
 import { pathX, snow, split, surface } from './surface';
+import { boardwalk } from './ride';
 
 function snowMaterial(light:Light) {
   return new T.ShaderMaterial({
@@ -198,8 +199,7 @@ function section(p:Route,a:number,b:number) {
       const stone=d?Math.max(side<0?split(p,z):0,ease(1,13,d)*windowAt(mark,1570,2670,145)):0;
       strip.positions.push(pathX(p,z,x),y,z);
       strip.info.push(x,line,blueIce(mark),glow);
-      const boardwalk=windowAt(mark,3600,3715,14)*(1-ease(9,11,Math.abs(x)));
-      strip.cover.push(pool,boardwalk*.86,stone);
+      strip.cover.push(pool,boardwalk(mark,x)*.86,stone);
     });
   }
   // Platforms have their own undersides and do not replace the safety lane.

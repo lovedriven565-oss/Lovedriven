@@ -1061,17 +1061,33 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    app.use((_req,res,next)=>{
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
+      next();
+    });
     app.use(
       express.static(distDir, {
-        maxAge: '1y',
+        maxAge: 0,
         setHeaders(res, filePath) {
           if (filePath.endsWith('index.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.startsWith(path.join(distDir,'assets')+path.sep)) {
+            res.setHeader('Cache-Control','public, max-age=31536000, immutable');
+          } else if (/\.(glb|mp4|webp|jpe?g|woff2)$/i.test(filePath)) {
+            res.setHeader('Cache-Control','public, max-age=604800, stale-while-revalidate=86400');
           }
         },
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      // Stale bundles and missing models must fail as assets, never as
+      // successful responses containing the HTML shell.
+      if (req.path.startsWith('/api/') || path.extname(req.path)) {
+        res.sendStatus(404);
+        return;
+      }
+      res.setHeader('Cache-Control','no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

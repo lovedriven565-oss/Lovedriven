@@ -18,6 +18,7 @@
     "test:render": "tsx scripts/beacon-render.mts",
     "test:models": "tsx scripts/beacon-assets.mts",
     "test:browser": "playwright test",
+    "test:ride": "playwright test ride.spec.ts",
     "test:crew": "playwright test -g crew",
     "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:books && npm run test:models && npm run build"
   },

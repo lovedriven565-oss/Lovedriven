@@ -12,7 +12,8 @@ export default defineConfig({
   use:{
     baseURL,viewport:{width:390,height:800},hasTouch:true,isMobile:true,
     screenshot:'only-on-failure',
-    launchOptions:{executablePath:localBrowser,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']},
+    launchOptions:{executablePath:localBrowser,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
+      ...(process.env.SANKI_ANGLE==='gl-egl'?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']:[])]},
   },
   webServer:{
     command:'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',

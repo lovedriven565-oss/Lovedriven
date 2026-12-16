@@ -43,10 +43,14 @@ export class OrderSession {
     this.clearRemote();
   }
 
-  start(deliveries:number,now:number) {
+  reset(deliveries:number,now:number) {
     this.current=newOrder(this.current.variant,deliveries);
-    this.current.race.phase='run';
     this.invalidate(now);
+  }
+
+  start(deliveries:number,now:number) {
+    this.reset(deliveries,now);
+    this.current.race.phase='run';
   }
 
   pause(now:number) {

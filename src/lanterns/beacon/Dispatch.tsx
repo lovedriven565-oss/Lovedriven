@@ -46,7 +46,8 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
       </div>
       <div className="dispatch-actions">
         <p className="dispatch-note">
-          {crew ? navigatorSeat?'Ты отвечаешь за трос, импульс и щит.':'Веди сани. Напарник управляет тросом и зарядом.'
+          {error ? 'Не удалось загрузить трассу. Проверь соединение и поддержку WebGL 2.'
+            :crew ? navigatorSeat?'Ты отвечаешь за трос, импульс и щит.':'Веди сани. Напарник управляет тросом и зарядом.'
             :book.runs>0 && next ? next.goal
             :long ? <>Считай фонари по коду смотрителя.<br/>Зажги три огня в гавани.</>
             :<>Заряди генератор на виражах.<br/>Оставь <strong><Zap size={14} fill="currentColor"/>30</strong> на запуск маяка.</>}

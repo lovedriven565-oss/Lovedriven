@@ -12,6 +12,12 @@
 | Бухта | Разъём | Доставка |
 | ![Буйки и колокол](checks/e01/harbour.webp) | ![Контакт у башни](checks/e01/socket.webp) | ![Маяк зажжён](checks/e01/lighthouse.webp) |
 
+### Управление с игровым интерфейсом
+
+| Выход с виража | Импульс у мельницы | Отрыв в каньоне |
+|---|---|---|
+| ![Начислено 60](checks/e01/charge.webp) | ![Потрачено 30](checks/e01/pulse.webp) | ![После троса доступна арка](checks/e01/launch.webp) |
+
 ## Порядок разработки
 
 1. **Описать поездку.** В `src/lanterns/beacon/profile.ts` у главы есть границы в метрах. Короткий маршрут сохраняет исходные отметки. В длинном `at` переводит отметки в метры пути, `survey` выполняет обратное преобразование. Обе функции сохраняют направление касательной на стыках.
@@ -25,6 +31,7 @@
 | Изменение | Файлы |
 |---|---|
 | Поворот, рельеф, положение прыжка | `beacon/profile.ts`, `beacon/surface.ts`, `beacon/road.ts` |
+| Сцепление, амортизация, следы | `beacon/ride.ts`, `beacon/runners.ts`, `race.ts`, `scene.ts` |
 | Водяная мельница | `mill.ts`, `millCreek.ts`, `beacon/mechanisms.ts`, `beacon/frost.ts`, `beacon/cargo.ts` |
 | Зацеп и натяжение | `beacon/tether.ts`, `beacon/rigging.ts` |
 | Лесопилка и мост | `beacon/yard.ts`, `beacon/canyon.ts`, `beacon/barrier.ts` |

@@ -1,4 +1,5 @@
 import { courierScarf } from './beacon/scarf';
+import { contact } from './beacon/ride';
 import { loopPose } from './beacon/loop';
 import { routes } from './beacon/profile';
 import { axis, grade as elevation, pathX, snow, surface } from './beacon/surface';
@@ -52,8 +53,12 @@ function snowSpray(scene: THREE.Scene) {
   points.frustumCulled = false;
   scene.add(points);
   const seeds = Array.from({ length: count }, () => [rng(), rng(), rng()]);
-  return (r: Race, t: number, pos: THREE.Vector3) => {
-    const yaw=r.variant && r.detour ? loopPose(routes[r.variant],r.detour,r.x).yaw : 0;
+  return (r: Race, t: number, pos: THREE.Vector3, yaw:number,landing:number,reduced:boolean) => {
+    const cover=r.variant ? contact(r,routes[r.variant]) : 'snow';
+    const wood=cover==='wood',wet=cover==='water';
+    const blast=landing>=0 && landing<.46 && !reduced ? Math.sin(Math.PI*landing/.46) : 0;
+    geo.setDrawRange(0,reduced?345:wood && !blast?373:count);
+    const cos=Math.cos(yaw),sin=Math.sin(yaw);
     seeds.forEach(([a, b, c], i) => {
       if (i < 345) {
         particles[i * 3] = pos.x + 42 * (b - 0.5) + Math.sin(t + c * 100);
@@ -61,15 +66,17 @@ function snowSpray(scene: THREE.Scene) {
         particles[i * 3 + 2] = pos.z + ((c * 47 - (r.z % 47) + 47) % 47) - 5;
       } else {
         const p = (t * 3 + c) % 1;
-        const force = (r.ford ? 1.36 : .5) + Math.abs(r.vx) / 12 + r.pressure * 0.75 + r.pulse;
+        const force = ((wet ? 1.36 : .5) + Math.abs(r.vx) / 12 + r.pressure * 0.75 + r.pulse)
+            *(wood?.32:cover==='ice'?.6:1)+blast*1.52;
         particles[i * 3] = pos.x + (a > 0.5 ? 1 : -1) * (0.46 + p * b * force);
-        particles[i * 3 + 1] = pos.y + Math.sin(p * Math.PI) * b * force + 0.17;
+        const height=r.variant?4*p*(1-p):Math.sin(p*Math.PI);
+        particles[i * 3 + 1] = pos.y + height*b*force + 0.17;
         particles[i * 3 + 2] = pos.z - 1 - p * 3;
         if (yaw) {
           const dx=particles[i*3]-pos.x;
           const dz=particles[i*3+2]-pos.z;
-          particles[i*3]=pos.x+Math.cos(yaw)*dx+Math.sin(yaw)*dz;
-          particles[i*3+2]=pos.z+Math.cos(yaw)*dz-Math.sin(yaw)*dx;
+          particles[i*3]=pos.x+cos*dx+sin*dz;
+          particles[i*3+2]=pos.z+cos*dz-sin*dx;
         }
         if (r.air || r.phase !== 'run') particles[i * 3 + 1] -= 100;
       }
@@ -110,6 +117,12 @@ export async function buildScene(canvas: HTMLCanvasElement,
     alpha: false,
     powerPreference: 'high-performance',
   });
+  function releaseRenderer(){
+    renderer.dispose();
+    // A route switch replaces its canvas. Do not retain WebGL contexts
+    // until the browser's GC limit, nor lose a live canvas on a remount.
+    if(decorate && !canvas.isConnected)renderer.forceContextLoss();
+  }
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xe4effc, 0.0053);
   const camera = new THREE.PerspectiveCamera(63, 1, 0.12, 1050);
@@ -146,8 +159,8 @@ export async function buildScene(canvas: HTMLCanvasElement,
     decorate ? null : load('villageLantern', 3.25),
     decorate?.(scene,body),
   ]).catch(error=>{
-    disposeGlbObject(scene);
-    renderer.dispose();
+    disposeGlbObject(scene,!!decorate);
+    releaseRenderer();
     throw error;
   });
   const hero = new THREE.Group();
@@ -198,7 +211,17 @@ export async function buildScene(canvas: HTMLCanvasElement,
   wake.frustumCulled = false;
   scene.add(wake);
   const wakeVertices = wake.geometry.getAttribute('position');
-  const heroScarf = decorate ? courierScarf(hero) : scarf(hero, 0xec381d);
+  // Keep the original courier and scarf attached at the neck as the
+  // rider leans about the seat. The runners stay on the collision plane.
+  const seat=new THREE.Group(),upperBody=new THREE.Group();
+  if(stage && rider && sled){
+    seat.position.set(0,.45,-.23);
+    upperBody.position.copy(seat.position).multiplyScalar(-1);
+    upperBody.add(rider.object);
+    seat.add(upperBody);
+    hero.add(seat);
+  }
+  const heroScarf = decorate ? courierScarf(seat.parent?upperBody:hero) : scarf(hero, 0xec381d);
   const kiraScarf = decorate ? null : scarf(kira, 0x00ffef);
   const pivot = new THREE.Group();
   pivot.position.y = 0.8;
@@ -328,7 +351,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   let cameraY = 0;
   let lastZ = -1;
   function render(r: Race, dt: number, lit: boolean, friend?: Pose) {
-    clock += dt;
+    clock = stage ? r.time+r.arrival : clock+dt;
     // Keep physics at 120 Hz. Only the backing buffer adapts to a busy
     // mobile GPU. Use a slow recovery threshold to avoid resize oscillation.
     if(stage && devicePixelRatio>1 && r.phase==='run' && dt>0 && dt<.15){
@@ -398,12 +421,19 @@ export async function buildScene(canvas: HTMLCanvasElement,
     if(loop) slope=loop.pitch;
     const bank = r.onIce || loop ? 0 : Math.atan2(floor(z, pitchX + 0.2) - floor(z, pitchX - 0.2), 0.4);
     const bite = r.classic || r.air || arrived ? 0 : r.edge - r.vx / 19;
-    const lean = clamp(bank * (stage ? .47 : .6) - r.vx * 0.016 - bite * 0.14, -0.62, 0.62);
+    const lean = clamp(bank * (stage ? .47 : .6) - r.vx * (stage?.012:.016) - bite * 0.14, -0.62, 0.62);
     const flare = r.phase === 'run' ? r.pressure * 0.6 + r.pulse * 1.6 + r.surge : 0;
     torch.scale.setScalar(0.81 + flare);
     lanternLight.intensity = 1.9 + flare * 4 + 8*cave;
     const kick = reducedMotion.matches || arrived ? 0 : Math.max(r.pulse, Math.min(1, r.surge));
-    body.position.set(px, py + 0.045, loop?.z??z);
+    const motion=stage?.motion();
+    const amplitude=reducedMotion.matches?0:1;
+    if(motion && sled){
+      seat.rotation.set(motion.pitch*amplitude,0,motion.lean*amplitude,'YXZ');
+      seat.position.y=.45+motion.heave*.78*amplitude;
+      sled.object.scale.y=.75+motion.heave*.37*amplitude;
+    }
+    body.position.set(px, py + 0.045 + (motion?.heave??0)*.24*amplitude, loop?.z??z);
     body.rotation.set(slope, tangent + r.vx * 0.013 + bite * 0.09, lean, 'YXZ');
     pivot.rotation.x = r.air ? r.spin * Math.PI * 2 : 0;
     blob.position.set(px, (loop?.y??trackY(z,x,high)) + 0.095, loop?.z??z);
@@ -508,7 +538,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     beacon.scale.setScalar(10 + 2 * Math.sin(clock * 3));
     drawGates?.(r);
     world?.(z, clock, r.earned);
-    spray(r, clock, body.position);
+    spray(r,clock,body.position,stage?tangent:0,stage?.landingAge()??-1,!!stage && reducedMotion.matches);
 
     const farX = trackX(z + 22, x * 0.8, high || !!stage?.aimForBridge());
     const rush = r.slalom && !reducedMotion.matches && !arrived ? runningStart * ease(34, 91, r.speed) : 0;
@@ -521,7 +551,13 @@ export async function buildScene(canvas: HTMLCanvasElement,
     const height = py + hookView*1.25 + highView*.74 + .84*dockView + (stage ? 3.81 : 3.95) + 1.04 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
     const grade = (cy(z + 22) - cy(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
-    if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) cameraY = height;
+    if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) {
+      cameraY=height;
+      if(stage){
+        roll=0;
+        currentFov=ready?54:59;
+      }
+    }
     cameraY = mix(cameraY, height, 1 - Math.exp(-dt * 21));
     lastZ = z;
     const distance = mix(5.8, stage ? 6.7 : 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
@@ -595,7 +631,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
       glow.map?.dispose();
       glow.dispose();
       vapor.dispose();
-      disposeGlbObject(scene);
+      disposeGlbObject(scene,!!decorate);
       scene.traverse((obj) => {
         if (obj instanceof THREE.InstancedMesh) obj.dispose();
         if (obj instanceof THREE.Sprite) {
@@ -608,7 +644,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
           obj.material.dispose();
         }
       });
-      renderer.dispose();
+      releaseRenderer();
     },
   };
 }

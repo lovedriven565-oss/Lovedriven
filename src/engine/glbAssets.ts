@@ -172,7 +172,11 @@ export async function loadNormalizedGlbMesh(
   };
 }
 
-export function disposeGlbObject(root: THREE.Object3D): void {
+export function disposeGlbObject(root: THREE.Object3D, releaseImages=false): void {
+  // Cloned meshes may share an image. Only the owner of the whole scene
+  // may close its bitmaps, and only after their last use.
+  const images=new Set<ImageBitmap>();
+  const textures=new Set<THREE.Texture>();
   root.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
       const mesh = child as THREE.Mesh;
@@ -181,13 +185,17 @@ export function disposeGlbObject(root: THREE.Object3D): void {
       mats.forEach((mat) => {
         if (!mat) return;
         const std = mat as THREE.MeshStandardMaterial;
-        std.map?.dispose();
-        std.normalMap?.dispose();
-        std.roughnessMap?.dispose();
-        std.metalnessMap?.dispose();
-        std.emissiveMap?.dispose();
+        for(const map of [std.map,std.normalMap,std.roughnessMap,std.metalnessMap,std.emissiveMap,std.aoMap]){
+          if(map)textures.add(map);
+        }
         mat.dispose();
       });
     }
   });
+  textures.forEach(texture=>{
+    if(releaseImages && typeof ImageBitmap!=='undefined' && texture.image instanceof ImageBitmap)
+      images.add(texture.image);
+    texture.dispose();
+  });
+  images.forEach(image=>image.close());
 }

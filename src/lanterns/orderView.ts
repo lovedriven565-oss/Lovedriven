@@ -15,6 +15,7 @@ import { loadModels } from './beacon/models';
 import { valley } from './beacon/valley';
 import { buildRoad } from './beacon/road';
 import { cargo } from './beacon/cargo';
+import { runnerTracks } from './beacon/runners';
 import { pathX, snow } from './beacon/surface';
 
 export function decorateOrder(current: () => Order) {
@@ -39,7 +40,10 @@ export function decorateOrder(current: () => Order) {
     const kit=models.place(scene,'repair',pathX(p,shelter,-12.7),snow(p,shelter,-11)+1.08,shelter,3.8,Math.PI-.46);
     const hazards=hazardView(scene,sled,p,light);
     const generator=cargo(scene,sled,models,p);
+    const tracks=runnerTracks(scene,p);
     return {
+      motion:()=>current().ride,
+      landingAge:()=>current().race.time-current().landedAt,
       aimForBridge() {
         const {race:r,arch}=current();
         return arch && r.z<p.fork.decision && r.x<=-3;
@@ -62,6 +66,7 @@ export function decorateOrder(current: () => Order) {
         kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
         signals(o,reduced);
         generator(o,reduced);
+        tracks(o);
       },
       dispose() {
         stream.dispose();

@@ -5,7 +5,6 @@ import { getTelegramWebApp, initTelegramApp } from '../utils/telegram';
 import { clamp, STEP } from './course';
 import { cue, target } from './order';
 import { Dispatch } from './beacon/Dispatch';
-import { Film } from './beacon/Film';
 import { connectCrew, localCrew, type CrewPort } from './localCrew';
 import { OrderSession } from './beacon/session';
 import type { buildScene } from './scene';
@@ -62,6 +61,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const [loaded,setLoaded] = useState(false);
   const [queued,setQueued] = useState(false);
   const [error,setError] = useState(false);
+  const [contextLost,setContextLost] = useState(false);
   const [muted,setMuted] = useState(readMuted);
   const [record]=useState(()=>createJournal(variant));
   const [,refresh] = useState(0);
@@ -76,6 +76,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const impact=r.time-o.damageAt;
   const lost=o.integrity===0;
   function begin(){
+    if(contextLost)return;
     if(error)return location.reload();
     if(loaded)return play(true);
     sound.unlock();
@@ -106,6 +107,16 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     sound.suspend();
     refresh(n=>n+1);
   }
+  function toMenu() {
+    if(room)return classic();
+    clear();
+    setQueued(false);
+    order.reset(record.book.runs,Date.now());
+    record.reset();
+    meter?.reset();
+    sound.suspend();
+    refresh(n=>n+1);
+  }
   useEffect(()=>{
     if (room) return;
     return record.subscribe(()=>refresh(n=>n+1));
@@ -113,17 +124,37 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   useEffect(()=>{
     let active = true, frame = 0, last = 0, debt = 0, hud = 0;
     let scene: Awaited<ReturnType<typeof buildScene>> | undefined;
-    let dirty=true;
+    let dirty=true, suspended=false;
+    const surface=canvas.current!;
     const resize = () => { dirty=true; scene?.resize(); };
+    const lostContext=(event:Event)=>{
+      // Mobile WebViews can reclaim the drawing buffer on backgrounding.
+      // Keep the order and journal intact, but never drive a blind frame.
+      event.preventDefault();
+      suspended=true;
+      setContextLost(true);
+      setQueued(false);
+      pause();
+      sound.suspend();
+    };
+    const restoredContext=()=>{
+      // Three rebuilds its GL state in its own event listener.
+      suspended=false;
+      setContextLost(false);
+      last=debt=0;
+      requestAnimationFrame(()=>{if(active)resize()});
+    };
     const back=getTelegramWebApp()?.BackButton;
     const goBack=()=>{
+      if(suspended)return;
       const phase=order.current.race.phase;
       if(phase==='run') pause();
       else if(phase==='paused') play(false);
-      else if(phase==='ready' || phase==='result') classic();
+      else if(phase==='result') toMenu();
+      else if(phase==='ready') classic();
     };
     const down = (e:KeyboardEvent) => {
-      if(e.repeat || (navigatorSeat && e.code!=='Space')) return;
+      if(suspended || e.repeat || (navigatorSeat && e.code!=='Space')) return;
       if(e.code==='Escape' && order.current.race.phase==='paused') return play(false);
       if(order.current.race.phase!=='run') return;
       if(e.code==='Escape') return pause();
@@ -157,6 +188,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     let lastPhase: typeof r.phase | undefined;
     function draw(now:number) {
       if (!active || !scene) return;
+      if(suspended){
+        frame=requestAnimationFrame(draw);
+        return;
+      }
       const frameMs=last?now-last:0;
       const dt=clamp(frameMs/1000,0,.15);
       last = now;
@@ -201,7 +236,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     // Three.js arrives. Warm the first frame just once behind the poster.
     Promise.all([import('./scene'),import('./orderView')]).then(async ([{buildScene},{decorateOrder}])=>{
       if(!active)return;
-      const value=await buildScene(canvas.current!,decorateOrder(()=>order.current));
+      const value=await buildScene(surface,decorateOrder(()=>order.current));
       if (!active) return value.dispose();
       scene = value;
       draw(performance.now());
@@ -214,6 +249,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       back?.onClick?.(goBack);
       back?.show?.();
     }
+    surface.addEventListener('webglcontextlost',lostContext);
+    surface.addEventListener('webglcontextrestored',restoredContext);
     window.visualViewport?.addEventListener('resize',resize);
     window.addEventListener('resize',resize);
     window.addEventListener('blur',loseFocus);
@@ -228,6 +265,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       cancelAnimationFrame(frame);
       disconnect?.();
       link.current=null;
+      surface.removeEventListener('webglcontextlost',lostContext);
+      surface.removeEventListener('webglcontextrestored',restoredContext);
       scene?.dispose();
       sound.suspend();
       if(!navigatorSeat) {
@@ -245,7 +284,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       document.removeEventListener('visibilitychange',background);
     };
   },[order,input,variant,record,meter,steer,pointerEnd,pad]);
-  const exit = <button className="lt-other" onClick={classic}>В обычный спуск</button>;
+  const exit = <button className="lt-other" onClick={toMenu}>{room?'Выйти из экипажа':'К выбору маршрута'}</button>;
   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
     mute(!muted);
     setMuted(!muted);
@@ -258,15 +297,24 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
     }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
     <div className="lt-shade"/>
-    {r.phase==='ready' && <Dispatch variant={variant} choose={choose} book={record.book}
+    {contextLost && <div className="lt-modal"><section role="status">
+      <h2>Пауза</h2>
+      <p>Восстанавливаем графику. Если экран не вернётся, перезагрузи игру.</p>
+      <button className="lt-other" onClick={()=>location.reload()}>Перезагрузить игру</button>
+    </section></div>}
+    {!contextLost && r.phase==='ready' && <Dispatch variant={variant} choose={choose} book={record.book}
       crew={!!room} navigatorSeat={navigatorSeat} queued={queued}
       error={error} start={begin} audio={audio} exit={classic}/>}
-    {r.phase==='run' && <>
+    {!contextLost && r.phase==='run' && <>
       {impact<.56 && <div className="bruise" style={{opacity:1-impact/.56}}/>}
       {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,o.fall*1.6)}}/>}
       <section className="lt-status">
         <div className="sparks"><Zap size={18} fill="currentColor"/>{[1,2,3].map(n=><i key={n} className={o.energy>=n*COST?'on':''}/>)}<b>{o.energy}</b></div>
         <div>{Math.ceil(remaining(r))} м · {r.time.toFixed(1)} с</div>
+        {o.energyDelta!==0 && r.time-o.energyAt<1.12 &&
+          <span key={o.energyAt} className={o.energyDelta>0?'spark-change':'spark-change spent'}>
+            {o.energyDelta>0?'+'+o.energyDelta:'−'+Math.abs(o.energyDelta)}
+          </span>}
         {r.pressure>0 && route.bank(r.z)?.reward ? <div className="bank-charge" style={{transform:'scaleX('+r.pressure+')'}}/> : null}
       </section>
       {meter && <div className="frame-meter">{meter.fps} FPS · p95 {meter.p95} мс</div>}
@@ -284,9 +332,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         {rope?<Anchor/>:t==='shield'?<Shield/>:<Zap/>}{rope?'Трос':t==='ice'?'Лёд':t==='arch'?'Арка':t==='shield'?'Щит':'Завал'}<small>{rope?'Держи':'−'+COST}</small>
       </button>}
     </>}
-    {(r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
-      {r.phase==='result' && o.lit && <Film shot="homecoming"/>}
-      {navigatorSeat?<h2>{o.lit?'Маяк зажёгся!':lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
+    {!contextLost && (r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
+      {r.phase==='result' && o.lit?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
+        navigatorSeat?<h2>{lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
+        <div className="receipt-head">{phase.name} · {Math.ceil(remaining(r))} м до цели</div>
         <h2>Пауза</h2>
         <div className="pause-keys">
           <div><Zap size={17}/><span><b>Веди сани пальцем или стрелками.</b> На золотом вираже отпусти руль по сигналу.</span></div>
@@ -295,19 +344,16 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
           {variant==='long' && <div><Lamp size={17}/><span><b>Код смотрителя.</b> Проезжай под нужным числом фонарей, чтобы зажечь огни гавани.</span></div>}
         </div>
         <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
-        lost?<Breakdown order={o} retry={()=>play(false)}/>:
-        <Report order={o} result={record.result} pending={record.book.pending.length>0}/>}
+        <Breakdown order={o} retry={()=>play(false)}/>}
+      <div className="receipt-actions">
       {meter && meter.frames>0 && <p className="measurements">
         {meter.fps} FPS · p95 {meter.p95} мс · {meter.slow} из {meter.frames} дольше 50 мс<br/>
         Пик {meter.worst.toFixed()} мс на {meter.peakAt.toFixed()} м<br/>
         До {meter.triangles} треугольников · {meter.calls} вызовов
       </p>}
       {!navigatorSeat && <button className={r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>Ещё раз</button>}
-      {r.phase==='result' && !room &&
-        <button className="lt-other" onClick={()=>choose(variant==='standard'?'long':'standard')}>
-          {variant==='standard'?'Дальний маршрут · 5,5 км':'Обычный маршрут · 3,9 км'}
-        </button>}
       {exit}
+      </div>
     </section></div>}
   </main>;
 }
