@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Anchor, ArrowRight, Package, Pause, Shield, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Anchor, ArrowRight, Lamp, Package, Pause, Shield, Volume2, VolumeX, Zap } from 'lucide-react';
 import { soundEngine as sound } from '../utils/sound';
 import { getTelegramWebApp, initTelegramApp } from '../utils/telegram';
 import { clamp, STEP } from './course';
@@ -8,9 +8,11 @@ import { decorateOrder } from './orderView';
 import { pilot } from './localCrew';
 import { buildScene } from './scene';
 import { COST, routes, type Variant } from './beacon/profile';
+import { controls } from './beacon/controls';
+import { RideMeter } from './beacon/metrics';
 import { remaining } from './beacon/loop';
 import { feedback, mute, readMuted, runners } from './beacon/audio';
-import { complete, pushBook, readBook, saveBook, stamps, syncBook } from './beacon/logbook';
+import { createJournal, goals } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair, repair } from './beacon/checkpoint';
@@ -45,14 +47,15 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const attempt = useRef(0);
   const sequence = useRef(0);
   const [order] = useState(() => ({current:newOrder(variant)}));
-  const [input] = useState(() => ({
-    keys:new Set<string>(), drag:null as null | {id:number; origin:number; x:number; aim:number},
-    held:false, pointer:null as number|null, pressed:null as ReturnType<typeof target>,
-  }));
+  const [{input,clear,press,release,pointerEnd,move,steer}]=useState(()=>controls(
+    ()=>order.current,navigatorSeat?'navigator':room?'pilot':'solo',
+    (held,pressed)=>link.current?.postMessage({attempt:attempt.current,seq:++sequence.current,held,pressed})
+  ));
+  const [meter]=useState(()=>query.get('stats')==='1'?new RideMeter():null);
   const [loaded,setLoaded] = useState(false);
   const [error,setError] = useState(false);
   const [muted,setMuted] = useState(readMuted);
-  const [record]=useState(()=>({book:readBook(variant),result:null as ReturnType<typeof complete>|null}));
+  const [record]=useState(()=>createJournal(variant));
   const [,refresh] = useState(0);
   const o = order.current;
   const r = o.race;
@@ -64,30 +67,15 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const danger=!!hazard && !safe;
   const impact=r.time-o.damageAt;
   const lost=o.integrity===0;
+  const stamps=goals(variant);
   const next=stamps.find((_,i)=>!record.book.stamps[i]);
-  function send(held:boolean) {
-    if (navigatorSeat) link.current?.postMessage({
-      attempt:attempt.current, seq:++sequence.current, held,
-      pressed:held ? target(order.current) : null,
-    });
-  }
-  function release() {
-    input.pointer=null;
-    if(input.held) send(false);
-    input.held = false;
-  }
-  function clear() {
-    input.keys.clear();
-    input.drag = input.pressed = null;
-    release();
-    order.current.rope = false;
-  }
   function play(reset:boolean) {
     clear();
     if (reset) {
-      order.current = newOrder(variant);
-      record.result=null;
-      attempt.current = Date.now();
+      order.current = newOrder(variant,record.book.runs);
+      record.reset();
+      meter?.reset();
+      attempt.current = Math.max(attempt.current+1,Date.now());
     }
     order.current.race.phase = 'run';
     sound.unlock();
@@ -99,28 +87,19 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     if (order.current.race.phase !== 'run' || order.current.integrity===0) return;
     clear();
     order.current.race.phase = 'paused';
+    if(link.current){
+      // Invalidate queued commands even when pausing immediately before
+      // the browser freezes requestAnimationFrame in the background.
+      attempt.current=Math.max(Date.now(),attempt.current+1);
+      link.current.postMessage({attempt:attempt.current+order.current.attempt,order:order.current});
+    }
     sound.suspend();
     refresh(n=>n+1);
   }
-  function press(pointer:number|null=null) {
-    if (order.current.race.phase !== 'run' || input.held || (room && !navigatorSeat)) return;
-    const goal=target(order.current);
-    if(!goal || (goal!=='pine' && goal!=='ring' && order.current.energy<COST)) return;
-    input.pointer=pointer;
-    input.held = true;
-    input.pressed = goal;
-    send(true);
-  }
   useEffect(()=>{
     if (room) return;
-    let active = true;
-    void syncBook(variant, (merged) => {
-      if (!active) return;
-      record.book = merged;
-      refresh(n=>n+1);
-    });
-    return () => { active = false; };
-  }, [variant, room, record]);
+    return record.subscribe(()=>refresh(n=>n+1));
+  }, [record]);
   useEffect(()=>{
     sequence.current = Date.now();
     let active = true, frame = 0, last = 0, debt = 0, hud = 0;
@@ -135,7 +114,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       else if(phase==='ready' || phase==='result') location.assign(location.pathname);
     };
     const down = (e:KeyboardEvent) => {
-      if(e.repeat) return;
+      if(e.repeat || (navigatorSeat && e.code!=='Space')) return;
       if(e.code==='Escape' && order.current.race.phase==='paused') return play(false);
       if(order.current.race.phase!=='run') return;
       if(e.code==='Escape') return pause();
@@ -149,14 +128,12 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       input.keys.delete(e.code);
       if (e.code === 'Space' && input.pointer===null) release();
     };
-    // A successful tap removes its own button. Listen outside React's button
-    // lifecycle so lifting that finger cannot leave the next hook latched.
-    function pointerEnd(e:PointerEvent) {
-      if(input.drag?.id===e.pointerId) input.drag=null;
-      if(input.pointer!==e.pointerId) return;
-      if(e.type==='pointercancel') input.pressed=null;
-      release();
-    }
+    const loseFocus=()=>{
+      // Two visible local windows can share one keyboard. Release steering
+      // on focus change. A hidden pilot still pauses through visibilitychange.
+      if(room && !navigatorSeat && !document.hidden) clear();
+      else pause();
+    };
     function background() {
       if(document.hidden) pause();
       sound.setBackgrounded(document.hidden);
@@ -164,7 +141,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     }
     const channel = link.current = room ? new BroadcastChannel('delivery:'+room+':'+variant) : null;
     let host:ReturnType<typeof pilot> | undefined;
-    let previousOrder: typeof o | undefined;
+    let lastAttempt=-1;
+    let lastSync=0;
     let lastPhase: typeof r.phase | undefined;
     if (channel && navigatorSeat) channel.onmessage = ({data})=>{
       if (!data.order || data.attempt < attempt.current) return;
@@ -174,41 +152,34 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     };
     function draw(now:number) {
       if (!active || !scene) return;
-      const dt = last ? clamp((now-last)/1000,0,.15) : 0;
+      const frameMs=last?now-last:0;
+      const dt=clamp(frameMs/1000,0,.15);
       last = now;
       const current = order.current;
       const race = current.race;
-      if (channel && !navigatorSeat && previousOrder !== current) {
+      if (channel && !navigatorSeat && lastAttempt!==attempt.current) {
         host = pilot(channel,current,attempt.current);
-        previousOrder = current;
+        lastAttempt=attempt.current;
       }
       if (!navigatorSeat && (race.phase === 'run' || race.phase === 'arrival')) {
         debt += dt;
         const effect = (id:import('./race').Effect)=>feedback(current,id);
         while (debt >= STEP) {
-          const steer = input.drag ? clamp((input.drag.aim-race.x)*.39,-1,1)
-            : Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
+          const direction=steer();
           const generation=current.attempt;
-          if (host) host(steer,effect);
-          else advance(current,steer,input.held,input.pressed,effect);
+          if (host) host(direction,effect);
+          else advance(current,direction,input.held,input.pressed,effect);
           input.pressed = null;
           if(generation!==current.attempt) clear();
-          if (!room && current.lit && !record.result) {
-            record.result=complete(current,record.book);
-            record.book=record.result.book;
-            saveBook(variant,record.book);
-            void pushBook(variant,record.book,(merged)=>{
-              if(!active) return;
-              record.book=merged;
-              refresh(n=>n+1);
-            });
-          }
+          if (!room && current.lit && !record.result) record.finish(current);
           debt -= STEP;
         }
         runners(current);
       } else debt = 0;
-      if (channel && !navigatorSeat && race.phase !== 'run' && now-hud>42)
+      if (channel && !navigatorSeat && race.phase !== 'run' && (lastPhase!==race.phase || now-lastSync>300)) {
         channel.postMessage({attempt:attempt.current+current.attempt,order:current});
+        lastSync=now;
+      }
       // Stop drawing under a static modal. The next RAF only checks input,
       // so resuming doesn't have to replay any idle time.
       const moving=race.phase==='run'||race.phase==='arrival';
@@ -216,6 +187,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       const changed=lastPhase!==race.phase;
       if(!document.hidden && (moving || idle || changed || dirty)){
         scene.render(race,race.phase==='ready' && !changed ? (now-hud)/1000 : dt,current.lit);
+        if(meter && race.phase==='run' && !changed)meter.sample(frameMs,race.z,scene.stats());
         dirty=false;
         lastPhase=race.phase;
         if (changed || now-hud>42 || idle) {
@@ -240,7 +212,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     }
     window.visualViewport?.addEventListener('resize',resize);
     window.addEventListener('resize',resize);
-    window.addEventListener('blur',pause);
+    window.addEventListener('blur',loseFocus);
     window.addEventListener('keydown',down);
     window.addEventListener('keyup',up);
     window.addEventListener('pointerup',pointerEnd);
@@ -258,14 +230,14 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       }
       window.visualViewport?.removeEventListener('resize',resize);
       window.removeEventListener('resize',resize);
-      window.removeEventListener('blur',pause);
+      window.removeEventListener('blur',loseFocus);
       window.removeEventListener('keydown',down);
       window.removeEventListener('keyup',up);
       window.removeEventListener('pointerup',pointerEnd);
       window.removeEventListener('pointercancel',pointerEnd);
       document.removeEventListener('visibilitychange',background);
     };
-  },[order,input,variant,record]);
+  },[order,input,variant,record,meter,steer,pointerEnd]);
   const exit = <button className="lt-other" onClick={()=>location.assign(location.pathname)}>В обычный спуск</button>;
   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
     mute(!muted);
@@ -277,17 +249,14 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
-    }} onPointerMove={e=>{
-      const d = input.drag;
-      if (d?.id === e.pointerId) d.aim = clamp(d.x+(d.origin-e.clientX)/Math.min(innerWidth/40,18),-10.4,10.4);
-    }} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
+    }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
     <div className="lt-shade"/>
     {r.phase==='ready' && <>
       <header><div className="lt-eyebrow">Санки  /  Заказ 01</div><h1>Генератор<br/>для маяка</h1>
         {record.book.best>0 && <p>Лучшее {record.book.best.toFixed(2)} с · Марки {record.book.stamps.filter(Boolean).length}/{stamps.length}</p>}
       </header>
       <footer>
-        <p>{record.book.runs && next ? next.goal : <>Заряди генератор на виражах.<br/>Оставь 30 на запуск маяка.</>}</p>
+        <p>{record.book.runs && next ? next.goal : <>Заряди генератор на виражах.<br/>Оставь 30 на запуск маяка.{variant==="long" && <><br/>Зажги огни гавани по коду смотрителя.</>}</>}</p>
         {!room && <div className="distances" role="group" aria-label="Длина маршрута">
           {(['standard','long'] as const).map(v=><button key={v} aria-pressed={variant===v} onClick={()=>choose(v)}>
             {v==='standard'?'Обычный':'Дальний'} · {(routes[v].end/1000).toFixed(1).replace('.',',')} км
@@ -304,6 +273,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         <div>{Math.ceil(remaining(r))} м · {r.time.toFixed(1)} с</div>
         {r.pressure>0 && route.bank(r.z)?.reward ? <div className="bank-charge" style={{transform:'scaleX('+r.pressure+')'}}/> : null}
       </section>
+      {meter && <div className="frame-meter">{meter.fps} FPS · p95 {meter.p95} мс</div>}
       {!navigatorSeat && <div className="lt-tools">{audio}<button aria-label="Пауза" onClick={pause}><Pause/></button></div>}
       {hint && <div className={'lt-tip'+(lost||danger?' avoid':safe?' safe':r.releaseWindow ||
           (o.until>r.time && o.message===hint)?' lt-lit':'')}>
@@ -322,13 +292,19 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       {navigatorSeat?<h2>{o.lit?'Маяк зажёгся!':lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <h2>Пауза</h2>
         <div className="pause-keys">
-          <div><Zap size={17}/><span><b>Виражи → +30/60</b> · отпусти руль по сигналу</span></div>
-          <div><Anchor size={17}/><span><b>Кнопка / Пробел</b> · тап = импульс, держи = трос</span></div>
-          <div><Shield size={17}/><span><b>Опасность</b> · уходи по голубым стрелкам или жми Щит</span></div>
+          <div><Zap size={17}/><span><b>Веди сани пальцем или стрелками.</b> На золотом вираже отпусти руль по сигналу.</span></div>
+          <div><Anchor size={17}/><span><b>Кнопка или пробел.</b> Нажми для импульса, удерживай для троса.</span></div>
+          <div><Shield size={17}/><span><b>Опасность.</b> Уйди по голубым стрелкам или включи щит за 30.</span></div>
+          {variant==='long' && <div><Lamp size={17}/><span><b>Код смотрителя.</b> Проезжай под нужным числом фонарей, чтобы зажечь огни гавани.</span></div>}
         </div>
         <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
         lost?<Breakdown order={o} retry={()=>{if(repair(o))play(false)}}/>:
-        <Report order={o} result={record.result}/>}
+        <Report order={o} result={record.result} pending={record.book.pending.length>0}/>}
+      {meter && meter.frames>0 && <p className="measurements">
+        {meter.fps} FPS · p95 {meter.p95} мс · {meter.slow} из {meter.frames} дольше 50 мс<br/>
+        Пик {meter.worst.toFixed()} мс на {meter.peakAt.toFixed()} м<br/>
+        До {meter.triangles} треугольников · {meter.calls} вызовов
+      </p>}
       {!navigatorSeat && <button className={r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>Ещё раз</button>}
       {r.phase==='result' && !room &&
         <button className="lt-other" onClick={()=>choose(variant==='standard'?'long':'standard')}>

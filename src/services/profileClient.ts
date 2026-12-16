@@ -1,5 +1,6 @@
 import { PlayerProfile } from '../types/game';
 import { getTelegramInitData } from '../utils/telegram';
+import type { BeaconReply, BeaconWrite } from './beaconLedger';
 
 export interface RemoteProfileRecord {
   profile: PlayerProfile;
@@ -12,10 +13,10 @@ export interface ServerProfileLoadResult {
 }
 
 function resolveApiBaseUrl(): string {
-  const explicit = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  const explicit = (import.meta.env?.VITE_API_URL as string | undefined)?.trim();
   if (explicit) return explicit.replace(/\/+$/, '');
 
-  const wsUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
+  const wsUrl = (import.meta.env?.VITE_WS_URL as string | undefined)?.trim();
   if (wsUrl) {
     try {
       const url = new URL(wsUrl, window.location.href);
@@ -104,26 +105,10 @@ export async function loadReferralCount(playerId: string): Promise<number | null
   return typeof result?.count === 'number' ? result.count : null;
 }
 
-export interface RemoteBeaconBook {
-  best: number;
-  runs: number;
-  stamps: boolean[];
+export function loadBeaconBooks(playerId: string) {
+  return postProfileApi<BeaconReply>('/api/beacon/get', { playerId });
 }
 
-export async function loadBeaconBooks(playerId: string): Promise<Record<string, RemoteBeaconBook> | null> {
-  const result = await postProfileApi<{ books?: Record<string, RemoteBeaconBook> }>('/api/beacon/get', { playerId });
-  return result?.books ?? null;
-}
-
-export async function saveBeaconBook(
-  playerId: string,
-  variant: 'standard' | 'long',
-  book: RemoteBeaconBook
-): Promise<Record<string, RemoteBeaconBook> | null> {
-  const result = await postProfileApi<{ books?: Record<string, RemoteBeaconBook> }>('/api/beacon/save', {
-    playerId,
-    variant,
-    book,
-  });
-  return result?.books ?? null;
+export function saveBeaconBook(playerId: string, write: BeaconWrite) {
+  return postProfileApi<BeaconReply>('/api/beacon/save', { playerId, ...write });
 }

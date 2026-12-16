@@ -1,7 +1,11 @@
-import type { Order } from '../order';
-import { COST, type Variant } from './profile';
-import { loadBeaconBooks, saveBeaconBook } from '../../services/profileClient';
 import { getTelegramUserIdentity } from '../../utils/telegram';
+import { loadBeaconBooks, saveBeaconBook } from '../../services/profileClient';
+import {
+  batchSize, emptyBook, mergeBooks, parseBook, validReceipt,
+  type BeaconBook as Logbook, type BeaconReply, type BeaconWrite,
+} from '../../services/beaconLedger';
+import type { Order } from '../order';
+import { COST, routes, type Variant } from './profile';
 
 // Collectible postal marks are independent of classic records, ghosts and
 // other orders. Every goal can be earned in a normal solo descent.
@@ -13,102 +17,192 @@ export const stamps = [
   { title:'Ловкач', goal:'Обойди все обвалы и сосульки без щита', won:(o:Order)=>o.hazards.dodges===o.hazards.next && o.hazards.next>0 && !o.repaired },
 ];
 
-export interface Logbook { best:number; runs:number; stamps:boolean[] }
+const longStamps=[...stamps,{
+  title:'Код',goal:'Проедь под нужным числом фонарей трижды',
+  won:(o:Order)=>o.variant==='long' && o.signals.correct===routes.long.signals.length,
+}];
+export const goals=(variant:Variant)=>variant==='long'?longStamps:stamps;
+
+export type { Logbook };
 export const recordKey=(variant:Variant,owner='')=>'sanki:beacon:1:'+variant+(owner?':'+owner:'');
 
 function currentOwner() {
-  if (typeof window === 'undefined') return '';
   const { id, isTelegram } = getTelegramUserIdentity();
   return isTelegram ? id : '';
 }
 
-function parseBook(rawText:string|null):Logbook|null {
-  if (!rawText) return null;
-  const raw=JSON.parse(rawText);
-  if(raw && Number.isFinite(raw.best) && raw.best>0 && Number.isSafeInteger(raw.runs) && raw.runs>0)
-    return {best:raw.best,runs:raw.runs,stamps:stamps.map((_,i)=>raw.stamps?.[i]===true)};
-  return null;
+type Entry = Logbook & { pending: string[] };
+const memory = new Map<string, Entry>();
+
+// Never claim an unsigned v1 book for the first Telegram account to visit.
+// The unscoped key stays readable by its guest, even after an account switch.
+function read(variant:Variant, owner:string):Entry {
+  const key=recordKey(variant,owner);
+  const fallback=memory.get(key);
+  if(fallback)return fallback;
+  try {
+    const raw=JSON.parse(localStorage.getItem(key) || 'null');
+    const book=parseBook(variant,raw);
+    if(book){
+      const ids:string[]=owner && Array.isArray(raw.pending)?raw.pending.filter(validReceipt):[];
+      return {...book,pending:[...new Set(ids)].slice(0,book.runs)};
+    }
+  } catch { /* Private WebViews or a corrupt old entry. */ }
+  return {...emptyBook(variant),pending:[]};
 }
 
-export function readBook(variant:Variant,owner=currentOwner()):Logbook {
+function store(variant:Variant, owner:string, entry:Entry) {
+  const key=recordKey(variant,owner);
   try {
-    const owned=parseBook(localStorage.getItem(recordKey(variant,owner)));
-    if(owned) return owned;
-    if(owner) {
-      const legacyKey=recordKey(variant);
-      const legacy=parseBook(localStorage.getItem(legacyKey));
-      if(legacy) {
-        localStorage.setItem(recordKey(variant,owner),JSON.stringify(legacy));
-        localStorage.removeItem(legacyKey);
-        return legacy;
-      }
-    }
-  } catch { /* Private WebViews can deny storage. Keep the current session playable. */ }
-  return {best:0,runs:0,stamps:stamps.map(()=>false)};
+    localStorage.setItem(key,JSON.stringify(entry));
+    memory.delete(key);
+  } catch { memory.set(key,entry); }
 }
 
 export function complete(o:Order,previous:Logbook) {
+  const marks=goals(o.variant);
   const best=!previous.best || o.race.time<previous.best;
   const book={
     best:best?o.race.time:previous.best, runs:previous.runs+1,
-    stamps:stamps.map((s,i)=>previous.stamps[i] || s.won(o)),
+    stamps:marks.map((s,i)=>previous.stamps[i] || s.won(o)),
   };
-  return {book,best,newStamps:stamps.filter((_,i)=>book.stamps[i]&&!previous.stamps[i])};
+  return {book,best,newStamps:marks.filter((_,i)=>book.stamps[i]&&!previous.stamps[i])};
 }
 
-export function saveBook(variant:Variant,book:Logbook,owner=currentOwner()) {
-  try { localStorage.setItem(recordKey(variant,owner),JSON.stringify(book)); }
-  catch { /* In-memory records remain available until the page closes. */ }
+function receipt(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 
-export function mergeBook(local:Logbook, remote?:Partial<Logbook>|null):Logbook {
-  if(!remote || !Number.isFinite(remote.best) || (remote.best ?? 0)<=0) return local;
-  const rBest=remote.best!;
-  const best=local.best>0 ? Math.min(local.best,rBest) : rBest;
-  const runs=Math.max(local.runs, Number.isSafeInteger(remote.runs) ? remote.runs! : 0);
-  return { best, runs, stamps: stamps.map((_,i)=>local.stamps[i] || remote.stamps?.[i]===true) };
+function sameBook(a:Logbook,b:Logbook){
+  return a.best===b.best && a.runs===b.runs && a.stamps.every((stamp,i)=>stamp===b.stamps[i]);
 }
 
-function sameBook(a:Logbook,b:Logbook) {
-  return a.best===b.best && a.runs===b.runs && a.stamps.every((s,i)=>s===b.stamps[i]);
+// Acknowledge only IDs in this request, never work appended during the fetch.
+function reconcile(local:Entry, remote:Logbook, sent:string[]):Entry {
+  const pending=local.pending.filter(id=>!sent.includes(id));
+  const confirmed=mergeBooks({...local,runs:local.runs-local.pending.length},remote);
+  return {...confirmed,runs:confirmed.runs+pending.length,pending};
 }
 
-function remoteEnabled(isTelegram:boolean) {
-  return Boolean(
-    isTelegram ||
-    (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
-    (import.meta.env.VITE_WS_URL as string | undefined)?.trim()
-  );
-}
+type Api = {
+  load:(id:string)=>Promise<BeaconReply|null>;
+  save:(id:string,write:BeaconWrite)=>Promise<BeaconReply|null>;
+};
+const api:Api={load:loadBeaconBooks,save:saveBeaconBook};
 
-export async function syncBook(variant:Variant, onUpdate:(book:Logbook)=>void) {
-  const { id, isTelegram } = getTelegramUserIdentity();
-  if (!id || !remoteEnabled(isTelegram)) return;
-  const owner = isTelegram ? id : '';
-  const books = await loadBeaconBooks(id);
-  const local = readBook(variant, owner);
-  const remoteRaw = books?.[variant];
-  const merged = mergeBook(local, remoteRaw);
-  if (!sameBook(local, merged)) {
-    saveBook(variant, merged, owner);
-    onUpdate(merged);
+export function createJournal(variant:Variant, owner=currentOwner(), transport=api) {
+  const key=recordKey(variant,owner);
+  let book=read(variant,owner);
+  let result:ReturnType<typeof complete>|null=null;
+  let changed:(()=>void)|undefined;
+  let syncing:Promise<void>|undefined;
+  let again=false;
+  let supported=false;
+
+  function update(latest:Entry) {
+    book=latest;
+    if(result){
+      result.best=result.best && result.book.best===latest.best;
+      result.book=latest;
+    }
+    changed?.();
   }
-  const empty:Logbook = { best: 0, runs: 0, stamps: stamps.map(() => false) };
-  const remoteNorm = remoteRaw ? mergeBook(empty, remoteRaw) : null;
-  if (merged.best > 0 && (!remoteNorm || !sameBook(merged, remoteNorm))) {
-    void saveBeaconBook(id, variant, merged);
-  }
-}
 
-export async function pushBook(variant:Variant, book:Logbook, onUpdate?:(book:Logbook)=>void) {
-  if (book.best <= 0) return;
-  const { id, isTelegram } = getTelegramUserIdentity();
-  if (!id || !remoteEnabled(isTelegram)) return;
-  const owner = isTelegram ? id : '';
-  const books = await saveBeaconBook(id, variant, book);
-  const merged = mergeBook(book, books?.[variant]);
-  if (!sameBook(book, merged)) {
-    saveBook(variant, merged, owner);
-    onUpdate?.(merged);
+  // Serialize short local read/modify/write operations across tabs. Never
+  // hold a Web Lock over the network or block the simulation on a response.
+  async function mutate(fn:(current:Entry)=>Entry) {
+    let applied=false;
+    function apply() {
+      applied=true;
+      const current=read(variant,owner);
+      const next=fn(current);
+      if(next!==current) store(variant,owner,next);
+      update(next);
+    }
+    try {
+      if(typeof navigator!=='undefined' && navigator.locks) {
+        await navigator.locks.request(key,apply);
+        return;
+      }
+    } catch (error) {
+      // Some private WebViews expose Web Locks but reject the request.
+      if(applied)throw error;
+    }
+    apply();
   }
+
+  async function exchange() {
+    if(!owner)return;
+    const local=read(variant,owner);
+    if(!supported || !local.pending.length){
+      const response=await transport.load(owner);
+      // Older workers cannot acknowledge receipts. Keep the local outbox
+      // until the v2 worker is available instead of uploading twice.
+      if(response?.version!==2 || !response.books)return;
+      supported=true;
+      const remote=parseBook(variant,response.books[variant]) ?? emptyBook(variant);
+      await mutate(current=>{
+        if(current.pending.length)return current;
+        const next=reconcile(current,remote,[]);
+        return sameBook(current,next)?current:next;
+      });
+      if(!book.pending.length && sameBook(remote,book))return;
+    }
+    do {
+      const latest=read(variant,owner);
+      if(!latest.runs)return;
+      const {pending,...summary}=latest;
+      const deliveryIds=pending.slice(0,batchSize);
+      summary.runs-=pending.length-deliveryIds.length;
+      const response=await transport.save(owner,{variant,book:summary,deliveryIds});
+      const remote=parseBook(variant,response?.books?.[variant]);
+      if(response?.version!==2 || !remote || remote.runs<summary.runs)return;
+      await mutate(current=>reconcile(current,remote,deliveryIds));
+    } while(book.pending.length);
+  }
+
+  function sync():Promise<void> {
+    if(syncing){ again=true; return syncing; }
+    syncing=(async()=>{
+      do {
+        again=false;
+        try { await exchange(); }
+        catch { /* Retry on reconnect, re-entry or the next finish. */ }
+      } while(again);
+    })().finally(()=>{syncing=undefined});
+    return syncing;
+  }
+
+  function finish(order:Order) {
+    if(result || !order.lit || order.variant!==variant)return;
+    // The receipt is visible immediately. A later cloud reply can improve
+    // the total or record without reopening the previous attempt's report.
+    const receiptResult=result=complete(order,book);
+    const id=owner?receipt():'';
+    return mutate(current=>{
+      const next=complete(order,current);
+      if(result===receiptResult)result=next;
+      return {...next.book,pending:id?[...current.pending,id]:current.pending};
+    }).then(sync);
+  }
+
+  function subscribe(onChange:()=>void) {
+    changed=onChange;
+    const refresh=()=>{ if(!document.hidden)void sync(); };
+    const storage=(event:StorageEvent)=>{ if(event.key===key)update(read(variant,owner)); };
+    window.addEventListener('storage',storage);
+    window.addEventListener('online',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    void sync();
+    return ()=>{
+      changed=undefined;
+      window.removeEventListener('storage',storage);
+      window.removeEventListener('online',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  }
+  return {
+    get book(){ return book; }, get result(){ return result; },
+    reset(){ result=null; }, finish, subscribe, sync,
+  };
 }

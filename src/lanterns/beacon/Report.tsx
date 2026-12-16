@@ -1,10 +1,10 @@
-import { Award, Gem, MountainSnow, Zap, Wind, Wrench } from 'lucide-react';
+import { Award, Gem, MountainSnow, Zap, Wind, Wrench, Lamp } from 'lucide-react';
 import type { Order } from '../order';
-import { stamps, type complete } from './logbook';
+import { goals, type complete } from './logbook';
 
 import { canRepair, repairPenalty } from './checkpoint';
 
-const icons=[Award,Zap,MountainSnow,Gem,Wind];
+const icons=[Award,Zap,MountainSnow,Gem,Wind,Lamp];
 
 export function Breakdown({order:o,retry}:{order:Order;retry:()=>void}){
   const fix=canRepair(o);
@@ -19,8 +19,9 @@ export function Breakdown({order:o,retry}:{order:Order;retry:()=>void}){
     </> : <p className="receipt-route">Запасная катушка израсходована.</p>}
   </>;
 }
-export function Report({order:o, result}:{order:Order;result:ReturnType<typeof complete>|null}) {
+export function Report({order:o, result, pending}:{order:Order;result:ReturnType<typeof complete>|null;pending:boolean}) {
   const book=result?.book;
+  const stamps=goals(o.variant);
   const next=stamps.find((_,i)=>!book?.stamps[i]);
   return <>
     <div className="receipt-head">Заказ 01 · Доставлен</div>
@@ -31,8 +32,9 @@ export function Report({order:o, result}:{order:Order;result:ReturnType<typeof c
     <p>{o.repaired?'После ремонта':o.loop?'С петлёй':'С ходу'} · Груз {o.integrity}%</p>
     <p>Уклонения {o.hazards.dodges}/{o.hazards.next} · Заряд {o.energy}</p>
     <p className="receipt-route">{o.iceJump?'Лёд':'Брод'} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
+    {o.variant==='long' && <p className="receipt-route">Огни гавани · {o.signals.correct}/3<br/>В следующем рейсе код изменится</p>}
     {book && <>
-      <div className="postal" aria-label="Марки за все доставки">
+      <div className={o.variant==="long"?"postal extra":"postal"} aria-label="Марки за все доставки">
         {stamps.map((s,i)=>{
           const Icon=icons[i];
           return <div key={s.title} className={result?.newStamps.includes(s)?'stamped fresh':book.stamps[i]?'stamped':''} title={s.goal}>
@@ -41,6 +43,7 @@ export function Report({order:o, result}:{order:Order;result:ReturnType<typeof c
         })}
       </div>
       <p className="next-stamp">{next ? next.goal : 'Все марки собраны · Доставок '+book.runs}</p>
+      {pending && <p className="receipt-route" role="status">Ждём синхронизации с облаком</p>}
     </>}
   </>;
 }

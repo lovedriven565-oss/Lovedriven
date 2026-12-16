@@ -1,3 +1,5 @@
+import { applyWrite, parseWrite, receiptKey, reply, type BeaconRecord } from '../src/services/beaconLedger';
+
 // Cloudflare Workers + Durable Objects backend for «Ледяной Желоб»
 // Implements 1:1 WebSocket room/matchmaking/telemetry parity with server.ts
 
@@ -447,6 +449,7 @@ export default {
       let body: Record<string, unknown>;
       try {
         body = (await request.json()) as Record<string, unknown>;
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid body');
       } catch {
         return Response.json({ error: 'Invalid JSON body' }, { status: 400, headers: CORS_HEADERS });
       }
@@ -514,6 +517,7 @@ export class ProfileDO {
     let body: Record<string, unknown>;
     try {
       body = (await request.json()) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid body');
     } catch {
       return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
@@ -539,34 +543,25 @@ export class ProfileDO {
     }
 
     if (url.pathname === '/api/beacon/get') {
-      const stored = await this.state.storage.get<{ books: Record<string, { best: number; runs: number; stamps: boolean[] }>; updatedAt: number }>('beacon');
-      return Response.json(stored ?? { books: {}, updatedAt: 0 });
+      return Response.json(reply(await this.state.storage.get<BeaconRecord>('beacon')));
     }
 
     if (url.pathname === '/api/beacon/save') {
-      const variant = body.variant === 'long' ? 'long' : body.variant === 'standard' ? 'standard' : null;
-      const raw = body.book as { best?: unknown; runs?: unknown; stamps?: unknown } | undefined;
-      if (!variant || !raw || typeof raw.best !== 'number' || !Number.isFinite(raw.best) || raw.best <= 0 || raw.best > 6000 ||
-          typeof raw.runs !== 'number' || !Number.isSafeInteger(raw.runs) || raw.runs < 1 || raw.runs > 100000 || !Array.isArray(raw.stamps)) {
-        return Response.json({ error: 'Invalid beacon payload' }, { status: 400 });
-      }
-      const incoming = {
-        best: raw.best,
-        runs: raw.runs,
-        stamps: Array.from({ length: 5 }, (_, i) => raw.stamps?.[i] === true),
-      };
-      const existing = (await this.state.storage.get<{ books: Record<string, { best: number; runs: number; stamps: boolean[] }>; updatedAt: number }>('beacon')) ?? { books: {}, updatedAt: 0 };
-      const prev = existing.books[variant];
-      existing.books[variant] = prev
-        ? {
-            best: prev.best > 0 ? Math.min(prev.best, incoming.best) : incoming.best,
-            runs: Math.max(prev.runs, incoming.runs),
-            stamps: Array.from({ length: 5 }, (_, i) => prev.stamps[i] === true || incoming.stamps[i] === true),
-          }
-        : incoming;
-      existing.updatedAt = Date.now();
-      await this.state.storage.put('beacon', existing);
-      return Response.json(existing);
+      const write = parseWrite(body);
+      if (!write) return Response.json({ error: 'Invalid beacon payload' }, { status: 400 });
+      const keys = write.deliveryIds.map(id => receiptKey(write.variant, id));
+      const saved = await this.state.storage.transaction(async tx => {
+        const previous = await tx.get<BeaconRecord>('beacon');
+        const known = keys.length ? await tx.get(keys) : new Map();
+        const unseen = keys.filter(key => !known.has(key));
+        const updated = applyWrite(previous, write, unseen.length);
+        if (updated.books[write.variant]!.runs > 100_000) return null;
+        await tx.put('beacon', updated);
+        if (unseen.length) await tx.put(Object.fromEntries(unseen.map(key => [key, true])));
+        return updated;
+      });
+      if (!saved) return Response.json({ error: 'Run limit reached' }, { status: 400 });
+      return Response.json(reply(saved));
     }
 
     return Response.json({ error: 'Not found' }, { status: 404 });

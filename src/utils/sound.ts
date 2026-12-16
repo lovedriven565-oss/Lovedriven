@@ -7,12 +7,19 @@ class SoundEngine {
   private windFilter: BiquadFilterNode | null = null;
   private iceOsc: OscillatorNode | null = null;
   private iceGain: GainNode | null = null;
+  private waterFilter: BiquadFilterNode | null = null;
+  private waterGain: GainNode | null = null;
+  private master: GainNode | null = null;
   private loopActive = false;
   private backgrounded = false;
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.ctx && this.master) {
+      this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, .02);
+    }
     if (muted && this.ctx) {
+      this.waterGain?.gain.setTargetAtTime(0, this.ctx.currentTime, .05);
       if (this.snowGain) this.snowGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       if (this.windGain) this.windGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       if (this.iceGain) this.iceGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
@@ -48,7 +55,16 @@ class SoundEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
+        try {
+          this.ctx = new AudioCtx();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = this.muted ? 0 : 1;
+          this.master.connect(this.ctx.destination);
+        } catch {
+          // A WebView can deny audio without denying play.
+          this.ctx = null;
+          return;
+        }
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -83,7 +99,7 @@ class SoundEngine {
 
       whiteNoise.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.master!);
 
       const windFilter = this.ctx.createBiquadFilter();
       windFilter.type = 'bandpass';
@@ -93,7 +109,18 @@ class SoundEngine {
       windGain.gain.value = 0;
       whiteNoise.connect(windFilter);
       windFilter.connect(windGain);
-      windGain.connect(this.ctx.destination);
+      windGain.connect(this.master!);
+      const waterFilter = this.ctx.createBiquadFilter();
+      waterFilter.type = 'lowpass';
+      waterFilter.frequency.value = 650;
+      waterFilter.Q.value = 1.1;
+      const waterGain = this.ctx.createGain();
+      waterGain.gain.value = 0;
+      whiteNoise.connect(waterFilter);
+      waterFilter.connect(waterGain);
+      waterGain.connect(this.master!);
+      this.waterFilter = waterFilter;
+      this.waterGain = waterGain;
       whiteNoise.start();
 
       const iceOsc = this.ctx.createOscillator();
@@ -102,7 +129,7 @@ class SoundEngine {
       const iceGain = this.ctx.createGain();
       iceGain.gain.value = 0;
       iceOsc.connect(iceGain);
-      iceGain.connect(this.ctx.destination);
+      iceGain.connect(this.master!);
       iceOsc.start();
 
       this.snowFilter = filter;
@@ -165,9 +192,42 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master!);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  // Reuse the runner noise source rather than allocating a buffer per wave.
+  public updateWater(strength:number, foam:number) {
+    if (!this.ctx || !this.waterGain || !this.waterFilter) return;
+    const now=this.ctx.currentTime;
+    this.waterGain.gain.setTargetAtTime(this.muted ? 0 : .29*strength,now,.095);
+    this.waterFilter.frequency.setTargetAtTime(470+foam*1220,now,.053);
+  }
+
+  public playHarbourBell() {
+    // Inharmonic overtones and a short strike on the lip of the bell.
+    this.playNoiseBurst(.064,2100,450,.13);
+    this.playTone(392,391.7,1.56,'sine',.11);
+    this.playTone(793,793,1.13,'sine',.063);
+    this.playTone(1290,1289,.72,'sine',.031);
+    this.playTone(1982,1982,.2,'sine',.024);
+  }
+
+  public playIceCrack() {
+    this.playNoiseBurst(.24,4700,920,.4);
+    this.playTone(2110,770,.113,'triangle',.13);
+    this.playTone(522,310,.27,'sine',.085);
+  }
+
+  public playSnowSlide() {
+    this.playNoiseBurst(.88,1430,167,.52);
+    this.playTone(96,45,.51,'sine',.12);
+  }
+
+  public playSplash() {
+    this.playNoiseBurst(.34,740,5200,.44);
+    this.playNoiseBurst(.64,1260,240,.42);
   }
 
   public playClick() {
@@ -201,7 +261,7 @@ class SoundEngine {
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master!);
     source.start(now);
   }
 

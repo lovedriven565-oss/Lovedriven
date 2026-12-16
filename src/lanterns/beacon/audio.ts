@@ -2,7 +2,7 @@ import { hapticImpact, hapticNotify } from '../../utils/telegram';
 import { soundEngine as sound } from '../../utils/sound';
 import type { Order } from '../order';
 import type { Effect } from '../race';
-import { blueIce, clamp } from '../course';
+import { blueIce, clamp, windowAt } from '../course';
 import { routes } from './profile';
 
 const key='sanki:beacon:muted';
@@ -17,7 +17,13 @@ export function mute(value:boolean){
 }
 
 export function feedback(o:Order,id:Effect) {
-  if(id==='warning') sound.playCountdown(false);
+  if(id==='warning'){
+    if(routes[o.variant].hazards[o.hazards.next]?.kind==='ice')sound.playIceCrack();
+    else sound.playSnowSlide();
+  }
+  if(id==='bell')sound.playHarbourBell();
+  if(id==='splash')sound.playSplash();
+  if(id==='spark') sound.playGate(o.signals.correct);
   if(id==='dodge') sound.playCoin(o.hazards.chain);
   if(id==='carve') sound.playCoin();
   if(!sound.isMuted()){
@@ -33,11 +39,18 @@ export function feedback(o:Order,id:Effect) {
   if(id==='miss') sound.playCrash();
   if(id==='land'||id==='bridge') sound.playLandingSnow();
   if(id==='gate') sound.playGate();
-  if(id==='finish') sound.playFinish();
+  if(id==='finish') {sound.playHarbourBell();sound.playFinish();}
 }
 
 export function runners(o:Order) {
   const r=o.race;
+  const mark=routes[o.variant].survey(r.z);
+  const running=r.phase==='run' && o.integrity>0;
+  const wheel=windowAt(mark,724,960,103);
+  const stream=wheel*(r.ford?.98:r.onIce?.49:.71)+.81*windowAt(mark,2150,2340,82);
+  const surf=.27*windowAt(mark,3540,3770,74);
+  const foam=.46+wheel*.31*Math.sin(r.time*10.64)+.12*Math.sin(r.time*3.35);
+  sound.updateWater(running?stream+surf:0,foam);
   sound.updateCarve(clamp(r.speed/73,0,1),Math.abs(r.edge),
-    r.onIce || blueIce(routes[o.variant].survey(r.z))>.4,!!r.air,r.phase==='run' && o.integrity>0);
+    r.onIce || blueIce(mark)>.4,!!r.air,running);
 }

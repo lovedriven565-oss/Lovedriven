@@ -7,6 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
+import { applyWrite, parseWrite, receiptKey, reply, type BeaconRecord } from './src/services/beaconLedger.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -172,6 +173,36 @@ const PROFILE_STORE_PATH = process.env.PROFILE_STORE_PATH
   ? path.resolve(process.env.PROFILE_STORE_PATH)
   : path.resolve(os.homedir(), '.ice-chute', 'profiles.json');
 const storedProfiles = new Map<string, StoredProfileRecord>();
+
+// Keep the development backend compatible with ProfileDO. A receipt and its
+// book are committed together, in a file separate from the classic profile.
+const beaconDir = process.env.BEACON_STORE_DIR || path.join(path.dirname(PROFILE_STORE_PATH), 'beacon');
+type LocalLedger = BeaconRecord & { receipts: Record<string, true> };
+
+function beaconRequest(req: express.Request, res: express.Response) {
+  const playerId = apiPlayerIdFromRequest(req);
+  if (!playerId) return res.status(401).json({ error: 'Telegram profile auth failed' });
+  const name = crypto.createHash('sha256').update(playerId).digest('hex');
+  const file = path.join(beaconDir, name + '.json');
+  try {
+    const previous: LocalLedger | undefined = fs.existsSync(file)
+      ? JSON.parse(fs.readFileSync(file, 'utf8')) : undefined;
+    if (req.path.endsWith('/get')) return res.json(reply(previous));
+    const write = parseWrite(req.body);
+    if (!write) return res.status(400).json({ error: 'Invalid beacon payload' });
+    const receipts = previous?.receipts ?? {};
+    const unseen = write.deliveryIds.map(id => receiptKey(write.variant, id)).filter(key => !receipts[key]);
+    const updated = applyWrite(previous, write, unseen.length);
+    if (updated.books[write.variant]!.runs > 100_000) return res.status(400).json({ error: 'Run limit reached' });
+    for (const key of unseen) receipts[key] = true;
+    fs.mkdirSync(beaconDir, { recursive: true });
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ ...updated, receipts }));
+    fs.renameSync(file + '.tmp', file);
+    return res.json(reply(updated));
+  } catch {
+    return res.status(500).json({ error: 'Beacon persistence failed' });
+  }
+}
 
 function loadStoredProfiles() {
   try {
@@ -608,6 +639,8 @@ async function startServer() {
       profiles: storedProfiles.size,
     });
   });
+
+  app.post(['/api/beacon/get', '/api/beacon/save'], beaconRequest);
 
   app.post('/api/profile/get', (req, res) => {
     const playerId = apiPlayerIdFromRequest(req);

@@ -159,7 +159,7 @@ function section(p:Route,a:number,b:number) {
     const guideFade=1-windowAt(z,mill.start-18,mill.lip+60,14);
     const reward=p.bank(z)?.reward;
     const yard=z>=p.bends[1].end && z<p.yard.merge;
-    const warning=p.hazards.some(h=>z>=h.z-52 && z<=h.z+5);
+    const warning=p.hazards.some(h=>z>=h.z-52 && z<=h.z+5) || p.signals.some(s=>z>=s.z-75 && z<=s.z+8);
     const glow=(warning?.07:1)*(yard?-1:1)*guideFade*(reward?1.12:.53)*(1-ease(p.end-12,p.end+12,z));
     const dz=z-spacing*Math.round(z/spacing);
     strip.row(lanes+1+2*bank.length,i=>{

@@ -9,6 +9,7 @@ export function pilot(channel: BroadcastChannel, order: Order, attempt: number) 
   let held = false;
   const queue: Command[] = [];
   channel.onmessage = ({data}: MessageEvent<Command>) => {
+    if (!data || order.race.phase!=='run' || typeof data.held!=='boolean')return;
     if (data.attempt !== attempt+order.attempt || !Number.isSafeInteger(data.seq) || data.seq <= last) return;
     last = data.seq;
     queue.push(data);

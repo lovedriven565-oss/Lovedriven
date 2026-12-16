@@ -36,6 +36,8 @@ export type Effect =
   | 'bridge'
   | 'canyon'
   | 'village'
+  | 'bell'
+  | 'splash'
   | 'warning'
   | 'dodge';
 export const sprintTime = 14.1;

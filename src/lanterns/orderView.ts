@@ -1,3 +1,4 @@
+import { signalView } from './beacon/signalView';
 import { hazardView } from './beacon/hazardView';
 import { glacier } from './beacon/glacier';
 import { coastline } from './beacon/coast';
@@ -32,6 +33,7 @@ export function decorateOrder(current: () => Order) {
     const drawCanyon=canyon(scene,p,models,light);
     const drawCoastline=coastline(scene,p,models,light);
     const drawGlacier=glacier(scene,p,models,light);
+    const signals=signalView(scene,p,light);
     const hazards=hazardView(scene,sled,p,light);
     const generator=cargo(scene,sled,models,p);
     return {
@@ -54,6 +56,7 @@ export function decorateOrder(current: () => Order) {
         drawCoastline(o,reduced);
         drawGlacier(o,reduced);
         hazards(o,reduced);
+        signals(o);
         generator(o,reduced);
       },
       dispose() {

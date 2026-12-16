@@ -1,3 +1,4 @@
+import { signalLayout } from './signals';
 import { hazardLayout } from './hazards';
 import { banks, clamp, ease, FINISH, FORK, guide, jumps, MILL_RAMP, mix, windowAt } from '../course';
 
@@ -75,6 +76,7 @@ function createRoute(variant: Variant) {
   const quay = { crest:at(3540), foot:at(3620), pier:at(3667), last:at(3780) };
   const ramps = jumps.map(at);
   const hazards=hazardLayout(at,variant==='long');
+  const signals=signalLayout(at,variant==='long');
   const stages = chapters.map(([name,mark],i) => ({
     name, start: at(mark), end: i+1 === chapters.length ? end : at(chapters[i+1][1]),
   }));
@@ -100,7 +102,7 @@ function createRoute(variant: Variant) {
     }
     return line(z);
   }
-  return {variant, at, survey, end, stages, bends, bank, fork, mill, pine, yard, quay, line, runnerLine, ramps, hazards,
+  return {variant, at, survey, end, stages, bends, bank, fork, mill, pine, yard, quay, line, runnerLine, ramps, hazards, signals,
     extensions: variant==='long' ? extensions.map(([a,b])=>[at(a),at(b)]) : []};
 }
 

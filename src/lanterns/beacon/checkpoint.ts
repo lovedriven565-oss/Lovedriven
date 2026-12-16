@@ -6,20 +6,21 @@ export interface Snapshot {
   energy:number; integrity:number; ice:boolean; iceTime:number;
   mill:boolean; arch:boolean; shortcut:boolean; iceJump:boolean;
   paid:Set<number>; race:Race; hazards:HazardState;
+  signals:Order['signals'];
   transitions:Record<'ice'|'mill'|'arch'|'beacon',number>;
 }
 
 export function checkpoint(o:Order):Snapshot {
   const {energy,integrity,ice,iceTime,mill,arch,shortcut,iceJump,race,paid,transitions}=o;
   return {energy,integrity,ice,iceTime,mill,arch,shortcut,iceJump,
-    hazards:{...o.hazards},race:{...race,earned:new Set(race.earned)},paid:new Set(paid),transitions:{...transitions}};
+    hazards:{...o.hazards},signals:{...o.signals},race:{...race,earned:new Set(race.earned)},paid:new Set(paid),transitions:{...transitions}};
 }
 
 export function recover(o:Order, saved:Snapshot) {
   // Retain elapsed time and the fixed-step counter across a retry. The
   // snapshot itself stays immutable, including on a second fall.
   const r=o.race, time=r.time;
-  Object.assign(o,saved,{race:r,hazards:{...saved.hazards},paid:new Set(saved.paid),transitions:{...saved.transitions},
+  Object.assign(o,saved,{race:r,hazards:{...saved.hazards},signals:{...saved.signals},paid:new Set(saved.paid),transitions:{...saved.transitions},
     attempt:o.attempt+1,rope:false,swung:false,fall:0,damageAt:-10,brokeAt:-10,chargedAt:-10,landedAt:-10});
   Object.assign(r,saved.race,{time,earned:new Set(saved.race.earned),noticeUntil:0});
 }

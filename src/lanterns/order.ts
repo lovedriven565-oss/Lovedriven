@@ -4,9 +4,10 @@ import { clamp, STEP } from './course';
 import { newRace, tick, type Effect } from './race';
 import { COST, iceLine, mill, routes, type Variant } from './beacon/profile';
 import { activeHazard, hazardHint, newHazards, stepHazards } from './beacon/hazards';
+import { newSignals, nextSignal, signalHint, stepSignals } from './beacon/signals';
 import { tension } from './beacon/tether';
 
-export function newOrder(variant:Variant='standard') {
+export function newOrder(variant:Variant='standard',deliveries=0) {
   const race = newRace(false,false,false);
   race.variant = variant;
   race.end = routes[variant].end;
@@ -16,7 +17,7 @@ export function newOrder(variant:Variant='standard') {
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
     message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10,
     attempt:0, fall:0, saved:null as Snapshot|null,
-    hazards:newHazards(), repaired:false, refuge:null as Snapshot|null,
+    hazards:newHazards(), signals:newSignals(variant==='long'?deliveries:0), repaired:false, refuge:null as Snapshot|null,
     transitions:{ice:-1,mill:-1,arch:-1,beacon:-1},
     iceJump: false, shortcut: false, damageAt: -10,
   };
@@ -115,7 +116,10 @@ export function advance(o: Order, steer: number, held: boolean,
   if (crossed(p.fork.lip-154)) o.saved=checkpoint(o);
   if (crossed(p.fork.merge)) o.refuge=checkpoint(o);
   stepHazards(o,p,before,oldX,effect);
+  stepSignals(o,p,before,oldX,effect);
   if (crossed(p.pine)) o.rope = false;
+  if (crossed(mill.start) && r.ford) effect('splash');
+  if (crossed(p.quay.pier-29))effect('bell');
   if (crossed(mill.lip)) {
     o.iceJump=!!r.air;
     if (r.air) tell(o,'Прыжок со льда!');
@@ -185,6 +189,8 @@ export function cue(o: Order) {
     if(o.hazards.last==='shield') return 'Щит принял удар';
     return o.hazards.chain>1?'Без касаний ×'+o.hazards.chain:'Чистый проход';
   }
+  const signal=nextSignal(o,p);
+  if(signal)return signalHint(signal);
   if (r.detour) return charged ? 'Есть искра! К маяку' : 'Петля · подбери искру';
   if (!o.rope && r.releaseWindow && p.bank(z)?.reward) return 'Отпусти палец!';
   if (o.rope) return 'Держи трос до выхода';
@@ -212,6 +218,8 @@ export function cue(o: Order) {
   if (o.lit) return '';
   if (z>p.at(2190) && z<=p.fork.merge) return 'В гроте держись синего света';
   if (z>p.at(2700) && z<p.at(2770)) return 'Впереди снежная волна';
+  if (p.signals.length && z>p.quay.crest && z<p.quay.pier)
+    return 'Огни гавани · '+o.signals.correct+'/'+p.signals.length;
   if (z>p.bends[4].end) return charged ? 'К маяку!' : 'Подзарядка у маяка';
   return '';
 }

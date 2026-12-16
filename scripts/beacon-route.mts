@@ -8,7 +8,11 @@ import { axis, grade, surface } from '../src/lanterns/beacon/surface.ts';
 import { circumference, loopPose, loopStart } from '../src/lanterns/beacon/loop.ts';
 import { activeHazard, inPass } from '../src/lanterns/beacon/hazards.ts';
 import { canRepair, repair, repairPenalty } from '../src/lanterns/beacon/checkpoint.ts';
-import { complete, recordKey } from '../src/lanterns/beacon/logbook.ts';
+import { controls } from '../src/lanterns/beacon/controls.ts';
+import { pilot } from '../src/lanterns/localCrew.ts';
+import { RideMeter } from '../src/lanterns/beacon/metrics.ts';
+import { nextSignal, signalSide } from '../src/lanterns/beacon/signals.ts';
+import { complete, goals, recordKey } from '../src/lanterns/beacon/logbook.ts';
 
 const noop = () => {};
 const close = (x:number,y:number,epsilon=1e-5) =>
@@ -341,6 +345,107 @@ function simulate(variant:Variant,pilot:Pilot) {
   return o;
 }
 
+function testSignals(){
+  assert.equal(routes.standard.signals.length,0);
+  const p=routes.long;
+  assert.equal(p.signals.length,3);
+  assert.equal(goals('long').length,6);
+  for(const [index,s] of p.signals.entries()){
+    assert.ok(s.left!==s.right && [s.left,s.right].includes(s.requested));
+    assert.ok(!p.hazards.some(h=>s.start<h.z && s.z>h.start));
+    const side=signalSide(s);
+    for(const dir of [-1,0,1]){
+      const o=prepare('long',s.start,60,55,0);
+      o.signals.next=index;
+      let sparks=0;
+      const watch=(id:string)=>{if(id==='spark')sparks++};
+      assert.equal(nextSignal(o,p),s);
+      while(o.race.z<s.z+6)advance(o,dir,false,null,watch);
+      assert.equal(o.signals.correct,dir===side?1:0);
+      assert.equal(o.signals.lights,dir===side?1<<index:0);
+      assert.equal(o.energy,60);
+      assert.equal(o.integrity,100);
+      assert.equal(sparks,dir===side?1:0);
+      assert.equal(o.signals.next,index+1);
+      assert.equal(nextSignal(o,p),null);
+    }
+  }
+  const codes=new Set<string>();
+  for(let n=0;n<8;n++){
+    const run=newOrder('long',n);
+    const marks=[];
+    for(const [index,s] of p.signals.entries()){
+      run.race.phase='run';
+      run.race.speed=45;
+      run.race.z=s.z-.1;
+      const active=nextSignal(run,p)!;
+      marks.push(active.requested);
+      run.race.x=signalSide(active)*5;
+      update(run);
+      assert.equal(run.signals.correct,index+1);
+    }
+    codes.add(marks.join(''));
+  }
+  assert.equal(codes.size,8);
+  const route=prepare('long');
+  const solve:Pilot=o=>{
+    const gate=nextSignal(o,p);
+    if(!gate || o.race.z<gate.start+30)return full(o);
+    return [clamp((signalSide(gate)*5-o.race.x)*.45,-1,1),null];
+  };
+  until(route,p.end,solve);
+  assert.ok(route.lit && route.signals.lights===7 && route.signals.correct===3);
+  assert.ok(route.saved?.signals.correct===1 && route.refuge?.signals.correct===1);
+  assert.ok(goals('long').at(-1)?.won(route));
+  assert.ok(complete(route,{best:85,runs:1,stamps:[true,true,true,true,true]}).book.stamps.every(Boolean));
+}
+
+function testInput(){
+  const o=prepare('standard',790,60,45);
+  const c=controls(()=>o,'solo',noop);
+  c.input.drag={id:1,x:0,origin:175,aim:0};
+  c.move(2,340,390);
+  assert.equal(c.steer(),0);
+  c.move(1,80,390);
+  assert.equal(c.steer(),1);
+  c.press(2);
+  assert.equal(c.input.pressed,'ice');
+  c.pointerEnd({pointerId:2,type:'pointercancel'} as PointerEvent);
+  assert.equal(c.input.pressed,null);
+  assert.equal(c.steer(),1);
+  c.press(3);
+  c.pointerEnd({pointerId:1,type:'pointerup'} as PointerEvent);
+  assert.equal(c.steer(),0);
+  assert.ok(c.input.held);
+  c.pointerEnd({pointerId:3,type:'pointerup'} as PointerEvent);
+  assert.ok(!c.input.held && c.input.pressed==='ice');
+  c.clear();
+  assert.ok(!c.input.pressed && !o.rope);
+
+  const fake={onmessage:null as ((e:{data:unknown})=>void)|null,postMessage:noop};
+  const drive=pilot(fake as unknown as BroadcastChannel,o,111);
+  const tap={attempt:111,seq:1,held:true,pressed:'ice'};
+  fake.onmessage!({data:{...tap,attempt:109}});
+  drive(0,noop);
+  assert.equal(o.energy,60);
+  fake.onmessage!({data:tap});
+  fake.onmessage!({data:tap});
+  drive(0,noop);
+  drive(0,noop);
+  assert.equal(o.energy,30);
+  const meter=new RideMeter();
+  for(let i=0;i<20;i++)meter.sample(i===0?78:16,145+i,{triangles:39000+i,calls:31});
+  assert.equal(meter.p95,16);
+  assert.equal(meter.slow,1);
+  assert.equal(meter.peakAt,145);
+  assert.equal(meter.triangles,39019);
+  meter.reset();
+  assert.equal(meter.fps,0);
+  assert.equal(meter.p95,0);
+}
+
+testSignals();
+testInput();
 testMill();
 assert.notEqual(recordKey('standard'),recordKey('long'));
 for(const variant of ['standard','long'] as const) {
@@ -352,9 +457,10 @@ for(const variant of ['standard','long'] as const) {
   const quick=simulate(variant,full), safe=simulate(variant,save), slow=simulate(variant,cautious);
   assert.ok(quick.race.time<safe.race.time && safe.race.time<slow.race.time);
   const first=complete(quick,{best:0,runs:0,stamps:[]});
-  assert.deepEqual(first.book.stamps,[true,true,true,false,true]);
+  assert.deepEqual(first.book.stamps.slice(0,5),[true,true,true,false,true]);
+  assert.equal(first.book.stamps.length,goals(variant).length);
   const second=complete(safe,first.book);
-  assert.deepEqual(second.book.stamps,[true,true,true,true,true]);
+  assert.deepEqual(second.book.stamps.slice(0,5),[true,true,true,true,true]);
   assert.equal(second.book.best,quick.race.time);
   assert.equal(second.book.runs,2);
 }
