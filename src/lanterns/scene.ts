@@ -482,7 +482,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
       trailShadow.rotation.copy(kira.rotation);
       trailShadow.material.opacity = 0.36;
     }
-    heroScarf(clock, arrived ? 0 : r.speed, r.vx, reducedMotion.matches);
+    heroScarf(clock, arrived ? 0 : r.speed, r.vx, reducedMotion.matches, dt);
     kiraScarf?.(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
