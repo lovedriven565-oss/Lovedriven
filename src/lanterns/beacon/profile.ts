@@ -73,7 +73,7 @@ function createRoute(variant: Variant) {
   const mill = { lip: MILL_RAMP, start: MILL_RAMP-66, wheel: MILL_RAMP-18, landing: MILL_RAMP+92 };
   const yard = { gate: at(1380), split: at(1380)-24, merge: at(1520) };
   const pine = at(1150);
-  const quay = { crest:at(3540), foot:at(3620), pier:at(3667), last:at(3780) };
+  const quay = { crest:at(3540), bell:at(3593), foot:at(3620), pier:at(3667), last:at(3780) };
   const ramps = jumps.map(at);
   const hazards=hazardLayout(at,variant==='long');
   const signals=signalLayout(at,variant==='long');

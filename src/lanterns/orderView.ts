@@ -15,6 +15,7 @@ import { loadModels } from './beacon/models';
 import { valley } from './beacon/valley';
 import { buildRoad } from './beacon/road';
 import { cargo } from './beacon/cargo';
+import { pathX, snow } from './beacon/surface';
 
 export function decorateOrder(current: () => Order) {
   return async (scene:T.Scene, sled:T.Group) => {
@@ -33,7 +34,9 @@ export function decorateOrder(current: () => Order) {
     const drawCanyon=canyon(scene,p,models,light);
     const drawCoastline=coastline(scene,p,models,light);
     const drawGlacier=glacier(scene,p,models,light);
-    const signals=signalView(scene,p,light);
+    const signals=signalView(scene,p,light,models);
+    const shelter=p.fork.merge+22;
+    const kit=models.place(scene,'repair',pathX(p,shelter,-12.7),snow(p,shelter,-11)+1.08,shelter,3.8,Math.PI-.46);
     const hazards=hazardView(scene,sled,p,light);
     const generator=cargo(scene,sled,models,p);
     return {
@@ -47,8 +50,8 @@ export function decorateOrder(current: () => Order) {
         models.update(p.survey(z));
         light.update(p,z,time+arrival,camera);
         town(z);
-        stream(o,reduced);
-        mill(z,time);
+        stream.update(o,reduced);
+        mill(o,reduced);
         road(o);
         drawRigging(o,reduced);
         drawSawmill(o,reduced);
@@ -56,10 +59,12 @@ export function decorateOrder(current: () => Order) {
         drawCoastline(o,reduced);
         drawGlacier(o,reduced);
         hazards(o,reduced);
-        signals(o);
+        kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
+        signals(o,reduced);
         generator(o,reduced);
       },
       dispose() {
+        stream.dispose();
         light.dispose();
         models.dispose();
       }

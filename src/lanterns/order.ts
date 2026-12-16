@@ -15,7 +15,7 @@ export function newOrder(variant:Variant='standard',deliveries=0) {
     race, variant, energy: 0, integrity: 100,
     ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
-    message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10,
+    message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10, rangAt: -10,
     attempt:0, fall:0, saved:null as Snapshot|null,
     hazards:newHazards(), signals:newSignals(variant==='long'?deliveries:0), repaired:false, refuge:null as Snapshot|null,
     transitions:{ice:-1,mill:-1,arch:-1,beacon:-1},
@@ -119,7 +119,10 @@ export function advance(o: Order, steer: number, held: boolean,
   stepSignals(o,p,before,oldX,effect);
   if (crossed(p.pine)) o.rope = false;
   if (crossed(mill.start) && r.ford) effect('splash');
-  if (crossed(p.quay.pier-29))effect('bell');
+  if (crossed(p.quay.bell)) {
+    o.rangAt=r.time;
+    effect('bell');
+  }
   if (crossed(mill.lip)) {
     o.iceJump=!!r.air;
     if (r.air) tell(o,'Прыжок со льда!');

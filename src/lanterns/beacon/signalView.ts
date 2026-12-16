@@ -6,6 +6,7 @@ import type { Light } from './light';
 import { grade, axis, pathX } from './surface';
 import { timber, timberMaterial } from './timber';
 import { halo } from './glow';
+import type { Models } from './models';
 
 function lamp(b:Craft,x:number,y:number,z:number){
   b.add(new T.CylinderGeometry(.71,.64,1.53,9),0xffbd36,x,y,z,0,0,0,true);
@@ -17,8 +18,7 @@ function lamp(b:Craft,x:number,y:number,z:number){
 
 // Each bracket is a physical row of lamps. A narrow pennant marks the
 // centre without placing a post on the route through the snow.
-export function signalView(scene:T.Scene,p:Route,light:Light) {
-  if(!p.signals.length)return ()=>{};
+export function signalView(scene:T.Scene,p:Route,light:Light,models:Models) {
   const wood=timberMaterial(light);
   const gates=p.signals.map(({left,right,z})=>{
     const gate=new T.Group();
@@ -48,26 +48,26 @@ export function signalView(scene:T.Scene,p:Route,light:Light) {
   });
   const harbour=new T.Group();
   scene.add(harbour);
-  const bases=new Craft();
-  const buoys=p.signals.map((_,i)=>{
+  const buoys=Array.from({length:3},(_,i)=>{
     const z=p.quay.pier-33-10*i;
     const x=pathX(p,z,-15.7-2.1*i);
     const y=grade(p,p.quay.foot)-1.2;
-    bases.add(new T.CylinderGeometry(.94,1.6,2.1,10),0xb7311e,x,y+.18,z);
-    bases.add(new T.CylinderGeometry(1.05,1.16,.39,10),0xf9e6d5,x,y+.86,z);
-    bases.add(new T.CylinderGeometry(.25,.41,2.87,8),0x34282b,x,y+2.47,z);
-    const lampbox=new Craft();
-    lamp(lampbox,x,y+4.18,z);
-    const bulb=timber(lampbox,wood);
-    halo(bulb,x,y+4.16,z-1,8.1,0xffac37);
-    harbour.add(bulb);
-    return bulb;
+    const buoy=models.place(harbour,'buoy',x,y+1.72,z,5.24,i*1.3);
+    const bulb=new T.Mesh(new T.SphereGeometry(.081,8,6),new T.MeshBasicMaterial({color:0xffe595}));
+    bulb.position.set(-.016,.402,0);
+    halo(bulb,0,0,0,.98,0xffac37).material.opacity=.49;
+    buoy.add(bulb);
+    return {buoy,bulb,y};
   });
-  harbour.add(timber(bases,wood));
-  return (o:Order)=>{
+  return (o:Order,reduced:boolean)=>{
     const {z}=o.race;
     gates.forEach((g,i)=>g.visible=z>p.signals[i].z-204 && z<p.signals[i].z+15);
     harbour.visible=z>p.quay.pier-173 && z<p.quay.pier-12;
-    if(harbour.visible) buoys.forEach((bulb,i)=>bulb.visible=!!(o.signals.lights&(1<<i)));
+    if(harbour.visible) buoys.forEach(({bulb,buoy,y},i)=>{
+      bulb.visible=!p.signals.length || !!(o.signals.lights&(1<<i));
+      const sway=reduced?0:Math.sin(o.race.time*2.35+i*1.8);
+      buoy.position.y=y+1.72+sway*.17;
+      buoy.rotation.z=sway*.065;
+    });
   };
 }

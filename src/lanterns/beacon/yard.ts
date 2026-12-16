@@ -8,6 +8,7 @@ import { timber as woodwork, timberMaterial } from './timber';
 import type { Models } from './models';
 import type { Route } from './profile';
 import { pathX, grade, surface } from './surface';
+import { logFeed } from './mechanisms';
 
 export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
   const yard=new T.Group();
@@ -52,6 +53,8 @@ export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
     b.box(0x543325,x-12,y+3.87,z,9.8,.61,.8);
   b.box(0x553826,x-12,y+12.17,gate-25,8.8,.44,.78);
   yard.add(woodwork(b,timberMaterial(light)));
+  const cradle=models.place(yard,'cradle',x-12,y+14.36,gate-25,9,-Math.PI/2);
+  let trunk:T.Object3D|undefined,lever:T.Object3D|undefined;
   const timber=new T.InstancedMesh(new T.CylinderGeometry(.74,.78,9,10).rotateZ(Math.PI/2),
     new T.ShaderMaterial({
       uniforms:light.uniforms,
@@ -74,7 +77,7 @@ export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }`
-    }),5);
+    }),3);
   timber.frustumCulled=false;
   yard.add(timber);
   const log=new T.Object3D();
@@ -83,10 +86,23 @@ export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
     yard.visible=r.z>split-190 && r.z<merge+17;
     if(!yard.visible) return;
     block(o.mill,r.time-o.brokeAt,reduced);
-    for(let i=0;i<5;i++){
-      const t=(i*.2+(reduced?.04:r.time*.52))%1;
-      log.position.set(x-12,y+5.27+Math.max(0,6.6-112*t*t),gate-25+17*t);
-      log.rotation.x=t*10;
+    const {cycle,fall,release}=logFeed(reduced?0:r.time);
+    trunk??=cradle.getObjectByName('trunk');
+    lever??=cradle.getObjectByName('lever');
+    if(lever)lever.rotation.z=-release*1.64;
+    if(trunk){
+      // Local X points down the conveyor, local Z is the log's axle.
+      // At wraparound the first instance takes over at the exact same spot.
+      const travel=cycle<.4?2*fall:2+4*(cycle-.4);
+      trunk.position.x=-.027+travel/9;
+      trunk.position.y=.121-(14.36+9*.121-5.27)/9*fall*fall;
+      trunk.position.z=-Math.max(0,1-cycle/.11);
+      trunk.rotation.z=-travel/.78;
+    }
+    for(let i=0;i<3;i++){
+      const travel=4.4+4*(i+cycle);
+      log.position.set(x-12,y+5.27,gate-25.243+travel);
+      log.rotation.x=travel/.78;
       log.updateMatrix();
       timber.setMatrixAt(i,log.matrix);
     }

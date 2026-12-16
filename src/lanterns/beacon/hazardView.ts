@@ -43,16 +43,18 @@ function warning(p:Route,h:Obstacle) {
         float fade=smoothstep(-48.,-37.,z)*(1.-smoothstep(1.,4.,z));
         float w=fwidth(z)*.57;
         float chevron=abs(mod(z+abs(x-4.1)*.92+5.,11.)-5.5);
-        float mark=(1.-smoothstep(.59,.87+w,chevron))*(1.-smoothstep(2.4,2.95,abs(x-4.1)));
-        float boundary=1.-smoothstep(.035,.22+fwidth(x),abs(x-.25));
+        float mark=(1.-smoothstep(.69,.88+w,chevron))*(1.-smoothstep(2.45,2.87,abs(x-4.1)));
+        float outline=(1.-smoothstep(1.16,1.58+w,chevron))*(1.-smoothstep(2.94,3.28,abs(x-4.1)));
+        float boundary=1.-smoothstep(.072,.24+fwidth(x),abs(x-.25));
         float danger=(1.-smoothstep(-.04,.12,x))*(1.-safe);
         float shadow=1.-smoothstep(.2,19.-progress*6.,abs(z));
         float bars=1.-smoothstep(.37,.84+w,abs(mod(z-x*.8,4.)-2.));
         float band=1.-smoothstep(.04,.34,abs(x+.16));
-        vec3 blue=mix(vec3(.02,.21,.39),vec3(.22,.84,.96),mark);
+        vec3 blue=mix(vec3(.003,.084,.173),vec3(.002,.021,.068),outline);
+        blue=mix(blue,vec3(.23,1.,.94),max(mark,boundary));
         vec3 orange=mix(vec3(.22,.009,.031),vec3(1.,.165,.029),bars*.72+band);
         vec3 c=mix(blue,orange,danger);
-        float a=mix(.14+.52*mark+.42*boundary,.12+band*.78+shadow*(.55+.28*bars)+bars*.17,danger);
+        float a=mix(.48+.42*outline+.24*mark+.52*boundary,.16+band*.78+shadow*(.55+.28*bars)+bars*.19,danger);
         gl_FragColor=vec4(c,clamp(a*fade,0.,.97));
         #include <colorspace_fragment>
       }`

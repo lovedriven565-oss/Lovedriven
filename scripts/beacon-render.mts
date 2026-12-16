@@ -6,6 +6,7 @@ import type { Survey } from '../tests/render/survey.ts';
 
 const executablePath=process.env.SANKI_CHROMIUM || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
 const hz=Number(process.env.SANKI_HZ??12);
+const viewport=process.argv.includes('--wide')?{width:32,height:18}:{width:18,height:32};
 assert.ok(Number.isInteger(hz) && hz>=8 && 120%hz===0,'Choose a divisor of 120 from 8 to 120');
 const server=await createServer({
   cacheDir:'node_modules/.vite-beacon-test',
@@ -16,15 +17,16 @@ const faults:string[]=[];
 try {
   await server.listen();
   const url=server.resolvedUrls!.local[0]+'tests/render/';
-  const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+  const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
+    ...(process.env.SANKI_ANGLE==='gl-egl'?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']:[])]});
   try {
     for(const variant of ['standard','long'] as const) {
       for(const line of ['fast','ford'] as const) {
         if(process.env.SANKI_ROUTE && process.env.SANKI_ROUTE!==variant)continue;
         if(process.env.SANKI_LINE && process.env.SANKI_LINE!==line)continue;
-        // A small 9:16 framebuffer has the same frustum and draw calls.
+        // A small framebuffer of the same aspect ratio has the same frustum and draw calls.
         // This is a geometry budget test. Timing needs actual hardware.
-        const page=await browser.newPage({viewport:{width:18,height:32},
+        const page=await browser.newPage({viewport,
           reducedMotion:line==='fast'?'no-preference':'reduce'});
         page.on('pageerror',e=>faults.push(e.message));
         page.on('console',m=>{if(m.type()==='error')faults.push(m.text())});
@@ -36,8 +38,8 @@ try {
         await page.waitForFunction(()=>typeof window.survey==='function');
         const result=await page.evaluate(args=>window.survey(...args),[variant,line,hz] as Parameters<Survey>);
         results.push(result);
-        console.log(JSON.stringify(result));
-        assert.equal(models.size,15,'All eleven order models and four original models must load');
+        console.log(JSON.stringify({...result,viewport}));
+        assert.equal(models.size,23,'All nineteen order models and four original models must load');
         await page.close();
       }
     }
@@ -50,5 +52,6 @@ for(const r of results) {
   assert.equal(r.loop,r.line==='ford');
   assert.equal(r.ice,r.line==='fast');
   assert.equal(r.bridge,r.line==='fast');
+  assert.deepEqual(r.after,[0,0],'Scene resources retained after leaving the order');
   assert.deepEqual(r.violations,[],r.variant+' '+r.line+' exceeds budget near '+r.violations.join(', '));
 }

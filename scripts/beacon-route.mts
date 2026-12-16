@@ -3,6 +3,7 @@ import { advance, newOrder, target, type Order } from '../src/lanterns/order.ts'
 import { clamp, STEP } from '../src/lanterns/course.ts';
 import { riderY } from '../src/lanterns/race.ts';
 import { iceGeometry } from '../src/lanterns/millCreek.ts';
+import { bellSwing, logFeed, millState, socketState } from '../src/lanterns/beacon/mechanisms.ts';
 import { freezeFront, iceDuration, iceLine, iceRise, iceWidth, mill, routes, type Variant } from '../src/lanterns/beacon/profile.ts';
 import { axis, grade, surface } from '../src/lanterns/beacon/surface.ts';
 import { circumference, loopPose, loopStart } from '../src/lanterns/beacon/loop.ts';
@@ -84,6 +85,55 @@ function testMap(variant:Variant) {
     } else assert.ok(pos.getY(i)<grade(p,z));
   }
   geo.dispose();
+}
+
+function testMechanisms(){
+  const o=prepare('standard',778,60,54,1);
+  o.race.time=16;
+  const before=millState(o);
+  assert.equal(before.lamps,2);
+  assert.equal(before.front,0);
+  advance(o,0,false,'ice',noop);
+  assert.equal(o.energy,30);
+  assert.equal(millState(o).lamps,1);
+  close(millState(o).wheel,before.wheel-.76*STEP,.0001);
+  let state=millState(o);
+  for(let i=0;i<100;i++){
+    advance(o,0,false,null,noop);
+    const next=millState(o);
+    assert.ok(next.closed>=state.closed && next.front>=state.front);
+    assert.ok(next.wheel<state.wheel && state.wheel-next.wheel<=.77*STEP);
+    assert.deepEqual(next,millState(structuredClone(o)));
+    state=next;
+  }
+  assert.equal(state.front,mill.lip);
+  assert.equal(state.closed,1);
+  assert.equal(state.lamps,3);
+  assert.equal(logFeed(0).fall,0);
+  assert.equal(logFeed(.24/.52).release,1);
+  assert.equal(logFeed(.4/.52).fall,1);
+  assert.equal(logFeed(.75/.52).release,0);
+  for(const p of Object.values(routes)){
+    const f=prepare(p.variant,p.quay.bell-1,30,51,0);
+    const pos=f.race;
+    assert.deepEqual(socketState(f),{beam:0,open:0,powered:0});
+    let rings=0;
+    const note=(id:string)=>{if(id==='bell') rings++};
+    for(let i=0;i<36;i++)advance(f,0,false,null,note);
+    assert.equal(rings,1);
+    assert.ok(bellSwing(f)>.34);
+    until(f,p.end-31);
+    const active=socketState(f);
+    assert.equal(active.open,1);
+    assert.ok(active.powered>0 && !active.beam);
+    until(f,p.end);
+    assert.ok(f.lit && !f.energy);
+    assert.equal(socketState(f).beam,0);
+    while(pos.phase==='arrival')advance(f,0,false,null,note);
+    assert.deepEqual(socketState(f),{beam:1,open:1,powered:1});
+    assert.equal(rings,1);
+    assert.equal(bellSwing(f),0);
+  }
 }
 
 function testMill() {
@@ -450,6 +500,7 @@ function testInput(){
 testSignals();
 testInput();
 testMill();
+testMechanisms();
 assert.notEqual(recordKey('standard'),recordKey('long'));
 for(const variant of ['standard','long'] as const) {
   testMap(variant);

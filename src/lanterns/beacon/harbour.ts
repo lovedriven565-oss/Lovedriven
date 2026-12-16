@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { Craft } from '../craft';
+import type { Order } from '../order';
+import { bellSwing } from './mechanisms';
 import { halo } from './glow';
 import { atmosphere, type Light } from './light';
 import type { Models } from './models';
@@ -16,9 +18,8 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
   scene.add(group);
   const dock=models.place(group,'dock',pathX(p,pier,-21.5),level+7.82,pier,28,-.2);
   const lamp=halo(dock,-.042,.17,.22,.33,0xffac41);
-  const bell=dock.localToWorld(new T.Vector3(-.042,.17,.22));
+  const bell=new T.Vector3();
   const pierLight=new T.Mesh(new T.SphereGeometry(.465,7,5),new T.MeshBasicMaterial({color:0xffe786}));
-  pierLight.position.copy(bell);
   group.add(pierLight);
   const quay=new Craft();
   let prev:T.Vector3|undefined;
@@ -77,9 +78,17 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
       }`
   }));
   group.add(water);
-  return (z:number)=>{
+  return (o:Order,reduced:boolean)=>{
+    const z=o.race.z;
     group.visible=z>crest-147 && z<last+15;
-    lamp.material.opacity=.61;
+    if(!group.visible)return;
     dock.visible=pierLight.visible=z>pier-182 && z<pier+23;
+    const angle=reduced?0:bellSwing(o);
+    const paint=models.materials.get('dock');
+    if(paint)paint.uniforms.live.value=angle;
+    lamp.position.set(-.042+.049*Math.sin(angle),.219-.049*Math.cos(angle),.22);
+    lamp.material.opacity=.51+Math.abs(angle)*.44;
+    dock.localToWorld(bell.copy(lamp.position));
+    pierLight.position.copy(bell);
   };
 }

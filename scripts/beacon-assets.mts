@@ -5,7 +5,12 @@ import validator from 'gltf-validator';
 
 const root=resolve('public/models/beacon');
 const models=(await readdir(root)).filter(name=>name.endsWith('.glb')).sort();
-assert.ok(models.includes('01-mill.glb'));
+assert.equal(models.length,19);
+const parts:Record<string,string[]>={
+  '16-socket.glb':['socket','lid'], '18-signal.glb':['signal','lenses'],
+  '21-winch.glb':['winch','drum'], '22-cradle.glb':['cradle','trunk','lever'],
+};
+let props=0;
 let total=0;
 for(const name of models){
   const bytes=await readFile(resolve(root,name));
@@ -14,6 +19,16 @@ for(const name of models){
   if(numErrors||numWarnings) console.warn(name,messages.slice(0,4));
   assert.equal(numErrors,0,name);
   assert.equal(numWarnings,0,name);
+  if(Number(name.slice(0,2))>=16){
+    props+=bytes.length;
+    const doc=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    assert.equal(doc.images.length,1);
+    assert.ok(result.info.totalTriangleCount<=1900,name);
+    if(parts[name]){
+      assert.deepEqual(doc.nodes.map((node:{name:string})=>node.name),parts[name]);
+      assert.equal(new Set(doc.nodes.map((node:{mesh:number})=>node.mesh)).size,parts[name].length);
+    }
+  }
   if(name==='01-mill.glb'){
     const json=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
     const wheel=json.nodes.find((n:{name:string})=>n.name==='wheel');
@@ -27,3 +42,4 @@ for(const name of models){
   console.log(name,result.info.totalTriangleCount,'triangles',bytes.length,'bytes');
 }
 console.log(models.length,'models validated,',total,'bytes');
+assert.ok(props>0 && props<768*1024,'Additional art must fit the streaming budget');

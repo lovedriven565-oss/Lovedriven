@@ -100,14 +100,19 @@ class Strip {
   cover:number[]=[];
   indices:number[]=[];
   previous=-1;
+  bands:{z:number;start:number;count:number}[]=[];
   row(count:number, vertex:(i:number)=>void) {
     const start=this.positions.length/3;
+    const first=this.indices.length;
     for(let i=0;i<count;i++){
       vertex(i);
       if(this.previous>=0 && i) {
         const a=this.previous+i-1,b=start+i-1;
         this.indices.push(a,b,b+1,a,b+1,a+1);
       }
+    }
+    if(first<this.indices.length){
+      this.bands.push({z:this.positions[start*3+2],start:first,count:this.indices.length-first});
     }
     this.previous=start;
   }
@@ -116,9 +121,29 @@ class Strip {
     g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3));
     g.setAttribute('info',new T.Float32BufferAttribute(this.info,4));
     g.setAttribute('cover',new T.Float32BufferAttribute(this.cover,3));
-    g.setIndex(this.indices);
+    // Pack the snowy floor and the planks above it in station order.
+    // Culling then changes two integers, without repacking vertices, losing
+    // detail near the runners or drawing 90 m of unused distant terrain.
+    const bands=this.bands.sort((a,b)=>a.z-b.z);
+    const ordered:number[]=[];
+    for(const band of bands){
+      const {start,count}=band;
+      band.start=ordered.length;
+      for(let j=start;j<start+count;j++)ordered.push(this.indices[j]);
+    }
+    g.setIndex(ordered);
     g.computeVertexNormals();
-    return g;
+    function crop(back:number,front:number){
+      let a=0,b=bands.length-1;
+      while(a<=b && bands[a].z<back)a++;
+      // Include a full row across the far boundary. Even at an inserted
+      // jump lip, no pair of neighbouring stations is more than 3 m apart.
+      while(b>=a && bands[b].z>front+3)b--;
+      if(a>b)return false;
+      g.setDrawRange(bands[a].start,bands[b].start+bands[b].count-bands[a].start);
+      return true;
+    }
+    return {geometry:g,crop};
   }
 }
 
@@ -202,16 +227,20 @@ function section(p:Route,a:number,b:number) {
 
 export function buildRoad(scene:T.Scene,p:Route,light:Light) {
   const material=snowMaterial(light);
-  const sections:T.Mesh[]=[];
+  const sections:{mesh:T.Mesh;crop:(back:number,front:number)=>boolean}[]=[];
   const span=90;
   for(let a=-span;a<p.end+180;a+=span) {
-    const mesh=new T.Mesh(section(p,a,a+span),material);
-    sections.push(mesh);
+    const {geometry,crop}=section(p,a,a+span);
+    const mesh=new T.Mesh(geometry,material);
+    sections.push({mesh,crop});
     scene.add(mesh);
   }
   return (o:Order)=>{
     const {z,upper}=o.race;
     material.uniforms.upper.value=(z<p.yard.split?o.mill:upper)?1:0;
-    sections.forEach((s,i)=>s.visible=(i-1)*span<z+204 && i*span>z-18);
+    const back=z-(o.race.detour?112:19),front=z+(o.race.detour?158:204);
+    sections.forEach(({mesh,crop},i)=>{
+      mesh.visible=(i-1)*span<front && i*span>back && crop(back,front);
+    });
   };
 }

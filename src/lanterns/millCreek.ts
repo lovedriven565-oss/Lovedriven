@@ -2,7 +2,9 @@ import * as T from 'three';
 import { createRng } from '../data/gameData';
 import type { Order } from './order';
 import { atmosphere, type Light } from './beacon/light';
-import { freezeFront, iceLine, iceRise, iceWidth, mill, type Route } from './beacon/profile';
+import { iceLine, iceRise, iceWidth, mill, type Route } from './beacon/profile';
+import { millState } from './beacon/mechanisms';
+import { frostLines } from './beacon/frost';
 import { grade, pathX, snow } from './beacon/surface';
 
 const waterShader=`
@@ -16,12 +18,15 @@ const waterShader=`
     float t=clock;
     float ford=1.-smoothstep(2.4,4.,abs(st.x+6.45));
     float nearWheel=1.-smoothstep(1.,16.,length(p*vec2(.88,.56)));
-    vec2 drift=vec2(t*.079,t*.043);
+    vec2 drift=vec2(t*.067,-t*.038);
     vec3 broad=texture2D(grain,p*.025+drift*.5).rgb;
-    vec3 n=texture2D(grain,p*vec2(.042,.083)+drift+broad.rg*.11).rgb;
-    vec3 m=texture2D(grain,p*vec2(.075,.12)+n.rb*.073+drift*1.35).rgb;
-    vec3 ripples=texture2D(grain,p*vec2(.14,.28)+.025*m.br-drift*.6).rgb;
-    vec3 normal=normalize(vec3(n.b-.45+m.g*.24,1.5,m.r-.4+ripples.g*.42));
+    float spin=nearWheel*(1.15+.37*sin(t*2.7+.66*length(p)));
+    vec2 flow=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*p;
+    flow+=2.2*(broad.rg-.5);
+    vec3 n=texture2D(grain,flow*vec2(.04,.052)+drift+broad.rg*.11).rgb;
+    vec3 m=texture2D(grain,flow*vec2(.08,.084)+n.rb*.073+drift*1.35).rgb;
+    vec3 ripples=texture2D(grain,flow*vec2(.12,.17)+.039*m.br-drift*.6).rgb;
+    vec3 normal=normalize(vec3(n.b-.46+m.g*.16,1.64,m.r-.52+ripples.g*.24));
     vec3 eye=normalize(cameraPosition-world);
     float fresnel=pow(max(0.,1.-abs(dot(eye,normal))),3.);
     float contact=(1.-smoothstep(.13,2.8,abs(abs(st.x-lane)-3.65)))
@@ -45,7 +50,8 @@ const waterShader=`
     float threads=1.-smoothstep(.0,.032,abs(.73*m.b+.27*n.b-.65));
     float spume=smoothstep(.49,.76,ripples.b*.45+n.g*.3+m.b*.25+.16*contact+.14*eddy);
     float curl=smoothstep(.52,.67,broad.b*.67+m.g*.33)*smoothstep(.44,.65,ripples.b);
-    c=mix(c,vec3(.75,.93,1.),clamp(foam+threads*.83*m.g+spume*.52+curl*.56,0.,1.));
+    float turbulent=clamp(nearWheel+.58*contact+.4*broad.g,.19,1.);
+    c=mix(c,vec3(.75,.93,1.),clamp(foam+(threads*.83*m.g+spume*.64+curl*.48)*turbulent,0.,1.));
     gl_FragColor=vec4(air(c,world),1.);
     #include <colorspace_fragment>
   }`;
@@ -126,7 +132,7 @@ export function iceGeometry(p:Route) {
 
 function ramp(p:Route,light:Light) {
   return new T.Mesh(iceGeometry(p),new T.ShaderMaterial({
-    uniforms:{...light.uniforms,front:{value:0},lip:{value:mill.lip}},
+    uniforms:{...light.uniforms,front:{value:0},lip:{value:mill.lip},lengthZ:{value:mill.lip-mill.start},faults:{value:frostLines()}},
     side:T.DoubleSide,
     vertexShader:`
       varying vec3 world;
@@ -138,28 +144,34 @@ function ramp(p:Route,light:Light) {
       }`,
     fragmentShader:`
       ${atmosphere}
-      uniform float front,lip;
+      uniform float front,lip,lengthZ;
+      uniform sampler2D faults;
       varying vec3 world;
       varying vec2 st;
       void main(){
         float z=world.z;
         float d=abs(st.x);
         vec2 uv=vec2(st.x,z);
-        vec3 n=texture2D(grain,uv*vec2(.35,.063)+st.y*.24).rgb;
+        vec3 n=texture2D(grain,uv*vec2(.32,.048)+st.y*.24).rgb;
         // Identical cut plane to the collision test. Broken crystals live
         // inside that plane, including while the wave passes the runners.
         if(z>front) discard;
         float edge=front-z;
-        vec3 splinter=texture2D(grain,vec2(st.x*2.8+.09*n.b,z*.05+st.y*.54)).rgb;
+        vec3 splinter=texture2D(grain,vec2(st.x*1.3+.09*n.b,z*.12+st.y*.54)).rgb;
         float wall=smoothstep(.0,.036,-st.y);
         float frost=1.-smoothstep(.005,.042,abs(n.r*.74+splinter.g*.26-.55));
         float vein=1.-smoothstep(.0,.023,abs(n.b+.21*n.g-.59));
         float rim=smoothstep(.79,.99,d);
         float flake=pow(frost,3.)*pow(n.g,2.);
-        vec3 c=mix(vec3(.004,.117,.23),vec3(.04,.57,.72),n.r*.64+splinter.g*.36);
-        float shine=pow(max(0.,1.-abs(dot(normalize(cameraPosition-world),normalize(vec3(.04*(n.b-.5),1.,.165))))),4.);
+        vec3 eye=normalize(cameraPosition-world);
+        vec2 sheet=vec2(.5+st.x*.5,(lip-z)/lengthZ);
+        vec2 parallax=eye.xz*vec2(.046,.0063)+.0007*n.rb;
+        vec3 fissure=texture2D(faults,sheet).rgb;
+        vec3 deep=texture2D(faults,sheet+parallax).rgb;
+        vec3 c=mix(vec3(.002,.059,.18),vec3(.033,.51,.69),n.r*.7+splinter.g*.3);
+        float shine=pow(max(0.,1.-abs(dot(eye,normalize(vec3(.04*(n.b-.5),1.,.165))))),4.);
         c+=shine*vec3(.04,.32,.47);
-        c+=vec3(.13,.75,.86)*flake;
+        c+=vec3(.13,.75,.86)*flake*.38;
         c+=vec3(.17,.21,.23)*pow(max(0.,1.-d),3.)*n.g;
         c+=vec3(.31,.44,.51)*pow(splinter.b,3.);
         vec3 depth=mix(vec3(.003,.051,.14),vec3(.015,.66,.72),splinter.r*n.b+.24);
@@ -167,8 +179,11 @@ function ramp(p:Route,light:Light) {
         c=mix(c*.8,depth,wall);
         float scratch=pow(splinter.g,5.);
         float facets=pow(n.g,3.);
-        c+=vec3(.32,.68,.78)*(frost*.67+vein*.48)*n.g;
+        c+=vec3(.32,.68,.78)*(frost*.26+vein*.14)*n.g;
         c+=vec3(.23,.41,.42)*scratch+vec3(.21,.32,.28)*facets;
+        float tint=deep.g*.48+deep.b*.54+fissure.r*.98+fissure.g*.14;
+        c*=1.-.41*deep.r;
+        c+=vec3(.51,.83,.94)*tint*(1.-wall*.83);
         c+=vec3(.26,1.02,1.3)*rim*(.47+n.b)*(1.-wall);
         float twin=1.-smoothstep(.009,.042+fwidth(d),abs(d-.145));
         c+=vec3(.16,.36,.38)*twin*splinter.g;
@@ -225,14 +240,16 @@ export function creek(scene:T.Scene,p:Route,light:Light) {
   const slab=ramp(p,light), droplets=spray(p,light);
   group.add(runningWater(p,light,slab.material.uniforms.front),slab,droplets);
   scene.add(group);
-  return (o:Order,reduced:boolean)=>{
+  function update(o:Order,reduced:boolean){
     group.visible=o.race.z>mill.start-230 && o.race.z<mill.lip+38;
     if(!group.visible) return;
-    const z=freezeFront(o.race.time-o.iceTime);
+    const {front}=millState(o);
+    const z=front || mill.start;
     slab.visible=o.ice;
-    slab.material.uniforms.front.value=o.ice?z:0;
+    slab.material.uniforms.front.value=front;
     droplets.material.uniforms.burst.value.set(pathX(p,z,iceLine(z)),grade(p,z)+iceRise(z),z);
     droplets.material.uniforms.growing.value=o.ice && z<mill.lip?1:0;
     droplets.visible=!reduced;
-  };
+  }
+  return {update,dispose:()=>slab.material.uniforms.faults.value.dispose()};
 }

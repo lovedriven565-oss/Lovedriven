@@ -178,7 +178,7 @@ export function valley(scene:T.Scene,p:Route,models:Models,light:Light) {
     rails(b,p,start,span,lamps);
     for(const mark of [28,504,883,1310,2720,3320,3690,3780]) {
       const z=p.at(mark);
-      if(z>=start && z<start+span) bunting(b,p,z,mark===28?7.2:10);
+      if(z>=start && z<start+span) bunting(b,p,z,mark===28?12.4:10);
     }
     group.add(timber(b,wood));
     scene.add(group);

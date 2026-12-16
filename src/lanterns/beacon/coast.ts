@@ -5,6 +5,7 @@ import { ease } from '../course';
 import { halo } from './glow';
 import { atmosphere, type Light } from './light';
 import { timber, timberMaterial } from './timber';
+import { socketState } from './mechanisms';
 import { harbour } from './harbour';
 import { circumference, loopPose } from './loop';
 import type { Models } from './models';
@@ -81,9 +82,11 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   const dock=harbour(scene,p,models,light);
   const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
   const tower=models.place(scene,'tower',x,y+h*.47,z,h);
-  const distantZ=198, distantX=axis(p,139)-20, distantY=grade(p,139)+27;
-  const distant=models.place(scene,'tower',distantX,distantY,distantZ,40);
-  const peakGeo=new T.CylinderGeometry(15.5,38,48,12,3);
+  // The headland is framed through the first bend. Keep its silhouette
+  // clear of the spruce canopy on a phone, including during the push-in.
+  const distantZ=281, distantX=109, distantY=27;
+  const distant=models.place(scene,'tower',distantX,distantY,distantZ,43);
+  const peakGeo=new T.CylinderGeometry(21,62,92,12,3);
   const peakPos=peakGeo.getAttribute('position');
   for(let i=0;i<peakPos.count;i++){
     const vx=peakPos.getX(i), vy=peakPos.getY(i), vz=peakPos.getZ(i);
@@ -112,11 +115,11 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
         vec3 snowCap=mix(vec3(.34,.49,.71),vec3(1.,.93,.85),nl);
         float cap=smoothstep(.28,.64,normal.y+coarse.g*.35-.08);
         vec3 c=mix(rock*(.65+.55*nl),snowCap,cap);
-        gl_FragColor=vec4(air(c,world),1.);
+        gl_FragColor=vec4(mix(air(c,world),c,.36),1.);
         #include <colorspace_fragment>
       }`
   }));
-  peak.position.set(distantX,distantY-40.5,distantZ);
+  peak.position.set(distantX,distantY-63,distantZ);
   scene.add(peak);
   const contact=new Craft();
   const arms:T.Mesh[]=[];
@@ -137,6 +140,8 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   }
   const frame=timber(contact,hardwood);
   frame.add(...arms);
+  const socket=models.place(frame,'socket',cx+4,base+3.03,p.end-1.11,4.24);
+  let lid:T.Object3D|undefined;
   scene.add(frame);
   const lamp=halo(scene,x,y+h*.745,z-5,25,0xffb546);
   const beam=new T.Mesh(new T.ConeGeometry(20,144,24,1,true).rotateX(-Math.PI/2).translate(0,0,72),
@@ -161,14 +166,20 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   return (o:Order,reduced:boolean)=>{
     const r=o.race;
     turn(o);
-    dock(r.z);
+    dock(o,reduced);
     tower.visible=r.z>p.end-232;
     distant.visible=peak.visible=r.z<175;
     frame.visible=r.z>p.end-177;
     const move=o.lit ? (reduced?1:ease(.035,.76,r.arrival)) : 0;
     arms[0].rotation.z=move*2.85;
     arms[1].rotation.z=-move*2.85;
-    const live=o.lit?ease(.31,.86,r.arrival):0;
+    const {beam:live,open,powered}=socketState(o);
+    if(frame.visible){
+      lid??=socket.getObjectByName('lid');
+      if(lid)lid.rotation.x=1.53*(1-open);
+      const outlet=models.materials.get('socket');
+      if(outlet)outlet.uniforms.live.value=powered;
+    }
     beam.visible=lamp.visible=live>0;
     models.materials.get('tower')!.uniforms.live.value=live;
     lamp.material.opacity=.49*live;
