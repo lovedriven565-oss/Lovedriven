@@ -1,23 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Anchor, ArrowRight, Lamp, Package, Pause, Shield, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Anchor, Lamp, Package, Pause, Shield, Volume2, VolumeX, Zap } from 'lucide-react';
 import { soundEngine as sound } from '../utils/sound';
 import { getTelegramWebApp, initTelegramApp } from '../utils/telegram';
 import { clamp, STEP } from './course';
 import { advance, cue, newOrder, target } from './order';
-import { decorateOrder } from './orderView';
+import { Dispatch } from './beacon/Dispatch';
+import { Film } from './beacon/Film';
 import { pilot } from './localCrew';
-import { buildScene } from './scene';
+import type { buildScene } from './scene';
 import { COST, routes, type Variant } from './beacon/profile';
 import { controls } from './beacon/controls';
 import { RideMeter } from './beacon/metrics';
 import { remaining } from './beacon/loop';
 import { feedback, mute, readMuted, runners } from './beacon/audio';
-import { createJournal, goals } from './beacon/logbook';
+import { createJournal } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair, repair } from './beacon/checkpoint';
 import './trail.css';
 import './delivery.css';
+
+function classic(){
+  const url=new URL(location.pathname,location.origin);
+  url.searchParams.set('mode','classic');
+  location.assign(url);
+}
 
 const query = new URLSearchParams(location.search);
 const room = query.get('localCrew');
@@ -53,6 +60,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   ));
   const [meter]=useState(()=>query.get('stats')==='1'?new RideMeter():null);
   const [loaded,setLoaded] = useState(false);
+  const [queued,setQueued] = useState(false);
   const [error,setError] = useState(false);
   const [muted,setMuted] = useState(readMuted);
   const [record]=useState(()=>createJournal(variant));
@@ -67,8 +75,18 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const danger=!!hazard && !safe;
   const impact=r.time-o.damageAt;
   const lost=o.integrity===0;
-  const stamps=goals(variant);
-  const next=stamps.find((_,i)=>!record.book.stamps[i]);
+  function begin(){
+    if(error)return location.reload();
+    if(loaded)return play(true);
+    sound.unlock();
+    setQueued(true);
+  }
+  useEffect(()=>{
+    if(loaded && queued){
+      setQueued(false);
+      if(!document.hidden)play(true);
+    }
+  },[queued,loaded]);
   function play(reset:boolean) {
     clear();
     if (reset) {
@@ -111,7 +129,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       const phase=order.current.race.phase;
       if(phase==='run') pause();
       else if(phase==='paused') play(false);
-      else if(phase==='ready' || phase==='result') location.assign(location.pathname);
+      else if(phase==='ready' || phase==='result') classic();
     };
     const down = (e:KeyboardEvent) => {
       if(e.repeat || (navigatorSeat && e.code!=='Space')) return;
@@ -135,7 +153,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       else pause();
     };
     function background() {
-      if(document.hidden) pause();
+      if(document.hidden) {
+        setQueued(false);
+        pause();
+      }
       sound.setBackgrounded(document.hidden);
       last=0;
     }
@@ -183,25 +204,28 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       // Stop drawing under a static modal. The next RAF only checks input,
       // so resuming doesn't have to replay any idle time.
       const moving=race.phase==='run'||race.phase==='arrival';
-      const idle=race.phase==='ready' && now-hud>=1000/24;
       const changed=lastPhase!==race.phase;
-      if(!document.hidden && (moving || idle || changed || dirty)){
-        scene.render(race,race.phase==='ready' && !changed ? (now-hud)/1000 : dt,current.lit);
+      if(!document.hidden && (moving || changed || dirty)){
+        scene.render(race,dt,current.lit);
         if(meter && race.phase==='run' && !changed)meter.sample(frameMs,race.z,scene.stats());
         dirty=false;
         lastPhase=race.phase;
-        if (changed || now-hud>42 || idle) {
+        if (changed || now-hud>42) {
           if(moving || changed || navigatorSeat) refresh(n=>n+1);
           hud = now;
         }
       }
       frame = requestAnimationFrame(draw);
     }
-    buildScene(canvas.current!,decorateOrder(()=>order.current)).then(value=>{
+    // The illustrated route selector and its start button can paint before
+    // Three.js arrives. Warm the first frame just once behind the poster.
+    Promise.all([import('./scene'),import('./orderView')]).then(async ([{buildScene},{decorateOrder}])=>{
+      if(!active)return;
+      const value=await buildScene(canvas.current!,decorateOrder(()=>order.current));
       if (!active) return value.dispose();
       scene = value;
-      setLoaded(true);
       draw(performance.now());
+      setLoaded(true);
     }).catch(err=>{
       console.error('Ошибка загрузки трассы',err);
       if(active) setError(true);
@@ -238,7 +262,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       document.removeEventListener('visibilitychange',background);
     };
   },[order,input,variant,record,meter,steer,pointerEnd]);
-  const exit = <button className="lt-other" onClick={()=>location.assign(location.pathname)}>В обычный спуск</button>;
+  const exit = <button className="lt-other" onClick={classic}>В обычный спуск</button>;
   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
     mute(!muted);
     setMuted(!muted);
@@ -251,20 +275,9 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
     }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
     <div className="lt-shade"/>
-    {r.phase==='ready' && <>
-      <header><div className="lt-eyebrow">Санки  /  Заказ 01</div><h1>Генератор<br/>для маяка</h1>
-        {record.book.best>0 && <p>Лучшее {record.book.best.toFixed(2)} с · Марки {record.book.stamps.filter(Boolean).length}/{stamps.length}</p>}
-      </header>
-      <footer>
-        <p>{record.book.runs && next ? next.goal : <>Заряди генератор на виражах.<br/>Оставь 30 на запуск маяка.{variant==="long" && <><br/>Зажги огни гавани по коду смотрителя.</>}</>}</p>
-        {!room && <div className="distances" role="group" aria-label="Длина маршрута">
-          {(['standard','long'] as const).map(v=><button key={v} aria-pressed={variant===v} onClick={()=>choose(v)}>
-            {v==='standard'?'Обычный':'Дальний'} · {(routes[v].end/1000).toFixed(1).replace('.',',')} км
-          </button>)}
-        </div>}
-        <button className="lt-primary" disabled={navigatorSeat || (!loaded && !error)} onClick={()=>error?location.reload():play(true)}>
-          {navigatorSeat?'Ждём пилота':error?'Загрузить заново':loaded?'Начать спуск':'Готовим сани…'}{loaded && !navigatorSeat && <ArrowRight size={21}/>}</button>{exit}</footer>
-    </>}
+    {r.phase==='ready' && <Dispatch variant={variant} choose={choose} book={record.book}
+      crew={!!room} navigatorSeat={navigatorSeat} queued={queued}
+      error={error} start={begin} audio={audio} exit={classic}/>}
     {r.phase==='run' && <>
       {impact<.56 && <div className="bruise" style={{opacity:1-impact/.56}}/>}
       {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,o.fall*1.6)}}/>}
@@ -288,7 +301,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         {rope?<Anchor/>:t==='shield'?<Shield/>:<Zap/>}{rope?'Трос':t==='ice'?'Лёд':t==='arch'?'Арка':t==='shield'?'Щит':'Завал'}<small>{rope?'Держи':'−'+COST}</small>
       </button>}
     </>}
-    {(r.phase==='result'||r.phase==='paused') && <div className="lt-modal"><section>
+    {(r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
+      {r.phase==='result' && o.lit && <Film shot="homecoming"/>}
       {navigatorSeat?<h2>{o.lit?'Маяк зажёгся!':lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <h2>Пауза</h2>
         <div className="pause-keys">

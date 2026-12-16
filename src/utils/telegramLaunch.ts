@@ -12,7 +12,12 @@ export function telegramLaunch() {
   return new Promise<void>(resolve=>{
     const sdk=document.createElement('script');
     sdk.src='https://telegram.org/js/telegram-web-app.js';
-    sdk.onload=sdk.onerror=()=>resolve();
+    // A blocked CDN must not leave the Mini App on an empty page.
+    const timer=window.setTimeout(resolve,3000);
+    sdk.onload=sdk.onerror=()=>{
+      window.clearTimeout(timer);
+      resolve();
+    };
     document.head.append(sdk);
   });
 }

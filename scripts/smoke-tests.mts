@@ -19,8 +19,27 @@ import {
   trackCenterX,
 } from '../src/data/gameData';
 import { encodeChallengeToken, decodeChallengeToken } from '../src/utils/telegram';
+import { launchMode } from '../src/utils/launchMode';
 import { advanceTutorialStep, shouldHideCompletedTutorial } from '../src/utils/tutorial';
 import type { GhostRun, RunSummary } from '../src/types/game';
+
+const launch=(search:string,hash='',start='',home=true)=>launchMode(new URLSearchParams(search),hash,start,home);
+assert.equal(launch(''),'delivery');
+assert.equal(launch('?route=long&stats=1'),'delivery');
+assert.equal(launch('','','',false),'classic');
+assert.equal(launch('?track=lanterns&run=bridge&order=beacon','','',false),'delivery');
+for(const search of ['mode=classic','room=GATE','ref=tg_2','cid=c_12','challenge=abc','startapp=room_GATES','tgWebAppStartParam=c_abc']) {
+  assert.equal(launch(search),'classic',search);
+}
+assert.equal(launch('','','room_GATES'),'classic');
+assert.equal(launch('','#tgWebAppStartParam=ref_tg_42'),'classic');
+assert.equal(launch('','','beacon'),'delivery');
+for(const mode of ['feel=4.1','feel=5','practice=team','beat=34']) {
+  assert.equal(launch('track=lanterns&run=bridge&'+mode),'trail');
+}
+for(const mode of ['duel','coop']) {
+  assert.equal(launch('track=lanterns&order=beacon','#'+mode+'='+'a'.repeat(32)),'trail');
+}
 
 // Cover both physical lanes, including a change of mind in midair at the fork.
 function rideTrail(sprint: boolean, route: 'guided' | 'bypass' | 'miss') {

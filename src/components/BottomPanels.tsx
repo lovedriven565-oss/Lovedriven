@@ -175,13 +175,13 @@ export const BottomPanels: React.FC<BottomPanelsProps> = ({
               Генератор для маяка
             </div>
             <div className="text-[11px] text-slate-300 truncate">
-              3,9 / 5,5 км · мельница, трос, грот · 5 марок
+              3,9 / 5,5 км · мельница, трос, грот
             </div>
           </div>
           <button
             type="button"
             onClick={() => {
-              const url = new URL(window.location.href);
+              const url = new URL(location.pathname, location.origin);
               url.searchParams.set('track', 'lanterns');
               url.searchParams.set('run', 'bridge');
               url.searchParams.set('order', 'beacon');
