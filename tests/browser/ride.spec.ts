@@ -41,6 +41,7 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
     const actions:string[]=[];
     const headings=new Set<string>();
     const requests=new Set<string>();
+    const changes=new Set<string>();
     const photo=async(n:number)=>{
       if(output)await page.screenshot({path:join(output,String(n).padStart(5,'0')+'.jpg'),quality:90});
     };
@@ -49,7 +50,7 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
       const hud=await page.evaluate(()=>{
         const read=(selector:string)=>document.querySelector(selector)?.textContent||'';
         return {distance:read('.lt-status > div:nth-child(2)'),health:read('.lt-velocity'),
-          action:read('.lt-action'),tip:read('.lt-tip'),stage:read('.lt-velocity span'),
+          action:read('.lt-action'),tip:read('.lt-tip'),stage:read('.lt-velocity span'),gain:read('.spark-change'),
           done:!!document.querySelector('.lt-result')};
       });
       if(hud.done)break;
@@ -64,6 +65,7 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
         const hazard=p.hazards.find(h=>z>=h.start+12 && z<=h.z);
         const gate=p.signals.find(h=>z>=h.start && z<=h.z);
         if(hud.tip.startsWith('Под '))requests.add(hud.tip);
+        if(hud.gain)changes.add(hud.gain);
         const goal=hazard?hazard.safe*5:!fast?0:gate?signalSide(gate)*5:p.line(z+11);
         if(Math.abs(goal-aim)>.035){
           await page.mouse.move(width/2-goal*width/40,height*.65);
@@ -102,12 +104,20 @@ for(const [variant,line] of [['standard','fast'],['standard','ford'],['long','fa
     expect(await end.evaluate((v:HTMLVideoElement)=>v.muted && v.playsInline && !v.loop)).toBe(true);
     await photo(frame);
     expect(headings.size).toBe(10);
+    if(fast)expect([...changes]).toEqual(expect.arrayContaining(['+60','−30']));
+    else expect([...changes]).toEqual(['+30']);
     if(variant==='long'){
       expect(requests.size).toBe(3);
       await expect(modal).toContainText('Огни гавани · 3/3');
     }
     const marks=(fast?4:2)+(variant==='long'?1:0);
     await expect(modal.locator('.stamped')).toHaveCount(marks);
+    const stamp=modal.getByRole('button',{name:'Первый свет · получена'});
+    await stamp.tap();
+    await expect(stamp).toHaveAttribute('aria-pressed','true');
+    await expect(modal.locator('.next-stamp')).toHaveText('Довези генератор до маяка');
+    await stamp.tap();
+    await expect(stamp).toHaveAttribute('aria-pressed','false');
     await modal.getByRole('button',{name:'Ещё раз'}).tap();
     await expect(page.locator('.sparks b')).toHaveText('0');
     await expect(page.locator('video')).toHaveCount(0);

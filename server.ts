@@ -180,6 +180,7 @@ const beaconDir = process.env.BEACON_STORE_DIR || path.join(path.dirname(PROFILE
 type LocalLedger = BeaconRecord & { receipts: Record<string, true> };
 
 function beaconRequest(req: express.Request, res: express.Response) {
+  res.setHeader('Cache-Control','private, no-store');
   const playerId = apiPlayerIdFromRequest(req);
   if (!playerId) return res.status(401).json({ error: 'Telegram profile auth failed' });
   const name = crypto.createHash('sha256').update(playerId).digest('hex');
@@ -628,6 +629,7 @@ async function startServer() {
   loadStoredProfiles();
   loadStoredReferrals();
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '128kb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -1092,8 +1094,10 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Ice Chute server listening on http://0.0.0.0:${PORT}`);
+  const host=process.env.SANKI_BIND_ADDRESS || '0.0.0.0';
+  server.listen(PORT, host, () => {
+    const address=server.address();
+    console.log(`Ice Chute server listening on http://${host}:${typeof address==='object' && address?address.port:PORT}`);
   });
 }
 

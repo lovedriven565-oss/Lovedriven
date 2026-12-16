@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHmac,randomBytes,randomInt } from 'node:crypto';
 import { newOrder } from '../src/lanterns/order.ts';
 import { createJournal, goals, recordKey } from '../src/lanterns/beacon/logbook.ts';
 import { reply, type BeaconReply, type BeaconWrite } from '../src/services/beaconLedger.ts';
@@ -32,11 +32,26 @@ function profile(id:string){
   }
   return profiles.get(id)!;
 }
-const env={ALLOW_UNVERIFIED_CLIENTS:'true',PROFILES:{idFromName:(id:string)=>id,get:profile}};
-const player='tg_'+randomBytes(8).toString('hex');
-function request(path:string,playerId:string,body:unknown={}){
+// Synthetic users and an ephemeral test key only. Exercise the same Telegram
+// signature and expiry checks as production, including in the in-memory DO.
+const testKey=endpoint?process.env.SANKI_TEST_TOKEN:'fixture-'+randomBytes(24).toString('hex');
+assert.ok(testKey?.startsWith('fixture-'),'Use a local fixture key for SANKI_TEST_TOKEN');
+const env={TELEGRAM_BOT_TOKEN:testKey,PROFILES:{idFromName:(id:string)=>id,get:profile}};
+const player='tg_'+randomInt(100_000_000,1_000_000_000);
+function signed(id:string,seconds=0) {
+  const fields=new URLSearchParams({
+    auth_date:String(Math.floor(Date.now()/1000)+seconds),
+    query_id:randomBytes(12).toString('hex'),
+    user:JSON.stringify({id:Number(id.slice(3)),first_name:'Тест'}),
+  });
+  const check=Array.from(fields,([key,value])=>key+'='+value).join('\n');
+  const secret=createHmac('sha256','WebAppData').update(testKey!).digest();
+  fields.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
+  return fields.toString();
+}
+function request(path:string,playerId:string,body:unknown={},auth=signed(playerId)){
   return new Request((endpoint || 'http://worker.test')+'/api/beacon/'+path,{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':auth},
     body:JSON.stringify({playerId,...body as object}),
   });
 }
@@ -52,12 +67,18 @@ const save=(id:string,write:BeaconWrite)=>post('save',id,write);
 const receipt=()=>randomBytes(16).toString('hex');
 
 assert.equal((await worker.fetch(request('get',player),{})).status,401);
+for(const auth of ['',signed(player+'1'),signed(player,-90000),signed(player,420)]){
+  for(const path of ['get','save']){
+    const req=request(path,player,{},auth);
+    assert.equal((await (endpoint?fetch(req):worker.fetch(req,env))).status,401);
+  }
+}
 assert.equal((await worker.fetch(new Request('https://worker.test/api/beacon/get',{method:'POST',body:'null'}),env)).status,400);
 const legacy={best:128,runs:7,stamps:[true,true,false,false,false]};
 const original=await post('save',player,{variant:'long',book:legacy});
 assert.deepEqual(original.books.long,{...legacy,stamps:[...legacy.stamps,false]});
 assert.equal(original.version,2);
-assert.deepEqual((await load(player+'B')).books,{});
+assert.deepEqual((await load(player+'1')).books,{});
 const first:BeaconWrite={variant:'long',book:{best:120,runs:8,stamps:[true,true,true,false,false,true]},deliveryIds:[receipt()]};
 const second:BeaconWrite={variant:'long',book:{best:118,runs:8,stamps:[true,false,false,true,false,false]},deliveryIds:[receipt()]};
 await Promise.all([save(player,first),save(player,second),save(player,first)]);
@@ -93,14 +114,14 @@ assert.equal(old.book.runs,7);
 await old.sync();
 assert.equal(old.book.runs,21);
 assert.ok(old.book.stamps[5]);
-assert.equal(createJournal('long',player+'B').book.runs,0);
+assert.equal(createJournal('long',player+'1').book.runs,0);
 
 function delivered(time:number){
   const o=newOrder('long');
   o.lit=true; o.race.time=time; o.signals.correct=3;
   return o;
 }
-const other=player+'B';
+const other=player+'1';
 let online=false;
 let loseReply=true;
 const unreliable={
@@ -137,7 +158,7 @@ assert.equal(guest.book.runs,7);
 // previous report. Cross the batch boundary and restart while offline.
 let release:()=>void;
 const gate=new Promise<void>(resolve=>{release=resolve});
-const queued=player+'C';
+const queued=player+'2';
 let start:()=>void;
 const started=new Promise<void>(resolve=>{start=resolve});
 const delayed=createJournal('long',queued,{
@@ -164,11 +185,11 @@ assert.equal(reloaded.book.runs,37);
 assert.equal(reloaded.book.pending.length,0);
 assert.equal((await load(queued)).books.long?.runs,37);
 
-const failed=player+'D';
+const failed=player+'3';
 Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('denied')}});
 const privateLog=createJournal('long',failed,{load:async()=>reply(),save:async()=>null});
 await privateLog.finish(delivered(125));
 assert.equal(createJournal('long',failed).book.runs,1);
 assert.equal(createJournal('long',failed+'B').book.runs,0);
 assert.equal(createJournal('standard',failed).book.runs,0);
-console.log('Beacon books OK ·',endpoint || 'ProfileDO','· legacy 5/6, isolation, races, retries, delayed replies, offline batches, storage denied');
+console.log('Beacon books OK ·',endpoint || 'ProfileDO','· signed fixtures, expiry, legacy 5/6, isolation, races, retries, delayed replies, offline batches, storage denied');

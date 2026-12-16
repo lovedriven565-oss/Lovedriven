@@ -466,6 +466,7 @@ export default {
       });
       const res = await stub.fetch(forwarded);
       const headers = new Headers(res.headers);
+      headers.set('Cache-Control','private, no-store');
       Object.entries(CORS_HEADERS).forEach(([k, v]) => headers.set(k, v));
       return new Response(res.body, { status: res.status, headers });
     }

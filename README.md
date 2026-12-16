@@ -1,67 +1,47 @@
-# Ледяной Желоб — 3D Спуск на санях (Telegram Mini App)
+# Санки · Генератор для маяка
 
-Соревновательный 3D-спуск на санях для Telegram Mini App на базе React, Vite, Three.js и WebSocket-мультиплеера.  
-Все трассы, текстуры, геометрия и освещение генерируются **100% процедурно на клиенте** — проект полностью автономен и **не требует никаких ключей ИИ (ни Google AI, ни OpenAI)**.
+В первом заказе курьер везёт генератор через заснеженную долину. Виражи дают заряд. Его можно потратить на ледяную рампу, эстакаду, арку и щит. Для запуска маяка нужны 30 единиц. Если их не хватит, у причала откроется петля подзарядки.
 
-## Стек и архитектура
+[Кадры и архитектура](docs/BEACON.md) · [Проверка сборки](docs/RELEASE.md) · [Журнал проекта](PLAN.md) · [Продолжение разработки](START_HERE.md)
 
-- **Frontend:** React 19, TypeScript, Tailwind CSS v4, Three.js (PBR-материалы, процедурные нормал-карты, динамические зоны и скайдом).
-- **Процедурные биомы внутри спуска:**  
-  1. **Зона 1 (0–34%)** — *Альпийское плато*: заснеженный склон, ели и резная ледяная колея.  
-  2. **Зона 2 (34–68%)** — *Ледяной каньон*: ледяные утёсы, светящиеся кристаллы и ледяная арка.  
-  3. **Зона 3 (68–100%)** — *Альпийская деревня*: уютные шале с тёплым светом и дымком, поленницы, фонари и парадный финишный павильон.
-- **Backend / Мультиплеер (2 равноценных варианта):**
-  - `server.ts` — Node.js + Express + `ws` (подходит для локальной разработки, VPS, Railway, Render, Fly.io).
-  - `cloudflare/worker.ts` — Cloudflare Workers + Durable Objects (`MatchmakerDO` + `IceChuteRoomDO`) с полной поддержкой комнат, матчмейкинга, телеметрии и `/api/challenge`.
+## Запуск
 
-## Локальный запуск (и работа в Devin Cloud)
+В рабочей ветке `codex/beacon-order-e01` проверены Node.js 24 и npm 11. Команда `npm ci` ставит зависимости из `package-lock.json`. Для Bun сохранён `bun.lock`.
 
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-Приложение поднимается на `http://localhost:3000` (фронтенд + `/ws` + `/api/challenge`).
+Откройте [локальную игру](http://localhost:3000). Для одиночной поездки достаточно браузера с WebGL 2. На телефоне ведите сани пальцем. На компьютере подойдут мышь или стрелки. Кнопка внизу справа и пробел запускают импульс или удерживают трос. На золотой дуге отпустите руль по сигналу.
 
-Для локальных дуэлей вне Telegram создайте `.env` с `ALLOW_UNVERIFIED_CLIENTS=true`; без `TELEGRAM_BOT_TOKEN` сервер иначе отклоняет вход в комнаты. В продакшене этот флаг не включайте.
+| Режим | Путь |
+|---|---|
+| Обычный маршрут, 3 900 м | `/` |
+| Дальний маршрут с кодом смотрителя, 5 520 м | `/?route=long` |
+| Статистика кадров | `/?stats=1` или `/?route=long&stats=1` |
+| Прямая ссылка на заказ | `/?track=lanterns&run=bridge&order=beacon` |
+| Локальная пара в одном браузере | `/?order=beacon&localCrew=demo` и второй адрес с `&seat=nav` |
+| Классический «Ледяной желоб» | `/?mode=classic` |
+| «Северные тропы» и спринт | `/?track=lanterns` и `/?track=lanterns&run=bridge` |
+| Прежняя тренировка с Кирой | `/?track=lanterns&run=bridge&practice=team` |
 
-Проверка типов и продакшен-сборка:
+## Сборка и проверки
 
-```bash
-npm run lint
-npm run build
-npm start
+```sh
+npm run check:beacon
+npm run test:server
+npm run test:browser
+npm run test:render
+npm run test:render -- --wide
 ```
 
-## Переменные окружения (`.env`)
+Для проверок в браузере нужен Chromium. Можно указать путь в `SANKI_CHROMIUM` или установить браузер командой `npx playwright install chromium`. Проверки не требуют входа в Telegram. Для запуска готового `dist` на Linux используйте `NODE_ENV=production npm start`. Сервер по умолчанию слушает порт 3000.
 
-Скопируйте `.env.example` при необходимости раздельного хостинга:
+## Компоненты
 
-- `VITE_WS_URL` — адрес WebSocket-сервера (например `wss://ice-chute-realtime.<subdomain>.workers.dev/ws`), если фронт на Cloudflare Pages, а бэкенд на Cloudflare Workers.
-- `VITE_API_URL` — базовый URL API (например `https://ice-chute-realtime.<subdomain>.workers.dev`), если раздельный хостинг.
-- `VITE_TG_APP_URL` — ссылка на Telegram Mini App (например `https://t.me/YourBot/app`) для шаринга дуэлей и вызовов.
-
-При развёртывании с единого домена (через `server.ts` или маршрутизацию `/ws` и `/api/*` на одном домене Cloudflare) переменные `VITE_WS_URL` и `VITE_API_URL` можно оставить пустыми.
-
-## Деплой на Cloudflare
-
-### Вариант 1: Cloudflare Pages (фронт) + Cloudflare Workers (мультиплеер)
-
-1. Задеплойте бэкенд с Durable Objects:
-   ```bash
-   cd cloudflare
-   npx wrangler deploy
-   ```
-2. Для продакшен-мультиплеера задайте секрет бота, чтобы сервер проверял Telegram `initData` при входе в комнаты:
-   ```bash
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   ```
-   `ALLOW_UNVERIFIED_CLIENTS=true` используйте только для локальной отладки вне Telegram.
-3. Подключите GitHub-репозиторий к **Cloudflare Pages**:
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Environment variables: `VITE_WS_URL=wss://<your-worker>.workers.dev/ws` и `VITE_API_URL=https://<your-worker>.workers.dev`
-
-## Подключение 3D-моделей из Mesh AI (`.glb`)
-
-В движок встроен загрузчик `src/engine/glbAssets.ts` (`loadNormalizedGlbModel`), который автоматически масштабирует и центрирует `.glb`-модели. Готовые файлы можно складывать в `public/models/` (подробности — в `public/models/README.md`).
+- React, TypeScript, Vite и Three.js. Игровые модели в `public/models/beacon`, ролики и постеры в `public/films/beacon`. Для игры не нужно подключение к Meshy или Kling.
+- В `src/lanterns/beacon/session.ts` один экземпляр заказа обрабатывает руль и действия с шагом 1/120 с. В двух локальных окнах пилот ведёт сани, штурман отвечает за заряд и трос.
+- `server.ts` обслуживает клиент, профили, заказы, вызовы и старые сетевые комнаты. В Cloudflare за профиль отвечает `ProfileDO` из `cloudflare/worker.ts`. При раздельном размещении на Pages укажите `VITE_API_URL` и `VITE_WS_URL` до сборки. Общий домен позволяет использовать пути `/api/*` и `/ws`.
+- Для синхронизации прогресса нужен серверный секрет `TELEGRAM_BOT_TOKEN`. Гости играют локально. Параметры перечислены в [.env.example](.env.example). Для публикации оставьте `ALLOW_UNVERIFIED_CLIENTS` выключенным.
+- [Отдельный Worker для дуэлей и «Двух огней»](cloudflare/duel/README.md) сохраняет свой адрес входа и протокол. Для нового заказа используйте адреса основной сборки выше.
