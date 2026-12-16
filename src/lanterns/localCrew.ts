@@ -1,29 +1,40 @@
-import { advance, type Order, type target } from './order';
-import type { Effect } from './race';
+import type { CrewMessage, OrderSession } from './beacon/session';
+import type { controls } from './beacon/controls';
+import type { Variant } from './beacon/profile';
 
-type Command = { attempt:number; seq:number; held:boolean; pressed:ReturnType<typeof target> };
+export interface CrewPort {
+  postMessage(data:CrewMessage):void;
+  onmessage:((event:MessageEvent<CrewMessage>)=>void)|null;
+  close():void;
+}
 
-// Local two-client harness. The pilot owns the only simulation.
-export function pilot(channel: BroadcastChannel, order: Order, attempt: number) {
-  let last = 0;
-  let held = false;
-  const queue: Command[] = [];
-  channel.onmessage = ({data}: MessageEvent<Command>) => {
-    if (!data || order.race.phase!=='run' || typeof data.held!=='boolean')return;
-    if (data.attempt !== attempt+order.attempt || !Number.isSafeInteger(data.seq) || data.seq <= last) return;
-    last = data.seq;
-    queue.push(data);
-  };
-  return (steer:number, effect:(id:Effect)=>void) => {
-    const command = queue.shift();
-    if (command) held = command.held;
-    const generation=order.attempt;
-    advance(order,steer,held,command?.pressed ?? null,effect);
-    if(generation!==order.attempt){
-      held=false;
-      queue.length=0;
+export function localCrew(room:string,variant:Variant):CrewPort {
+  return new BroadcastChannel('delivery:'+room+':'+variant);
+}
+
+export function connectCrew(port:CrewPort,session:OrderSession,navigatorSeat:boolean,
+                            pad:ReturnType<typeof controls>) {
+  let heartbeat=-1;
+  port.onmessage=({data})=>{
+    if(!navigatorSeat){
+      if(data?.type==='input')session.receive(data);
+      return;
     }
-    if (command || order.frame % 6 === 0 || generation!==order.attempt)
-      channel.postMessage({attempt:attempt+order.attempt,last,order});
+    const previous=session.current,epoch=session.epoch;
+    if(data?.type!=='snapshot' || !session.follow(data))return;
+    if(epoch!==session.epoch || previous.attempt!==session.current.attempt ||
+       session.current.race.phase!=='run'){
+      pad.clear(true);
+      heartbeat=-1;
+    }
+    if(pad.input.held && session.current.frame-heartbeat>=18){
+      heartbeat=session.current.frame;
+      port.postMessage(session.command(true,null));
+    }
+  };
+  return ()=>{
+    if(navigatorSeat)pad.clear();
+    port.onmessage=null;
+    port.close();
   };
 }

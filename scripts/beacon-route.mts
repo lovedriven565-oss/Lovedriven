@@ -9,7 +9,7 @@ import { circumference, loopPose, loopStart } from '../src/lanterns/beacon/loop.
 import { activeHazard, inPass } from '../src/lanterns/beacon/hazards.ts';
 import { canRepair, repair, repairPenalty } from '../src/lanterns/beacon/checkpoint.ts';
 import { controls } from '../src/lanterns/beacon/controls.ts';
-import { pilot } from '../src/lanterns/localCrew.ts';
+import { OrderSession } from '../src/lanterns/beacon/session.ts';
 import { RideMeter } from '../src/lanterns/beacon/metrics.ts';
 import { nextSignal, signalSide } from '../src/lanterns/beacon/signals.ts';
 import { complete, goals, recordKey } from '../src/lanterns/beacon/logbook.ts';
@@ -422,16 +422,19 @@ function testInput(){
   c.clear();
   assert.ok(!c.input.pressed && !o.rope);
 
-  const fake={onmessage:null as ((e:{data:unknown})=>void)|null,postMessage:noop};
-  const drive=pilot(fake as unknown as BroadcastChannel,o,111);
-  const tap={attempt:111,seq:1,held:true,pressed:'ice'};
-  fake.onmessage!({data:{...tap,attempt:109}});
-  drive(0,noop);
+  const drive=new OrderSession('standard');
+  drive.current=o;
+  drive.epoch=111;
+  const nav=new OrderSession('standard');
+  nav.follow(structuredClone(drive.snapshot()));
+  const tap=nav.command(true,'ice');
+  assert.equal(drive.receive({...tap,epoch:109}),false);
+  drive.step(0,null,noop);
   assert.equal(o.energy,60);
-  fake.onmessage!({data:tap});
-  fake.onmessage!({data:tap});
-  drive(0,noop);
-  drive(0,noop);
+  assert.equal(drive.receive(tap),true);
+  assert.equal(drive.receive(tap),false);
+  drive.step(0,null,noop);
+  drive.step(0,null,noop);
   assert.equal(o.energy,30);
   const meter=new RideMeter();
   for(let i=0;i<20;i++)meter.sample(i===0?78:16,145+i,{triangles:39000+i,calls:31});

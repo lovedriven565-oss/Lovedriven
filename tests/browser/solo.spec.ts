@@ -52,8 +52,12 @@ test('solo · touch, sound, pause, clean restart and route change',async({page})
   expect(faults).toEqual([]);
 });
 
-test('crew · two windows share one pilot, one navigator and a pause',async({page,context})=>{
-  test.setTimeout(300_000);
+test.describe('crew',()=>{
+// Keep the full CSS viewport and all input events. Two software WebGL
+// contexts on a CI worker need a smaller framebuffer for the live run.
+test.use({deviceScaleFactor:.35});
+test('two windows share one pilot, one navigator and a pause',async({page,context})=>{
+  test.setTimeout(420_000);
   const room=order+'&localCrew=browser-test';
   const navigator=await context.newPage();
   const faults:string[]=[];
@@ -74,7 +78,7 @@ test('crew · two windows share one pilot, one navigator and a pause',async({pag
   // Let both clients play through to the first free hook. The navigator
   // holds it, and only the pilot's authoritative simulation can accept it.
   await Promise.all([page,navigator].map(tab=>tab.setViewportSize({width:240,height:480})));
-  await expect(navigator.locator('.lt-action')).toContainText('Трос',{timeout:215_000});
+  await expect(navigator.locator('.lt-action')).toContainText('Трос',{timeout:320_000});
   await expect(page.locator('.lt-action')).toHaveCount(0);
   await navigator.keyboard.down('Space');
   await expect(page.getByText('Держи трос до выхода')).toBeVisible({timeout:10_000});
@@ -83,4 +87,5 @@ test('crew · two windows share one pilot, one navigator and a pause',async({pag
   await expect(page.locator('.lt-status')).toContainText(/м/);
   expect(faults).toEqual([]);
   await navigator.close();
+});
 });

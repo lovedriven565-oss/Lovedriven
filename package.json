@@ -14,11 +14,12 @@
     "optimize:assets": "tsx scripts/optimize-glb-assets.mts",
     "test:route": "tsx scripts/beacon-route.mts",
     "test:books": "tsx scripts/beacon-books.mts",
+    "test:session": "tsx scripts/beacon-session.mts",
     "test:render": "tsx scripts/beacon-render.mts",
     "test:models": "tsx scripts/beacon-assets.mts",
     "test:browser": "playwright test",
     "test:crew": "playwright test -g crew",
-    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:books && npm run test:models && npm run build"
+    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:books && npm run test:models && npm run build"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

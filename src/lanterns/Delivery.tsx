@@ -3,10 +3,11 @@ import { Anchor, Lamp, Package, Pause, Shield, Volume2, VolumeX, Zap } from 'luc
 import { soundEngine as sound } from '../utils/sound';
 import { getTelegramWebApp, initTelegramApp } from '../utils/telegram';
 import { clamp, STEP } from './course';
-import { advance, cue, newOrder, target } from './order';
+import { cue, target } from './order';
 import { Dispatch } from './beacon/Dispatch';
 import { Film } from './beacon/Film';
-import { pilot } from './localCrew';
+import { connectCrew, localCrew, type CrewPort } from './localCrew';
+import { OrderSession } from './beacon/session';
 import type { buildScene } from './scene';
 import { COST, routes, type Variant } from './beacon/profile';
 import { controls } from './beacon/controls';
@@ -16,7 +17,7 @@ import { feedback, mute, readMuted, runners } from './beacon/audio';
 import { createJournal } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
-import { canRepair, repair } from './beacon/checkpoint';
+import { canRepair } from './beacon/checkpoint';
 import './trail.css';
 import './delivery.css';
 
@@ -50,14 +51,13 @@ export function Delivery() {
 function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const route=routes[variant];
   const canvas = useRef<HTMLCanvasElement>(null);
-  const link = useRef<BroadcastChannel | null>(null);
-  const attempt = useRef(0);
-  const sequence = useRef(0);
-  const [order] = useState(() => ({current:newOrder(variant)}));
-  const [{input,clear,press,release,pointerEnd,move,steer}]=useState(()=>controls(
+  const link = useRef<CrewPort | null>(null);
+  const [order] = useState(() => new OrderSession(variant));
+  const [pad]=useState(()=>controls(
     ()=>order.current,navigatorSeat?'navigator':room?'pilot':'solo',
-    (held,pressed)=>link.current?.postMessage({attempt:attempt.current,seq:++sequence.current,held,pressed})
+    (held,pressed,cancel)=>link.current?.postMessage(order.command(held,pressed,cancel))
   ));
+  const {input,clear,press,release,pointerEnd,move,steer}=pad;
   const [meter]=useState(()=>query.get('stats')==='1'?new RideMeter():null);
   const [loaded,setLoaded] = useState(false);
   const [queued,setQueued] = useState(false);
@@ -90,27 +90,19 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   function play(reset:boolean) {
     clear();
     if (reset) {
-      order.current = newOrder(variant,record.book.runs);
+      order.start(record.book.runs,Date.now());
       record.reset();
       meter?.reset();
-      attempt.current = Math.max(attempt.current+1,Date.now());
-    }
-    order.current.race.phase = 'run';
+    } else if(!order.resume())return;
     sound.unlock();
     sound.resume();
     refresh(n=>n+1);
   }
   function pause() {
-    if (navigatorSeat) return release();
-    if (order.current.race.phase !== 'run' || order.current.integrity===0) return;
+    if (navigatorSeat) return clear();
+    if (!order.pause(Date.now()))return;
     clear();
-    order.current.race.phase = 'paused';
-    if(link.current){
-      // Invalidate queued commands even when pausing immediately before
-      // the browser freezes requestAnimationFrame in the background.
-      attempt.current=Math.max(Date.now(),attempt.current+1);
-      link.current.postMessage({attempt:attempt.current+order.current.attempt,order:order.current});
-    }
+    link.current?.postMessage(order.snapshot());
     sound.suspend();
     refresh(n=>n+1);
   }
@@ -119,7 +111,6 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     return record.subscribe(()=>refresh(n=>n+1));
   }, [record]);
   useEffect(()=>{
-    sequence.current = Date.now();
     let active = true, frame = 0, last = 0, debt = 0, hud = 0;
     let scene: Awaited<ReturnType<typeof buildScene>> | undefined;
     let dirty=true;
@@ -160,17 +151,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       sound.setBackgrounded(document.hidden);
       last=0;
     }
-    const channel = link.current = room ? new BroadcastChannel('delivery:'+room+':'+variant) : null;
-    let host:ReturnType<typeof pilot> | undefined;
-    let lastAttempt=-1;
-    let lastSync=0;
+    const channel = link.current = room ? localCrew(room,variant) : null;
+    const disconnect=channel?connectCrew(channel,order,navigatorSeat,pad):null;
+    let lastSync=0, lastFrame=-1;
     let lastPhase: typeof r.phase | undefined;
-    if (channel && navigatorSeat) channel.onmessage = ({data})=>{
-      if (!data.order || data.attempt < attempt.current) return;
-      if (attempt.current !== data.attempt) clear();
-      attempt.current = data.attempt;
-      order.current = data.order;
-    };
     function draw(now:number) {
       if (!active || !scene) return;
       const frameMs=last?now-last:0;
@@ -178,27 +162,23 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       last = now;
       const current = order.current;
       const race = current.race;
-      if (channel && !navigatorSeat && lastAttempt!==attempt.current) {
-        host = pilot(channel,current,attempt.current);
-        lastAttempt=attempt.current;
-      }
       if (!navigatorSeat && (race.phase === 'run' || race.phase === 'arrival')) {
         debt += dt;
         const effect = (id:import('./race').Effect)=>feedback(current,id);
         while (debt >= STEP) {
           const direction=steer();
           const generation=current.attempt;
-          if (host) host(direction,effect);
-          else advance(current,direction,input.held,input.pressed,effect);
-          input.pressed = null;
+          order.step(direction,channel?null:input,effect);
           if(generation!==current.attempt) clear();
           if (!room && current.lit && !record.result) record.finish(current);
           debt -= STEP;
         }
         runners(current);
       } else debt = 0;
-      if (channel && !navigatorSeat && race.phase !== 'run' && (lastPhase!==race.phase || now-lastSync>300)) {
-        channel.postMessage({attempt:attempt.current+current.attempt,order:current});
+      if (channel && !navigatorSeat && (lastPhase!==race.phase || current.frame<lastFrame ||
+          current.frame-lastFrame>=6 || (race.phase==='arrival' && now-lastSync>48) || now-lastSync>300)) {
+        channel.postMessage(order.snapshot());
+        lastFrame=current.frame;
         lastSync=now;
       }
       // Stop drawing under a static modal. The next RAF only checks input,
@@ -241,11 +221,13 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     window.addEventListener('keyup',up);
     window.addEventListener('pointerup',pointerEnd);
     window.addEventListener('pointercancel',pointerEnd);
+    window.addEventListener('pagehide',pause);
     document.addEventListener('visibilitychange',background);
     return ()=>{
       active = false;
       cancelAnimationFrame(frame);
-      channel?.close();
+      disconnect?.();
+      link.current=null;
       scene?.dispose();
       sound.suspend();
       if(!navigatorSeat) {
@@ -259,9 +241,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       window.removeEventListener('keyup',up);
       window.removeEventListener('pointerup',pointerEnd);
       window.removeEventListener('pointercancel',pointerEnd);
+      window.removeEventListener('pagehide',pause);
       document.removeEventListener('visibilitychange',background);
     };
-  },[order,input,variant,record,meter,steer,pointerEnd]);
+  },[order,input,variant,record,meter,steer,pointerEnd,pad]);
   const exit = <button className="lt-other" onClick={classic}>В обычный спуск</button>;
   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
     mute(!muted);
@@ -312,7 +295,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
           {variant==='long' && <div><Lamp size={17}/><span><b>Код смотрителя.</b> Проезжай под нужным числом фонарей, чтобы зажечь огни гавани.</span></div>}
         </div>
         <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
-        lost?<Breakdown order={o} retry={()=>{if(repair(o))play(false)}}/>:
+        lost?<Breakdown order={o} retry={()=>play(false)}/>:
         <Report order={o} result={record.result} pending={record.book.pending.length>0}/>}
       {meter && meter.frames>0 && <p className="measurements">
         {meter.fps} FPS · p95 {meter.p95} мс · {meter.slow} из {meter.frames} дольше 50 мс<br/>
