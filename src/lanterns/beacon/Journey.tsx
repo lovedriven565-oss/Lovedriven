@@ -94,9 +94,9 @@ const stops:Record<Stop,string>={
 };
 
 export function JourneyStops({o,retry}:{o:Order;retry:(stop:Stop)=>void}){
-  if(!o.stops || !o.stops.bank || o.crossing || o.lit)return null;
+  if(!o.stops || !o.stops.bank || o.crossing)return null;
   return <div className="journey-stops" role="group" aria-label="Повторить участок">
-    <div>Повторить с места</div>
+    <div>{o.lit || o.practice?'Тренировка с места':'Повторить с места'}</div>
     {(Object.keys(stops) as Stop[]).map(key=>o.stops?.[key] &&
       <button key={key} className="lt-other" onClick={()=>retry(key)}>{stops[key]}</button>)}
   </div>;
@@ -119,7 +119,7 @@ export function JourneyReport({o}:{o:Order}){
   const story=o.journey!;
   return <div className="receipt-summary">
     <Film shot="homecoming"/>
-    <div className="receipt-head">Последний свет</div>
+    <div className="receipt-head">{o.practice?'Тренировка':'Последний свет'}</div>
     <h2>Маяк зажёгся!</h2>
     <p>Корабль ответил гудком и вошёл в бухту.</p>
     <p className="receipt-route">{crossings[story.passage!]} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>

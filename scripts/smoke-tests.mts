@@ -400,7 +400,7 @@ Object.defineProperty(globalThis, 'localStorage', {
     setItem: (key: string, value: string) => restorationValues.set(key, value),
   },
 });
-const [{ villageState }, { recordKey, readBeaconRestored, createJournal }] = await Promise.all([
+const [{ villageState }, { recordKey, readBeaconRestored, createJournal, journeyJournal, journeyKey }] = await Promise.all([
   import('../src/lanterns/beacon/restoration.ts'),
   import('../src/lanterns/beacon/logbook.ts'),
 ]);
@@ -428,4 +428,32 @@ user.id=45;
 village(false);
 assert.equal(village(true),false,'next descent reads the new owner');
 
+const {journeyDriver}=await import('../tests/journeyDriver.ts');
+const {newOrder}=await import('../src/lanterns/order.ts');
+const expedition=newOrder('standard',0,'journey');
+const adventurer=journeyJournal();
+assert.equal(adventurer.finish(expedition),false);
+assert.equal(adventurer.finish(delivery),false);
+assert.equal(village(true),false);
+const ride=journeyDriver(false);
+expedition.race.phase='run';
+for(let n=0;n<20000 && !expedition.lit;n++)ride(expedition);
+assert.equal(adventurer.finish(expedition),true);
+assert.equal(adventurer.finish(expedition),false);
+assert.equal(adventurer.paths,2);
+assert.equal(restorationValues.get(recordKey('standard','tg_45')),undefined);
+assert.equal(village(true),true,'the real connection restores the scene while the beam is sweeping');
+assert.equal(journeyJournal().paths,2);
+user.id=46;
+assert.equal(readBeaconRestored(),false,'the next Telegram account owns a separate adventure');
+restorationValues.set(journeyKey('tg_46'),'99');
+assert.equal(readBeaconRestored(),false,'invalid route masks cannot turn on the pier');
+Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('Storage disabled');}});
+assert.equal(journeyJournal().finish(expedition),true);
+assert.equal(journeyJournal().paths,2,'private mode retains the adventure for this account in memory');
+user.id=47;
+assert.equal(readBeaconRestored(),false);
+expedition.practice=true;
+assert.equal(journeyJournal().finish(expedition),false);
+assert.equal(readBeaconRestored(),false);
 console.log('smoke tests passed');

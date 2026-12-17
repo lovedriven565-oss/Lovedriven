@@ -8,6 +8,7 @@ import './dispatch.css';
 
 type Props = {
   adventure?:Adventure;
+  paths?:number;
   variant:Variant;
   choose:(variant:Variant)=>void;
   book:Logbook;
@@ -29,7 +30,7 @@ function Sled(){
   </svg>;
 }
 
-export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,start,audio,exit,adventure}:Props){
+export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,start,audio,exit,adventure,paths}:Props){
   const marks=goals(variant);
   const next=marks.find((_,i)=>!book.stamps[i]);
   const long=variant==='long';
@@ -50,7 +51,7 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
       <div className="dispatch-actions">
         <p className="dispatch-note">
           {error ? 'Не удалось загрузить трассу. Проверь соединение и поддержку WebGL 2.'
-            :journey ? <>Корабль ждёт в тумане.<br/>{crew?navigatorSeat?'Управляй тросом и помоги пилоту.':'Веди сани. Трос у штурмана.':'Доставь генератор и зажги маяк.'}</>
+            :journey ? <>{paths?'На причале горят твои огни.':'Корабль ждёт в тумане.'}<br/>{crew?navigatorSeat?'Управляй тросом и помоги пилоту.':'Веди сани. Трос у штурмана.':'Доставь генератор и зажги маяк.'}</>
             :adventure ? <>Мост смыло.<br/>{crew ? navigatorSeat?'Твой трос. Пилот ведёт сани и даёт импульс.':'Веди сани и управляй генератором. Трос у напарника.':'Перевези генератор на другой берег.'}</>
             :crew ? navigatorSeat?'Ты отвечаешь за трос, импульс и щит.':'Веди сани. Напарник управляет тросом и зарядом.'
             :book.runs>0 && next ? next.goal

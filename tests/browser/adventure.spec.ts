@@ -461,6 +461,17 @@ test.describe('Последний свет',()=>{
     await frame(2.2);
     await expect(page.getByRole('heading',{name:'Маяк зажёгся!'})).toBeVisible();
     await still('report');
+    const delivered={...before,'sanki:beacon:journey:1':'2'};
+    expect(await ledger()).toEqual(delivered);
+    await tap('Каньон');
+    await expect(page.locator('.lt-status')).toContainText('Повтор');
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await tap('Пауза');
+    await tap('Берег');
+    await expect(button(page,'Лебёдка')).toBeVisible();
+    expect(await ledger()).toEqual(delivered);
+    await page.reload();
+    await expect(page.locator('.dispatch-note')).toContainText('На причале горят твои огни');
     expect(errors).toEqual([]);
   });
 });

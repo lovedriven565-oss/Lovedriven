@@ -302,5 +302,18 @@ for(const upper of [false,true]){
   assert.equal(answers,1);
   assert.equal(finishes,1);
   assert.equal(order.energy,before-30);
+  assert.ok(final.retryStop('wave',2600));
+  assert.ok(order.practice && !order.lit);
+  assert.equal(order.journey!.dynamo.phase,'approach');
+  assert.equal(order.race.arrival,0);
+  assert.equal(order.transitions.beacon,-1);
+  assert.equal(order.loop,false);
+  assert.equal(order.rangAt,-10);
+  const old=order.attempt;
+  assert.ok(final.retryStop('bank',2601));
+  assert.ok(stopped(order) && order.practice);
+  assert.ok(order.attempt>old && !order.stops!.wave);
+  final.start(0,2602);
+  assert.ok(!final.current.practice && !final.current.lit);
   console.log(upper?'Bridge':'Shelf + loop','→ manual contact, retry, single debit, answer OK');
 }

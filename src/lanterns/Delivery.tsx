@@ -13,7 +13,7 @@ import { controls } from './beacon/controls';
 import { RideMeter } from './beacon/metrics';
 import { remaining } from './beacon/loop';
 import { feedback, mute, readMuted, runners } from './beacon/audio';
-import { createJournal } from './beacon/logbook';
+import { createJournal, journeyJournal } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
@@ -70,6 +70,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const [error,setError] = useState(false);
   const [contextLost,setContextLost] = useState(false);
   const [muted,setMuted] = useState(readMuted);
+  const [story]=useState(()=>adventure==='journey' && !room?journeyJournal():null);
   const [record]=useState(()=>adventure?null:createJournal(variant));
   const [pins]=useState(()=>({lever:{x:0,y:0},water:{x:0,y:0},winch:{x:0,y:0}}));
   const [,refresh] = useState(0);
@@ -103,6 +104,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
     clear();
     if (reset) {
       order.start(record?.book.runs??0,Date.now());
+      if(story && order.current.crossing)order.current.crossing.discoveries|=story.paths;
       record?.reset();
       meter?.reset();
     } else if(!order.resume())return;
@@ -240,6 +242,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
         while (debt >= STEP) {
           const direction=steer();
           const generation=current.attempt;
+          const delivered=current.lit;
           const movingCrane=current.journey?.crane.route;
           const dock=current.journey?.dynamo.phase;
           const crossing=current.crossing;
@@ -251,6 +254,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
             input.focus=null;
             release(true);
           }
+          if(story && !delivered && current.lit)story.finish(current);
           if (record && !room && current.lit && !record.result) record.finish(current);
           debt -= STEP;
         }
@@ -348,7 +352,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       <p>Восстанавливаем графику. Если экран не вернётся, перезагрузи игру.</p>
       <button className="lt-other" onClick={()=>location.reload()}>Перезагрузить игру</button>
     </section></div>}
-    {!contextLost && r.phase==='ready' && <Dispatch variant={variant} adventure={adventure} choose={choose} book={record?.book??emptyBook(variant)}
+    {!contextLost && r.phase==='ready' && <Dispatch variant={variant} adventure={adventure} paths={story?.paths} choose={choose} book={record?.book??emptyBook(variant)}
       crew={!!room} navigatorSeat={navigatorSeat} queued={queued}
       error={error} start={begin} audio={audio} exit={adventure?campaign:classic}/>}
     {!contextLost && r.phase==='run' && <>
@@ -356,7 +360,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,adventure?Math.max(0,o.fall-.45):o.fall*1.6)}}/>}
       <section className="lt-status">
         <div className="sparks"><Zap size={18} fill="currentColor"/>{[1,2,3].map(n=><i key={n} className={o.energy>=n*COST?'on':''}/>)}<b>{o.energy}</b></div>
-        <div>{Math.ceil(remaining(r))} м · {adventure?'№ '+(o.attempt+1):r.time.toFixed(1)+' с'}</div>
+        <div>{Math.ceil(remaining(r))} м · {o.practice?'Повтор':adventure?'№ '+(o.attempt+1):r.time.toFixed(1)+' с'}</div>
         {o.energyDelta!==0 && r.time-o.energyAt<1.12 &&
           <span key={o.energyAt} className={o.energyDelta>0?'spark-change':'spark-change spent'}>
             {o.energyDelta>0?'+'+o.energyDelta:'−'+Math.abs(o.energyDelta)}

@@ -51,9 +51,45 @@ function read(variant:Variant, owner:string):Entry {
   return {...emptyBook(variant),pending:[]};
 }
 
+// An adventure changes the village, but it has no race time, stamp, or
+// network receipt. Only the three explored crossing bits are kept locally.
+export const journeyKey=(owner='')=>'sanki:beacon:journey:1'+(owner?':'+owner:'');
+const sessionPaths=new Map<string,number>();
+function pathsFor(owner:string) {
+  const key=journeyKey(owner);
+  const local=sessionPaths.get(key);
+  if(local!==undefined)return local;
+  try {
+    const raw=localStorage.getItem(key);
+    return raw && /^[1-7]$/.test(raw)?Number(raw):0;
+  } catch {return 0;}
+}
+
+export function journeyJournal(owner=currentOwner()) {
+  const key=journeyKey(owner);
+  let paths=pathsFor(owner);
+  return {
+    get paths(){return paths;},
+    finish(o:Order){
+      const j=o.journey;
+      if(!j?.passage || o.practice || !o.lit || o.race.z!==o.race.end ||
+         j.dynamo.phase!=='connected' || !o.integrity)return false;
+      const previous=pathsFor(owner);
+      paths=(previous | paths | j.discoveries)&7;
+      if(!paths || paths===previous)return false;
+      try {
+        localStorage.setItem(key,String(paths));
+        sessionPaths.delete(key);
+      } catch { sessionPaths.set(key,paths); }
+      bookRevision++;
+      return true;
+    },
+  };
+}
+
 // Share the journal's validation, account scope and private WebView fallback.
 export function readBeaconRestored(owner=currentOwner()) {
-  return read('standard',owner).runs>0 || read('long',owner).runs>0;
+  return read('standard',owner).runs>0 || read('long',owner).runs>0 || pathsFor(owner)>0;
 }
 
 export let bookRevision=0;

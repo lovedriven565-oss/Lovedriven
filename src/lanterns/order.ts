@@ -25,7 +25,7 @@ export function newOrder(variant:Variant='standard',deliveries=0,adventure:Adven
   race.end = adventure===true ? crossing.finish : routes[variant].end;
   if(adventure)race.millGround='snow';
   return {
-    journey, stops:journey ? {} as Stops : null,
+    journey, practice:false, stops:journey ? {} as Stops : null,
     crossing:adventure?newCrossing():null,
     race, variant, ride:newRide(), energy: 0, energyDelta:0, energyAt:-10, integrity: 100,
     ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,

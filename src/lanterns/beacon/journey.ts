@@ -48,7 +48,10 @@ export function leaveMill(o:Order) {
 // choices, not a recursively growing history of previous attempts.
 export function revisit(o:Order, stop:Stop) {
   const saved=o.stops?.[stop];
-  if(!saved || !o.journey || !o.stops || o.lit) return false;
+  if(!saved || !o.journey || !o.stops || (o.lit && o.race.phase!=='result')) return false;
+  // Practice belongs to the whole attempt, outside every route snapshot.
+  // An old bank save must never turn a delivered run into a new receipt.
+  if(o.lit)o.practice=true;
   const discoveries=o.crossing?.discoveries ?? o.journey.discoveries;
   recover(o,saved);
   for(const key of Object.keys(o.stops) as Stop[]) {
@@ -62,6 +65,8 @@ export function revisit(o:Order, stop:Stop) {
   o.until=0;
   o.repaired=false;
   o.loop=false;
+  o.lit=false;
+  o.rangAt=-10;
   o.race.phase='run';
   return true;
 }
