@@ -1,25 +1,23 @@
 import * as T from 'three';
 import { Craft } from '../craft';
-import type { Order } from '../order';
+
 import { windowLights } from './glow';
 import type { Light } from './light';
 import { timber, timberMaterial } from './timber';
 import type { Route } from './profile';
-import { beaconRestored } from './restoration';
+import { buntingHeight } from './valley';
 import { axis, grade, pathX, snow } from './surface';
 
 function lampString(batch:Craft,p:Route,z:number,glow:[number,number,number,number,number][]) {
-  const base=grade(p,z)+9.35;
-  const width=12.2;
+  const base=grade(p,z)+10;
   // Warm bulbs are woven into the bunting that already spans the track.
   // No new poles or black wires compete with the courier's sightline.
-  for(let i=1;i<8;i++){
-    const x=axis(p,z)-width+i*width*2/8;
-    const sag=1.12*(1-((i/8)*2-1)**2);
-    const y=base-sag;
-    batch.add(new T.CylinderGeometry(.11,.16,.34,6),0xffb43f,x,y-.25,z,0,0,0,true);
-    batch.box(0x4a2c1c,x,y-.06,z,.045,.2,.045);
-    glow.push([x,y-.25,z-.08,2.05,.34]);
+  for(let i=-9;i<=9;i+=3){
+    const x=axis(p,z)+i;
+    const y=base+buntingHeight(i);
+    batch.add(new T.CylinderGeometry(.14,.2,.4,6),0xffb43f,x,y-1.42,z,0,0,0,true);
+    batch.box(0x4a2c1c,x,y-.63,z,.045,1.26,.045);
+    glow.push([x,y-1.42,z-.13,2.4,.42]);
   }
 }
 
@@ -33,7 +31,7 @@ export function restorationView(scene:T.Scene,p:Route,light:Light) {
   const glow:[number,number,number,number,number][]=[];
   for(const mark of [3690,3780]) lampString(batch,p,p.at(mark),glow);
 
-  const z=p.at(3865);
+  const z=p.at(3873);
   const x=pathX(p,z,-13.2);
   const y=snow(p,z,-13.2)+.04;
   // A repaired fish-and-tea stall beside the last houses: counter, uprights,
@@ -57,8 +55,5 @@ export function restorationView(scene:T.Scene,p:Route,light:Light) {
 
   group.add(timber(batch,timberMaterial(light)));
   windowLights(group,glow);
-  return (o:Order)=>{
-    const z=o.race.z;
-    group.visible=beaconRestored() && z>p.quay.crest-190 && z<p.end+18;
-  };
+  return group;
 }

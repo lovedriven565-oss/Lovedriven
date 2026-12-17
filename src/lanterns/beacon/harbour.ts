@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Craft } from '../craft';
 import type { Order } from '../order';
 import { bellSwing } from './mechanisms';
-import { halo } from './glow';
+import { halo, windowLights } from './glow';
 import { atmosphere, type Light } from './light';
 import type { Models } from './models';
 import type { Route } from './profile';
@@ -22,9 +22,13 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
   const pierLight=new T.Mesh(new T.SphereGeometry(.465,7,5),new T.MeshBasicMaterial({color:0xffe786}));
   group.add(pierLight);
   const quay=new Craft();
+  const lamps=new T.Group();
+  group.add(lamps);
+  const lights:[number,number,number,number,number][]=[];
   let prev:T.Vector3|undefined;
-  for(let at=crest+1;at<last-15;at+=12){
+  for(let at=crest+1,post=0;at<last-15;at+=12,post++){
     const x=pathX(p,at,-11.27),y=grade(p,at);
+    if(post%2===1) lights.push([x,y+1.15,at-.35,4.6,.52]);
     const point=new T.Vector3(x,y+1.33,at);
     quay.add(new T.CylinderGeometry(.31,.43,6,6),0x6d4023,x,y-1.42,at);
     quay.add(new T.CylinderGeometry(.43,.39,.39,6),0xeff8ff,x,y+1.68,at);
@@ -42,6 +46,7 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
     }
     prev=point;
   }
+  windowLights(lamps,lights);
   group.add(timber(quay,timberMaterial(light)));
   const pos:number[]=[],idx:number[]=[];
   for(let s=crest-44;s<=last+3;s+=4){
@@ -78,7 +83,8 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
       }`
   }));
   group.add(water);
-  return (o:Order,reduced:boolean)=>{
+  return (o:Order,reduced:boolean,restored:boolean)=>{
+    lamps.visible=restored;
     const z=o.race.z;
     group.visible=z>crest-147 && z<last+15;
     if(!group.visible)return;

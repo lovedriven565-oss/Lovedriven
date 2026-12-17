@@ -87,10 +87,11 @@ function forest(p:Route,start:number,span:number,random:()=>number) {
   return geo;
 }
 
+export const buntingHeight=(offset:number)=>.012*offset*offset;
 function bunting(b:Craft,p:Route,z:number,height:number) {
   const colors=[0xb42121,0xee9b31,0x126985,0xffdc97];
   for(let i=-13;i<=13;i++) {
-    const y=grade(p,z)+height+.012*i*i;
+    const y=grade(p,z)+height+buntingHeight(i);
     const x=axis(p,z)+i;
     b.box(0x301f18,x,y,z,1.04,.04,.05,.024*i);
     b.add(new T.ConeGeometry(.52,1.18,4),colors[(i+16)%4],x,y-.57,z,Math.PI+i*.015,.18);

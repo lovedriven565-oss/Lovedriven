@@ -398,12 +398,32 @@ Object.defineProperty(globalThis, 'localStorage', {
     setItem: (key: string, value: string) => restorationValues.set(key, value),
   },
 });
-const [{ readBeaconRestored }, { recordKey }] = await Promise.all([
+const [{ villageState }, { recordKey, readBeaconRestored, createJournal }] = await Promise.all([
   import('../src/lanterns/beacon/restoration.ts'),
   import('../src/lanterns/beacon/logbook.ts'),
 ]);
 assert.equal(readBeaconRestored(), false, 'empty delivery books keep the village dark');
 restorationValues.set(recordKey('standard', 'tg_42'), JSON.stringify({ best: 91.2, runs: 1, stamps: [true] }));
 assert.equal(readBeaconRestored(), true, 'a finished delivery restores the village for its owner');
+
+const user=window.Telegram!.WebApp!.initDataUnsafe!.user!;
+user.id=43;
+assert.equal(readBeaconRestored(),false,'another account starts dark');
+restorationValues.set(recordKey('standard','tg_43'),'{');
+restorationValues.set(recordKey('long','tg_43'),JSON.stringify({best:92,runs:1}));
+assert.equal(readBeaconRestored(),true,'a corrupt short book cannot hide a long delivery');
+assert.equal(readBeaconRestored(''),false,'guests do not inherit Telegram progress');
+user.id=44;
+const village=villageState();
+assert.equal(village(true),false);
+const journal=createJournal('standard','tg_44',{load:async()=>null,save:async()=>null});
+const delivery=(await import('../src/lanterns/order.ts')).newOrder();
+delivery.race.time=91;
+delivery.lit=true;
+await journal.finish(delivery);
+assert.equal(village(true),true,'journal write restores an active scene');
+user.id=45;
+village(false);
+assert.equal(village(true),false,'next descent reads the new owner');
 
 console.log('smoke tests passed');

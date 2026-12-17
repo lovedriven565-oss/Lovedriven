@@ -51,7 +51,14 @@ function read(variant:Variant, owner:string):Entry {
   return {...emptyBook(variant),pending:[]};
 }
 
+// Share the journal's validation, account scope and private WebView fallback.
+export function readBeaconRestored(owner=currentOwner()) {
+  return read('standard',owner).runs>0 || read('long',owner).runs>0;
+}
+
+export let bookRevision=0;
 function store(variant:Variant, owner:string, entry:Entry) {
+  bookRevision++;
   const key=recordKey(variant,owner);
   try {
     localStorage.setItem(key,JSON.stringify(entry));

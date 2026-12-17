@@ -32,6 +32,10 @@ try {
         // This is a geometry budget test. Timing needs actual hardware.
         const page=await browser.newPage({viewport,
           reducedMotion:line==='ford'||line==='logs'?'reduce':'no-preference'});
+        // Survey the return trip on both distances, including the charging loop.
+        if(line==='ford')await page.addInitScript(()=>{
+          localStorage.setItem('sanki:beacon:1:standard',JSON.stringify({best:91,runs:1,stamps:[true]}));
+        });
         page.on('pageerror',e=>faults.push(e.message));
         page.on('console',m=>{if(m.type()==='error')faults.push(m.text())});
         const models=new Set<string>();

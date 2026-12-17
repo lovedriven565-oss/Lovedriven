@@ -1,3 +1,5 @@
+import { villageState } from './restoration';
+import { restorationView } from './restorationView';
 import * as T from 'three';
 import { Craft } from '../craft';
 import type { Order } from '../order';
@@ -8,7 +10,6 @@ import { timber, timberMaterial } from './timber';
 import { socketState } from './mechanisms';
 import { harbour } from './harbour';
 import { circumference, loopPose } from './loop';
-import { beaconRestored } from './restoration';
 import type { Models } from './models';
 import { COST, type Route } from './profile';
 import { axis, grade } from './surface';
@@ -123,6 +124,8 @@ export function startHeadland(scene:T.Scene,models:Models,light:Light) {
 
 export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   const turn=chargingTurn(scene,p,light);
+  const village=restorationView(scene,p,light);
+  const restored=villageState();
   const dock=harbour(scene,p,models,light);
   const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
   const tower=models.place(scene,'tower',x,y+h*.47,z,h);
@@ -172,30 +175,29 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   return (o:Order,reduced:boolean)=>{
     const r=o.race;
     turn(o);
-    dock(o,reduced);
+    const active=restored(r.z>p.quay.crest-147);
+    village.visible=active && r.z>p.at(3690)-185;
+    dock(o,reduced,active);
     tower.visible=r.z>p.end-232;
     headland(r.z);
     frame.visible=r.z>p.end-177;
     const move=o.lit ? (reduced?1:ease(.035,.76,r.arrival)) : 0;
     arms[0].rotation.z=move*2.85;
     arms[1].rotation.z=-move*2.85;
-    const socketNow=socketState(o);
-    const {open,powered}=socketNow;
-    const restored=beaconRestored();
-    const live=Math.max(socketNow.beam,restored ? .56 : 0);
+    const {beam:live,open,powered}=socketState(o);
     if(frame.visible){
       lid??=socket.getObjectByName('lid');
       if(lid)lid.rotation.x=1.53*(1-open);
       const outlet=models.materials.get('socket');
       if(outlet)outlet.uniforms.live.value=powered;
     }
+    // The lens keeps a small ember. Only the socket can power the beam.
+    const ember=active && !o.lit ? .16 : 0;
     beam.visible=lamp.visible=live>0;
-    models.materials.get('tower')!.uniforms.live.value=live;
+    models.materials.get('tower')!.uniforms.live.value=live || ember;
     lamp.material.opacity=.49*live;
     beam.material.uniforms.power.value=live;
-    const yaw=restored && !o.lit
-      ? (reduced?2.68:1.69+r.time*.23)
-      : reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
+    const yaw=reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
     beam.rotation.set(.395,yaw,0,'YXZ');
     light.uniforms.beam.value.set(x,z,yaw,live);
   };

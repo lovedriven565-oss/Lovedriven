@@ -1,18 +1,31 @@
+import { DefaultLoadingManager } from 'three';
 import { newOrder } from '../../src/lanterns/order';
 import { decorateOrder } from '../../src/lanterns/orderView';
 import { buildScene } from '../../src/lanterns/scene';
 
-async function restorationScene(z:number) {
+async function restorationScene(positions:number[]) {
   const order=newOrder('standard');
-  const scene=await buildScene(document.querySelector('canvas')!,decorateOrder(()=>order));
+  const canvas=document.querySelector('canvas')!;
+  const scene=await buildScene(canvas,decorateOrder(()=>order));
   const r=order.race;
   r.phase='run';
-  r.z=z;
-  r.x=0;
-  r.time=z/42;
   r.speed=28;
-  for(let i=0;i<10;i++) scene.render(r,.1,order.lit);
-  return scene.stats();
+  // Trigger streaming before capturing the pier and the generator socket.
+  const loaded=new Promise<void>((resolve,reject)=>{
+    DefaultLoadingManager.onLoad=resolve;
+    DefaultLoadingManager.onError=url=>reject(new Error(url));
+  });
+  r.z=3500;
+  scene.render(r,.1,false);
+  await loaded;
+  const shots=positions.map(z=>{
+    r.z=z;
+    r.time=z/42;
+    for(let i=0;i<4;i++)scene.render(r,.1,false);
+    return {z,stats:scene.stats(),png:canvas.toDataURL()};
+  });
+  scene.dispose();
+  return shots;
 }
 
 declare global {
