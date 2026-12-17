@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type { Adventure } from './journey';
+import { gap } from './crane';
 import { blueIce, clamp, ease, mix, windowAt } from '../course';
 import type { Order } from '../order';
 import { atmosphere, type Light } from './light';
@@ -166,7 +168,7 @@ export function flank(p:Route,z:number,side:number,d:number) {
     (42*ravine+9*port+4*stream+14*bay)*ease(0,5,d)-ease(26,78,d)*24;
 }
 
-function section(p:Route,a:number,b:number,adventure:boolean) {
+function section(p:Route,a:number,b:number,adventure:Adventure) {
   const strip=new Strip();
   const zs=new Set<number>([b]);
   if(adventure && mill.start>a && mill.start<b){
@@ -226,6 +228,13 @@ function section(p:Route,a:number,b:number,adventure:boolean) {
     strip.previous=-1;
     const start=Math.max(a,lo), end=Math.min(b,hi);
     for(let z=start;;z=Math.min(end,z+3)){
+      // Journey logs replace this section of the raised deck. The lower
+      // snow road is always continuous.
+      if(adventure==='journey' && !bridge && Math.abs(z-p.yard.gate)<gap.halfLength) {
+        strip.previous=-1;
+        if(z===end)break;
+        continue;
+      }
       const right=bridge?-2.25:-.35;
       const plankCover=bridge?1:ease(lo,lo+12,z)*(1-ease(hi-12,hi,z));
       strip.row(7,i=>{
@@ -241,11 +250,11 @@ function section(p:Route,a:number,b:number,adventure:boolean) {
   return strip.finish();
 }
 
-export function buildRoad(scene:T.Scene,p:Route,light:Light,adventure=false) {
+export function buildRoad(scene:T.Scene,p:Route,light:Light,adventure:Adventure=false) {
   const material=snowMaterial(light);
   const sections:{mesh:T.Mesh;crop:(back:number,front:number)=>boolean}[]=[];
   const span=90;
-  for(let a=-span;a<(adventure?crossing.finish:p.end)+180;a+=span) {
+  for(let a=-span;a<(adventure===true?crossing.finish:p.end)+180;a+=span) {
     const {geometry,crop}=section(p,a,a+span,adventure);
     const mesh=new T.Mesh(geometry,material);
     sections.push({mesh,crop});
@@ -254,7 +263,7 @@ export function buildRoad(scene:T.Scene,p:Route,light:Light,adventure=false) {
   return (o:Order)=>{
     const {z,upper}=o.race;
     material.uniforms.upper.value=(z<p.yard.split?o.mill:upper)?1:0;
-    const back=z-(o.race.detour?112:adventure?28:19),front=z+(o.race.detour?158:204);
+    const back=z-(o.race.detour?112:o.crossing?28:19),front=z+(o.race.detour?158:204);
     sections.forEach(({mesh,crop},i)=>{
       mesh.visible=(i-1)*span<front && i*span>back && crop(back,front);
     });

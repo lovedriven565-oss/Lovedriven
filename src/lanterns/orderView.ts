@@ -23,18 +23,21 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
   return async (scene:T.Scene, sled:T.Group) => {
     const p=routes[current().variant];
     const light=alpineLight(scene);
-    const adventure=!!current().crossing;
-    const models=await loadModels(light,adventure).catch(error=>{
+    const journey=!!current().journey;
+    const trial=!journey && !!current().crossing;
+    const mode=journey?'journey':trial;
+    const adventure=!!mode;
+    const models=await loadModels(light,mode).catch(error=>{
       light.dispose();
       throw error;
     });
-    const town=valley(scene,p,models,light,adventure);
+    const town=valley(scene,p,models,light,mode);
     const stream=creek(scene,p,light,adventure);
     const mill=waterMill(scene,p,models,adventure);
-    const road=buildRoad(scene,p,light,adventure);
+    const road=buildRoad(scene,p,light,mode);
     function downstream(){
       const drawRigging=rigging(scene,sled,p,models);
-      const drawSawmill=sawmill(scene,p,models,light);
+      const drawSawmill=sawmill(scene,p,models,light,journey);
       const drawCanyon=canyon(scene,p,models,light);
       const drawCoastline=coastline(scene,p,models,light);
       const drawGlacier=glacier(scene,p,models,light);
@@ -55,11 +58,12 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       };
     }
     const drawCrossing=adventure?crossingView(scene,sled,p,models,light,pins):null;
-    const headland=adventure?startHeadland(scene,models,light):null;
-    const rest=adventure?null:downstream();
+    const headland=trial?startHeadland(scene,models,light):null;
+    const rest=trial?null:downstream();
     const generator=cargo(scene,sled,models,p);
     const tracks=runnerTracks(scene,p);
     return {
+      journey:()=>current().journey,
       crossing:()=>current().crossing,
       motion:()=>current().ride,
       landingAge:()=>current().race.time-current().landedAt,

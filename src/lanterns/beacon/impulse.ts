@@ -50,7 +50,7 @@ export function impulse(scene:T.Scene,p:Route,lens:T.Object3D) {
   return (o:Order,reduced:boolean)=>{
     arc.visible=false;
     if(reduced) return;
-    const event=o.lit?'beacon':o.arch?'arch':o.mill?'mill':'ice';
+    const event=o.lit?'beacon':o.arch?'arch':o.mill || o.journey?.crane.powered?'mill':'ice';
     const frame=o.transitions[event],c=o.crossing;
     if(!c && frame<0) return;
     const r=o.race;
@@ -74,7 +74,8 @@ export function impulse(scene:T.Scene,p:Route,lens:T.Object3D) {
       goal.set(pathX(p,z,iceLine(z)),grade(p,z)+iceRise(z)+.35,z);
     } else if(event==='mill'){
       const z=p.yard.gate;
-      goal.set(pathX(p,z,-5.7),surface(p,z,-5.7,false,true)+2.5,z);
+      const crane=o.journey?.crane;
+      goal.set(pathX(p,z,-5.7)+(crane?.x??0),surface(p,z,-5.7,false,true)+(crane?12.3:2.5),z);
     } else if(event==='arch'){
       const z=p.fork.arch;
       goal.set(pathX(p,z,-6.5,true),surface(p,z,-6.5,true)+4,z);

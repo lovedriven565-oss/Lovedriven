@@ -119,7 +119,7 @@ export class OrderSession {
       } else if(!this.remote.held)return false; // a keepalive cannot start a hold
     } else {
       if(input.pressed!==null || input.hook!=null)return false;
-      this.remote.released=this.remote.held && !input.cancel;
+      this.remote.released=this.remote.held && !input.cancel && o.frame-input.frame<=commandAge;
       this.remote.hook=null;
       // Preserve a fast tap until its next step. A cancellation discards it.
       if(input.cancel || this.remote.pressed==='pine' || this.remote.pressed==='ring')
@@ -135,7 +135,7 @@ export class OrderSession {
     const o=this.current;
     if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
     const action=this.paired && !o.crossing ? this.remote : local ?? this.remote;
-    const generation=o.attempt;
+    const generation=o.attempt, route=o.journey?.crane.route, crossing=o.crossing;
     // At the mill the pilot keeps steering, brake and generator. The
     // navigator supplies a live tether in place of the solo fox's latch.
     const tools=o.crossing && this.paired?{
@@ -150,7 +150,8 @@ export class OrderSession {
     action.released=false;
     if(local?.command)local.command=null;
     action.pressed=null;
-    if(generation!==o.attempt || o.race.phase!=='run')this.clearRemote();
+    if(generation!==o.attempt || o.race.phase!=='run' ||
+       route!==o.journey?.crane.route || (crossing && !o.crossing))this.clearRemote();
   }
 
   snapshot():Snapshot {

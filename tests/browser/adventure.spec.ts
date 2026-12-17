@@ -13,7 +13,7 @@ test.use({actionTimeout:8000});
 
 // Observe the built HUD. Advance the browser clock, never the order or
 // checkpoint. Even a low resolution CI run goes through real pointer capture.
-async function descent(page:Page,mate?:Page,record=false) {
+async function descent(page:Page,mate?:Page,record=false,journey=false) {
   const room=mate?'&localCrew=mill':'';
   const output=capture && record && join(capture,'adventure');
   if(output)await mkdir(output,{recursive:true});
@@ -25,7 +25,11 @@ async function descent(page:Page,mate?:Page,record=false) {
   const clock=new Date('2026-12-16T15:00:00Z');
   await page.clock.install({time:clock});
   await page.clock.pauseAt(new Date(clock.getTime()+10_000));
-  await Promise.all([page.goto(url+room),mate?.goto(url+room+'&seat=nav')]);
+  if(journey) {
+    await page.goto('/');
+    await page.getByRole('link',{name:'Приключение'}).tap();
+    await expect(page.getByRole('heading',{name:/Последний/})).toBeVisible();
+  } else await Promise.all([page.goto(url+room),mate?.goto(url+room+'&seat=nav')]);
   if(mate)await expect(button(mate,'Ждём пилота')).toBeDisabled();
   const ledger=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage)
     .filter(([key])=>key.startsWith('sanki:beacon:'))));
@@ -50,7 +54,7 @@ async function descent(page:Page,mate?:Page,record=false) {
   const position=page.locator('.lt-status > div:nth-child(2)');
   async function until(metres:number,steer?:(z:number)=>Promise<unknown>){
     for(let i=0;i<fps*30;i++){
-      const z=crossing.finish-parseInt(await position.textContent({timeout:1000})||'');
+      const z=(journey?routes.standard.end:crossing.finish)-parseInt(await position.textContent({timeout:1000})||'');
       if(z>=metres)return;
       if(steer)await steer(z);
       await frame();
@@ -88,7 +92,7 @@ async function descent(page:Page,mate?:Page,record=false) {
     expect(await ledger()).toEqual(before);
     expect(errors).toEqual([]);
   }
-  return {frame,tap,until,hold,drag,finish,position};
+  return {frame,tap,until,hold,drag,finish,position,ledger,before,errors};
 }
 
 async function checkBankLayout(page:Page,frame:(seconds:number)=>Promise<void>){
@@ -323,4 +327,69 @@ test('adventure crew · live tether, pause, replayed packet and both seats acros
   await expect(mate.locator('.new-path')).toHaveText('По льду');
   await expect(button(mate,'Снова с берега')).toHaveCount(0);
   await mate.close();
+});
+
+test.describe('Последний свет',()=>{
+  const shots=process.env.SANKI_JOURNEY_SHOTS;
+  test.use({deviceScaleFactor:shots?1:.25});
+  test('journey · mill, crane, upper deck and unpaid retry',async({page})=>{
+    if(shots)await mkdir(shots,{recursive:true});
+    const still=async(name:string)=>{
+      if(shots)await page.screenshot({path:join(shots,name+'.png'),timeout:45_000});
+    };
+    const {frame,tap,until,hold,drag,ledger,before,errors}=await descent(page,undefined,false,true);
+    const sled=await drag(0);
+    await until(748,z=>sled.move(z<722?routes.standard.line(z+11):0));
+    await sled.end();
+    await tap('Тормоз');
+    await frame(3.2);
+    await still('bank');
+    await tap('Лебёдка');
+    await tap('Импульс');
+    const lower=await hold('Трос');
+    await frame(2.7);
+    await lower();
+    await tap('Ехать');
+    const bridge=await drag(crossing.timberX);
+    await until(mill.lip);
+    await bridge.end();
+    await until(955);
+    await still('pine');
+    await until(1325);
+    await frame(.72);
+    await expect(button(page,'Магнит')).toBeEnabled();
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await still('yard');
+    const cancel=await hold('Трос');
+    await frame(.7);
+    await cancel(true);
+    await expect(button(page,'Трос')).toContainText('Удерживай');
+    await tap('Магнит');
+    await expect(page.locator('.sparks b')).toHaveText('0');
+    await frame(3.25);
+    const drop=await hold('Трос');
+    await frame(.45);
+    await still('grip');
+    await drop();
+    await frame(1);
+    await expect(button(page,'На мост')).toBeEnabled();
+    await still('placed');
+    await tap('На мост');
+    await until(1371);
+    await still('logs');
+    await until(1430);
+    await expect(page.locator('.sparks b')).toHaveText('0');
+    await tap('Пауза');
+    await still('replay');
+    await tap('Лесопилка');
+    await until(1325);
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await tap('Лесом');
+    await until(1720);
+    await expect(page.locator('.lt-velocity')).toContainText('100%');
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await still('canyon');
+    expect(await ledger()).toEqual(before);
+    expect(errors).toEqual([]);
+  });
 });

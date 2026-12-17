@@ -1,0 +1,40 @@
+.dispatch-links {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(7px,3vw,16px);
+}
+.dispatch-links .ordinary {padding-inline:0}
+.journey-link {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:40px;
+  font-weight:800;
+  font-size:clamp(12px,3.4vw,14px);
+  text-decoration:none;
+  color:#ffda8f;
+}
+.journey-link:hover,.journey-link:focus-visible {text-decoration:underline}
+.journey-stops {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:5px;
+}
+.journey-stops div {
+  grid-column:1/-1;
+  font-size:12px;
+  color:#c8daf1;
+  margin-bottom:3px;
+}
+.delivery .journey-stops .lt-other {font-size:12px;padding:4px;min-height:44px}
+.crane-pad .mill-tools button {flex-basis:102px}
+.crane-pad .mill-tools button b {white-space:nowrap}
+@media (max-width:360px) {
+  .dispatch-links {gap:11px}
+  .dispatch-links .ordinary,.dispatch-links .journey-link {font-size:12px;gap:3px}
+}
+@media (max-height:545px) {
+  .journey-link {min-height:33px}
+  .crane-pad .mill-tools button {min-width:0}
+}

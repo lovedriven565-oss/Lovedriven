@@ -1,0 +1,43 @@
+import { clamp } from '../src/lanterns/course';
+import { advance, target, type Order } from '../src/lanterns/order';
+import { activeHazard } from '../src/lanterns/beacon/hazards';
+import { fits, landingX } from '../src/lanterns/beacon/crane';
+import { routes } from '../src/lanterns/beacon/profile';
+import type { JourneyInput } from '../src/lanterns/beacon/journey';
+import { millDriver } from './millDriver';
+
+// Two ordinary input sequences for the full map. No state writes, skips
+// or privileged checkpoints. Use for both the simulation and the GPU survey.
+export function journeyDriver(upper:boolean) {
+  const river=millDriver(upper?'jump':'logs');
+  const p=routes.standard;
+  let previous:ReturnType<typeof target>=null,since=0;
+  return (o:Order)=>{
+    if(o.crossing) {
+      const {steer,action}=river(o);
+      advance(o,steer,false,null,()=>{},o.attempt,action);
+      return;
+    }
+    const r=o.race, crane=o.journey!.crane;
+    const tools:JourneyInput={};
+    const t=target(o);
+    if(previous!==t){previous=t;since=r.time;}
+    let aim=upper?p.line(r.z+9):0;
+    const hazard=activeHazard(o,p);
+    if(hazard && r.z>=hazard.start+17)aim=hazard.safe*5;
+    let pressed:ReturnType<typeof target>=null, held=false;
+    if(crane.route==='parked'){
+      if(!upper)tools.yard='forest';
+      else if(crane.load==='placed')tools.yard='deck';
+      else if(t==='hoist'){
+        if(!crane.gripping)pressed='hoist';
+        tools.released=crane.tension===1 && fits(landingX(crane));
+        held=!tools.released;
+      }
+    } else if(upper && t!=='shield' && r.time-since>.45) {
+      pressed=t;
+      held=t==='pine'||t==='ring';
+    }
+    advance(o,clamp((aim-r.x)*.39,-1,1),held,pressed,()=>{},o.attempt,tools);
+  };
+}

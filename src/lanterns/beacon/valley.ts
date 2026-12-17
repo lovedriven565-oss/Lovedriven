@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Adventure } from './journey';
 import { createRng } from '../../data/gameData';
 import { Craft } from '../craft';
 import type { Models } from './models';
@@ -167,18 +168,18 @@ function lamplight(scene:T.Scene,models:Models,lamps:Lamp[]) {
   };
 }
 
-export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure=false) {
+export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure:Adventure=false) {
   const random=createRng(781);
   const trees=canopy(light);
   const wood=timberMaterial(light);
   const groups:T.Group[]=[];
   const span=108, lamps:Lamp[]=[];
-  const end=adventure?p.mill.landing+180:p.end;
+  const end=adventure===true?p.mill.landing+180:p.end;
   for(let start=0;start<end+span;start+=span){
     const group=new T.Group();
     group.add(new T.Mesh(forest(p,start,span,random),trees));
     const b=new Craft();
-    rails(b,p,start,span,lamps,adventure);
+    rails(b,p,start,span,lamps,!!adventure);
     for(const mark of [28,504,883,1310,2720,3320,3690,3780]) {
       const z=p.at(mark);
       if(z>=start && z<start+span && !(adventure && mark===883)) bunting(b,p,z,mark===28?12.4:10);

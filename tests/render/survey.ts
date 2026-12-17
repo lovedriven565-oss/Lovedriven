@@ -6,14 +6,16 @@ import { routes, type Variant } from '../../src/lanterns/beacon/profile';
 import { activeHazard } from '../../src/lanterns/beacon/hazards';
 import type { Passage } from '../../src/lanterns/beacon/mechanisms';
 import { millDriver } from '../millDriver';
+import { journeyDriver } from '../journeyDriver';
 
-type Line='fast'|'ford'|Passage;
+type Line='fast'|'ford'|'journey'|'bypass'|Passage;
 export type Survey=typeof survey;
 
 async function survey(variant:Variant,line:Line,hz:number) {
   const p=routes[variant];
-  const drive=line==='fast'||line==='ford'?null:millDriver(line);
-  const order=newOrder(variant,0,!!drive);
+  const journey=line==='journey'||line==='bypass'?journeyDriver(line==='journey'):null;
+  const drive=line==='ice'||line==='logs'||line==='jump'?millDriver(line):null;
+  const order=newOrder(variant,0,journey?'journey':!!drive);
   const scene=await buildScene(document.querySelector('canvas')!,decorateOrder(()=>order));
   const r=order.race;
   let frames=0,worstCalls=0,atCalls=0,worstTriangles=0,atTriangles=0;
@@ -41,6 +43,7 @@ async function survey(variant:Variant,line:Line,hz:number) {
     if(hazard && r.z>=hazard.start+17) aim=hazard.safe*5;
     const ticks=Math.round(1/STEP/hz);
     for(let i=0;i<ticks;i++){
+      if(journey){journey(order);continue;}
       if(drive) {
         const {steer,action}=drive(order);
         advance(order,steer,false,null,()=>{},order.attempt,action);
@@ -58,7 +61,7 @@ async function survey(variant:Variant,line:Line,hz:number) {
   const after=scene.stats();
   return {variant,line,hz,frames,worstCalls,atCalls:Math.floor(atCalls),
     worstTriangles,atTriangles:Math.floor(atTriangles),violations,lit:order.lit,
-    passage:order.crossing?.passage,complete:order.race.phase==='result',attempt:order.attempt,
+    yard:order.journey?.crane.route,passage:order.crossing?.passage,complete:order.race.phase==='result',attempt:order.attempt,
     ice:order.iceJump,bridge:r.crossed,loop:order.loop,integrity:order.integrity,
     geometry:memory.geometries,textures:memory.textures,
     after:[after.geometries,after.textures]};

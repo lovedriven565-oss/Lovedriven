@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Craft } from '../craft';
 import type { Order } from '../order';
+import { craneView } from './craneView';
 import { barrier } from './barrier';
 import { halo } from './glow';
 import type { Light } from './light';
@@ -10,22 +11,26 @@ import type { Route } from './profile';
 import { pathX, grade, surface } from './surface';
 import { logFeed } from './mechanisms';
 
-export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
+export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light,journey=false) {
   const yard=new T.Group();
   scene.add(yard);
   const {gate,split,merge}=p.yard;
   const x=pathX(p,gate,-5.7),y=surface(p,gate,-5.7,false,true);
-  const block=barrier(yard,x,y,gate,9.8,light);
+  const block=journey?null:barrier(yard,x,y,gate,9.8,light);
   models.place(yard,'yard',pathX(p,gate,-23),grade(p,gate)+10.8,gate+8,37,3.04);
   const b=new Craft();
-  for(const side of [-1,1]){
-    b.box(0x4c3021,x+side*5.1,y+2,gate,.69,12,.82);
-    b.box(0xffd36b,x+side*5.1,y+5.25,gate-.44,.47,1.34,.32,0,0,true);
-    halo(yard,x+side*5.1,y+5.25,gate-.64,6);
+  const crane=journey?craneView(yard,b,p,light):null;
+  if(!journey){
+    for(const side of [-1,1]){
+      b.box(0x4c3021,x+side*5.1,y+2,gate,.69,12,.82);
+      b.box(0xffd36b,x+side*5.1,y+5.25,gate-.44,.47,1.34,.32,0,0,true);
+      halo(yard,x+side*5.1,y+5.25,gate-.64,6);
+    }
+    b.box(0x623622,x,y+7.13,gate,11.8,1.16,.83);
+    b.box(0xeff8ff,x,y+7.86,gate,12,.4,1.12);
   }
-  b.box(0x623622,x,y+7.13,gate,11.8,1.16,.83);
-  b.box(0xeff8ff,x,y+7.86,gate,12,.4,1.12);
   for(let z=split+15;z<merge-14;z+=13){
+    if(journey && Math.abs(z-gate)<8)continue;
     const mid=pathX(p,z,-5.6);
     const deck=surface(p,z,-5.6,false,true);
     b.box(0x583027,mid,deck-.6,z,11,.86,1);
@@ -85,7 +90,8 @@ export function sawmill(scene:T.Scene,p:Route,models:Models,light:Light) {
     const r=o.race;
     yard.visible=r.z>split-190 && r.z<merge+17;
     if(!yard.visible) return;
-    block(o.mill,r.time-o.brokeAt,reduced);
+    block?.(o.mill,r.time-o.brokeAt,reduced);
+    crane?.(o);
     const {cycle,fall,release}=logFeed(reduced?0:r.time);
     trunk??=cradle.getObjectByName('trunk');
     lever??=cradle.getObjectByName('lever');

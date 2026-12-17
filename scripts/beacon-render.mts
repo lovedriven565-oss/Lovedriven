@@ -22,18 +22,20 @@ try {
     ...(process.env.SANKI_ANGLE==='gl-egl'?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']:[])]});
   try {
     for(const variant of ['standard','long'] as const) {
-      for(const line of ['fast','ford',...passages] as const) {
-        const adventure=line!=='fast' && line!=='ford';
-        if(adventure && variant==='long')continue;
+      for(const line of ['fast','ford',...passages,'journey','bypass'] as const) {
+        const journey=line==='journey'||line==='bypass';
+        const adventure=!journey && line!=='fast' && line!=='ford';
+        if((journey || adventure) && variant==='long')continue;
+        if(process.argv.includes('--journey') && !journey)continue;
         if(process.argv.includes('--adventure') && !adventure)continue;
         if(process.env.SANKI_ROUTE && process.env.SANKI_ROUTE!==variant)continue;
         if(process.env.SANKI_LINE && process.env.SANKI_LINE!==line)continue;
         // A small framebuffer of the same aspect ratio has the same frustum and draw calls.
         // This is a geometry budget test. Timing needs actual hardware.
         const page=await browser.newPage({viewport,
-          reducedMotion:line==='ford'||line==='logs'?'reduce':'no-preference'});
+          reducedMotion:line==='ford'||line==='logs'||line==='bypass'?'reduce':'no-preference'});
         // Survey the return trip on both distances, including the charging loop.
-        if(line==='ford')await page.addInitScript(()=>{
+        if(line==='ford'||line==='journey')await page.addInitScript(()=>{
           localStorage.setItem('sanki:beacon:1:standard',JSON.stringify({best:91,runs:1,stamps:[true]}));
         });
         page.on('pageerror',e=>faults.push(e.message));
@@ -47,7 +49,7 @@ try {
         const result=await page.evaluate(args=>window.survey(...args),[variant,line,hz] as Parameters<Survey>);
         results.push(result);
         console.log(JSON.stringify({...result,viewport}));
-        assert.equal(models.size,adventure?12:23,'Only load the models for the selected route');
+        assert.equal(models.size,adventure?12:journey?22:23,'Only load the models for the selected route');
         await page.close();
       }
     }
@@ -62,9 +64,10 @@ for(const r of results) {
     assert.equal(r.passage,r.line);
     assert.equal(r.attempt,0);
   }
+  if(r.yard)assert.equal(r.yard,r.line==='journey'?'deck':'forest');
   assert.equal(r.loop,r.line==='ford');
-  assert.equal(r.ice,r.line==='fast');
-  assert.equal(r.bridge,r.line==='fast');
+  assert.equal(r.ice,r.line==='fast'||r.line==='journey');
+  assert.equal(r.bridge,r.line==='fast'||r.line==='journey');
   assert.deepEqual(r.after,[0,0],'Scene resources retained after leaving the order');
   assert.deepEqual(r.violations,[],r.variant+' '+r.line+' exceeds budget near '+r.violations.join(', '));
 }

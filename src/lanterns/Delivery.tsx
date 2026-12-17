@@ -18,6 +18,8 @@ import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
 import { emptyBook } from '../services/beaconLedger';
+import { CraneHud, JourneyReport, JourneyStops, YardPause } from './beacon/Journey';
+import type { Adventure, Stop } from './beacon/journey';
 import { MillHud, MillPause, MillReport } from './beacon/MillAdventure';
 import './trail.css';
 import './delivery.css';
@@ -34,7 +36,7 @@ const room = query.get('localCrew');
 const navigatorSeat = !!room && query.get('seat') === 'nav';
 const campaign=()=>location.assign(location.pathname);
 
-export function Delivery({adventure=false}:{adventure?:boolean}) {
+export function Delivery({adventure=false}:{adventure?:Adventure}) {
   const [variant,setVariant]=useState<Variant>(!adventure && query.get('route')==='long'?'long':'standard');
   function choose(v:Variant) {
     const url=new URL(location.href);
@@ -44,14 +46,14 @@ export function Delivery({adventure=false}:{adventure?:boolean}) {
     setVariant(v);
   }
   useEffect(()=>{
-    document.title=adventure?'Санки · Переправа у мельницы':'Санки · Генератор для маяка';
+    document.title=adventure==='journey'?'Санки · Последний свет':adventure?'Санки · Переправа у мельницы':'Санки · Генератор для маяка';
     initTelegramApp();
     sound.setMuted(readMuted());
   },[]);
   return <Descent key={variant} variant={variant} choose={choose} adventure={adventure}/>;
 }
 
-function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=>void;adventure:boolean}) {
+function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=>void;adventure:Adventure}) {
   const route=routes[variant];
   const canvas = useRef<HTMLCanvasElement>(null);
   const link = useRef<CrewPort | null>(null);
@@ -73,6 +75,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const o = order.current;
   const r = o.race;
   const t = target(o);
+  const atYard=o.journey?.crane.route==='parked';
   const rope = t === 'pine' || t === 'ring';
   const hint=cue(o);
   const hazard=activeHazard(o,route);
@@ -104,8 +107,12 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
     sound.resume();
     refresh(n=>n+1);
   }
-  function retryBank(){
-    if(navigatorSeat || !order.retryBank(Date.now()))return;
+  function retryBank(){retry('bank');}
+  function retry(stop:Stop){
+    if(navigatorSeat)return;
+    const ok=stop==='bank' && order.current.crossing
+      ? order.retryBank(Date.now()):order.retryStop(stop,Date.now());
+    if(!ok)return;
     clear();
     sound.resume();
     link.current?.postMessage(order.snapshot());
@@ -172,7 +179,15 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       if(e.code==='Escape' && order.current.race.phase==='paused') return play(false);
       if(order.current.race.phase!=='run') return;
       if(e.code==='Escape') return pause();
-      if(adventure && pad.millKey(e.code)){
+      if(order.current.journey?.crane.route==='parked' && e.code!=='Space'){
+        if(e.code==='KeyE')pad.yard('magnet');
+        else if(e.code==='ArrowLeft')pad.yard('forest');
+        else if(e.code==='ArrowUp')pad.yard('deck');
+        else return;
+        e.preventDefault();
+        return;
+      }
+      if(order.current.crossing && pad.millKey(e.code)){
         e.preventDefault();
         return;
       }
@@ -222,8 +237,15 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
         while (debt >= STEP) {
           const direction=steer();
           const generation=current.attempt;
+          const movingCrane=current.journey?.crane.route;
+          const crossing=current.crossing;
           order.step(direction,channel && !adventure?null:input,effect);
-          if(generation!==current.attempt) clear();
+          if(generation!==current.attempt || movingCrane!==current.journey?.crane.route)clear();
+          else if(crossing && !current.crossing){
+            // The skier may still be turning on the landing. Retire only the mill tools.
+            input.focus=null;
+            release(true);
+          }
           if (record && !room && current.lit && !record.result) record.finish(current);
           debt -= STEP;
         }
@@ -309,9 +331,9 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
     setMuted(!muted);
   }}>{muted?<VolumeX/>:<Volume2/>}</button>;
   const phase=route.stages.find(s=>r.z<s.end) ?? route.stages[route.stages.length-1];
-  return <main className={'lt delivery lt-'+r.phase+(adventure?' mill-adventure':'')}>
+  return <main className={'lt delivery lt-'+r.phase+(o.crossing || atYard?' mill-adventure':'')+(o.journey?' journey':'')}>
     <canvas ref={canvas} onPointerDown={e=>{
-      if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall) return;
+      if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall || atYard) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
     }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
@@ -343,9 +365,9 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
         {safe && !o.hazards.protected?'Держи линию':hint}
         {hazard && <i style={{transform:'scaleX('+clamp((hazard.z-r.z)/(hazard.z-hazard.start),0,1)+')'}}/>}
       </div>}
-      {adventure?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
+      {atYard?<CraneHud o={o} pad={pad}/>:o.crossing?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
         <div className={'lt-velocity'+(o.integrity<=35?' critical':'')}><Package size={18}/> {o.integrity}% <span>{phase.name}</span></div>}
-      {t && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')}
+      {t && t!=='hoist' && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')}
         disabled={!rope && o.energy<COST}
         onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press(e.pointerId)}}
         onClick={e=>{if(e.detail===0 && !rope){press();release()}}}>
@@ -353,9 +375,10 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       </button>}
     </>}
     {!contextLost && (r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
-      {adventure && r.phase==='result'?<MillReport o={o}/>:
+      {o.crossing && r.phase==='result'?<MillReport o={o}/>:
+        o.journey && r.phase==='result' && o.lit?<JourneyReport o={o}/>:
         r.phase==='result' && o.lit && record?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
-        adventure && !navigatorSeat?<><MillPause crew={!!room}/>
+        (o.crossing || atYard) && !navigatorSeat?<>{atYard?<YardPause crew={!!room}/>:<MillPause crew={!!room}/>}
           <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
         navigatorSeat?<h2>{lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <div className="receipt-head">{phase.name} · {Math.ceil(remaining(r))} м до цели</div>
@@ -374,8 +397,9 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
         Пик {meter.worst.toFixed()} мс на {meter.peakAt.toFixed()} м<br/>
         До {meter.triangles} треугольников · {meter.calls} вызовов
       </p>}
-      {adventure && o.saved && !navigatorSeat && <button className={r.phase==='result'?'lt-primary':'lt-other'} onClick={retryBank}>Снова с берега</button>}
-      {!navigatorSeat && <button className={!adventure && r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>{adventure?'Со старта':'Ещё раз'}</button>}
+      {o.journey && !navigatorSeat && <JourneyStops o={o} retry={retry}/>}
+      {o.crossing && o.saved && !navigatorSeat && <button className={r.phase==='result'?'lt-primary':'lt-other'} onClick={retryBank}>Снова с берега</button>}
+      {!navigatorSeat && <button className={!o.crossing && r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>{adventure?'Со старта':'Ещё раз'}</button>}
       {exit}
       </div>
     </section></div>}

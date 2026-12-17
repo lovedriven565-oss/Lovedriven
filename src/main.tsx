@@ -11,9 +11,9 @@ async function start() {
   await telegramLaunch();
   const mode = launchMode(query, hash, window.Telegram?.WebApp?.initDataUnsafe?.start_param,
     import.meta.env.VITE_BEACON_HOME !== '0');
-  if (mode === 'delivery' || mode === 'adventure') {
+  if (mode === 'delivery' || mode === 'adventure' || mode === 'journey') {
     const { Delivery } = await import('./lanterns/Delivery');
-    root.render(<Delivery adventure={mode==='adventure'} />);
+    root.render(<Delivery adventure={mode==='journey'?'journey':mode==='adventure'} />);
   } else if (mode === 'trail') {
     const { LanternTrail } = await import('./lanterns/LanternTrail');
     root.render(<LanternTrail />);

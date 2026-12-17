@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, Award, Check, ChevronRight, Clock3, LoaderCircle, MountainSnow, Trees, Zap } from 'lucide-react';
+import type { Adventure } from './journey';
 import { Film } from './Film';
 import { goals, type Logbook } from './logbook';
 import { routes, type Variant } from './profile';
 import './dispatch.css';
 
 type Props = {
-  adventure?:boolean;
+  adventure?:Adventure;
   variant:Variant;
   choose:(variant:Variant)=>void;
   book:Logbook;
@@ -32,6 +33,7 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
   const marks=goals(variant);
   const next=marks.find((_,i)=>!book.stamps[i]);
   const long=variant==='long';
+  const journey=adventure==='journey';
   return <section className={'dispatch'+(long?' dispatch-long':'')} aria-label={adventure?'Приключение':'Заказ 01'}>
     <Film key={variant} shot={long?'bridge':'mill'}/>
     <div className="dispatch-mist"/>
@@ -39,7 +41,7 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
     <div className="dispatch-content">
       <div className="dispatch-title">
         <div className="dispatch-number"><i/>{adventure?'Приключение':'Заказ 01'}<i/></div>
-        <h1>{adventure?<>Переправа<br/><em>у мельницы</em></>:<>Генератор<br/><em>для маяка</em></>}</h1>
+        <h1>{journey?<>Последний<br/><em>свет</em></>:adventure?<>Переправа<br/><em>у мельницы</em></>:<>Генератор<br/><em>для маяка</em></>}</h1>
         {book.best>0 && !crew && !adventure && <div className="dispatch-best">
           <Clock3 size={15}/> Лучшее {book.best.toFixed(2)} с
           <Award size={16}/> Марки {book.stamps.filter(Boolean).length}/{marks.length}
@@ -48,6 +50,7 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
       <div className="dispatch-actions">
         <p className="dispatch-note">
           {error ? 'Не удалось загрузить трассу. Проверь соединение и поддержку WebGL 2.'
+            :journey ? <>Корабль ждёт в тумане.<br/>{crew?navigatorSeat?'Управляй тросом и помоги пилоту.':'Веди сани. Трос у штурмана.':'Доставь генератор и зажги маяк.'}</>
             :adventure ? <>Мост смыло.<br/>{crew ? navigatorSeat?'Твой трос. Пилот ведёт сани и даёт импульс.':'Веди сани и управляй генератором. Трос у напарника.':'Перевези генератор на другой берег.'}</>
             :crew ? navigatorSeat?'Ты отвечаешь за трос, импульс и щит.':'Веди сани. Напарник управляет тросом и зарядом.'
             :book.runs>0 && next ? next.goal
@@ -71,7 +74,12 @@ export function Dispatch({variant,choose,book,crew,navigatorSeat,queued,error,st
           {error?'Загрузить заново':navigatorSeat?'Ждём пилота':queued?'Готовим сани…':'Начать спуск'}
           {queued && !error?<LoaderCircle className="spinner" size={21}/>:!navigatorSeat && <ArrowRight size={22}/>}
         </button>
-        <button className="ordinary" onClick={exit}>{adventure?'К заказу на маяк':'В обычный спуск'} <ChevronRight size={16}/></button>
+        <div className="dispatch-links">
+          {!adventure && !crew && <a className="journey-link" href="?order=beacon&mode=journey">
+            <MountainSnow size={17}/>Приключение
+          </a>}
+          <button className="ordinary" onClick={exit}>{adventure?'К заказу на маяк':'В обычный спуск'} <ChevronRight size={16}/></button>
+        </div>
       </div>
     </div>
   </section>;

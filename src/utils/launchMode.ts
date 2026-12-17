@@ -2,13 +2,15 @@
 // Invitations and explicit game links always take precedence over the home.
 export function launchMode(
   query: URLSearchParams, hash: string, startParam = '', beaconHome = true,
-): 'delivery' | 'adventure' | 'trail' | 'classic' {
+): 'delivery' | 'adventure' | 'journey' | 'trail' | 'classic' {
   const invite = /^#(duel|coop)=/.test(hash);
   const trail = query.get('track') === 'lanterns';
   const explicit = query.get('order') === 'beacon';
   if (invite || (trail && (query.has('practice') || query.has('beat')))) return 'trail';
-  if (explicit && (trail || !query.has('track')))
-    return query.get('mode')==='adventure' ? 'adventure' : 'delivery';
+  if (explicit && (trail || !query.has('track'))) {
+    const mode=query.get('mode');
+    return mode==='journey' || mode==='adventure' ? mode : 'delivery';
+  }
   if (trail) return 'trail';
   if (query.has('track') || query.has('mode') || query.has('room') ||
       query.has('challenge') || query.has('cid') || query.has('ref')) return 'classic';

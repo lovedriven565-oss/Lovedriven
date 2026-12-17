@@ -367,6 +367,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     }
     const { z, x, high } = r;
     const crossingState=stage?.crossing();
+    const journey=stage?.journey();
     const profile=r.variant?routes[r.variant]:null;
     const mark=profile?profile.survey(z):z;
     const cx=profile?(at:number)=>axis(profile,at):center;
@@ -596,6 +597,16 @@ export async function buildScene(canvas: HTMLCanvasElement,
       aim.z=mix(aim.z,z+31,overlook);
     }
 
+    if(journey && profile && z>profile.yard.split-80 && z<profile.yard.split) {
+      const survey=windowAt(z,profile.yard.split-80,profile.yard.split,24)*(1-ease(0,33,r.speed));
+      const back=17*Math.max(1,.46/camera.aspect);
+      view.x=mix(view.x,px-(px-cx(z))*.21,survey);
+      view.z=mix(view.z,z-back,survey);
+      view.y=mix(view.y,cy(z)+back*.52,survey);
+      aim.x=mix(aim.x,cx(profile.yard.gate)-4.5,survey);
+      aim.y=mix(aim.y,cy(profile.yard.gate)+2.6,survey);
+      aim.z=mix(aim.z,profile.yard.gate,survey);
+    }
     if (loop && profile) {
       const bend=windowAt(r.detour,0,Math.PI*60,15);
       const vertical=py+3.81;

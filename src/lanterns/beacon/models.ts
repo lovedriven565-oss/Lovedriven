@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Adventure } from './journey';
 import { getSharedGltfLoader } from '../../engine/glbAssets';
 import { atmosphere, root, type Light } from './light';
 
@@ -155,7 +156,7 @@ function painted(light:Light,map:T.Texture,key:Finish) {
 }
 
 // Geometry, maps and materials are shared by all placements of the same model.
-export async function loadModels(light:Light,adventure=false) {
+export async function loadModels(light:Light,adventure:Adventure=false) {
   const loader=await getSharedGltfLoader();
   // Scenic assets for later chapters are optional. The mechanical gate,
   // hook, shelf and route stay usable if their scenery arrives late.
@@ -195,9 +196,13 @@ export async function loadModels(light:Light,adventure=false) {
     waiting.delete(key);
   }
   try {
-    const initial:Model[]=adventure?['mill','generator','cottage','lantern','tower']:
+    // The full adventure uses the crossing controls instead of a signal.
+    // The rock faces first appear downstream at the glacier.
+    if(adventure==='journey')queue.set('rocks',965);
+    const initial:Model[]=adventure===true?['mill','generator','cottage','lantern','tower']:
       (Object.keys(files) as Model[]).filter(key=>!queue.has(key));
-    if(adventure)for(const key of queue.keys()){
+    if(adventure==='journey')queue.delete('signal');
+    if(adventure===true)for(const key of queue.keys()){
       if(key!=='sluice' && key!=='winch' && key!=='chute')queue.delete(key);
     }
     await Promise.all(initial.map(load));
