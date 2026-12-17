@@ -1,6 +1,7 @@
 import { freezeFront, iceLine, iceWidth, mill, routes, type Variant } from './beacon/profile';
 import { circumference, loopPose } from './beacon/loop';
-import { flightY, split, surface } from './beacon/surface';
+import { crossing, crossingSurface, flightY, jumpY, rampLane, split, surface, type MillGround } from './beacon/surface';
+import type { Crossing } from './beacon/mechanisms';
 import { traction } from './beacon/ride';
 import { gates, sprintGates, exitDirection, gatePose } from './slalom';
 import {
@@ -86,6 +87,7 @@ export function newRace(sprint: boolean, classic = false, slalom = !classic, lin
     vx: 0,
     speed: sprint ? 57 : 0,
     variant: null as Variant | null,
+    millGround: null as MillGround | null,
     upper: false,
     detour: 0,
     fallDepth: 0,
@@ -153,6 +155,8 @@ export function action(r: Race, effect: (id: Effect) => void) {
 export function riderY(r: Race) {
   if (r.variant) {
     const p = routes[r.variant];
+    if (r.millGround==='flight') return jumpY(p,r.z,r.launchY,r.jumpLength);
+    if (r.millGround && !r.air) return crossingSurface(p,r.z,r.x,r.millGround)-r.fallDepth;
     if (r.detour) return loopPose(p,r.detour,r.x).y;
     return r.air ? flightY(p,r.lip,r.jumpLength,r.launchY,r.z,r.x,r.high)-r.fallDepth
       : surface(p,r.z,r.x,r.high,r.upper,r.onIce);
@@ -195,10 +199,10 @@ export function rival(r: Race) {
 }
 
 export function tick(r: Race, steer: number, effect: (id: Effect) => void,
-  route?: { ice: boolean; iceTime: number; arch: boolean; mill: boolean }) {
+  route?: { ice: boolean; iceTime: number; arch: boolean; mill: boolean; crossing?:Crossing|null }) {
   if (r.phase === 'arrival') {
     r.arrival += STEP;
-    if (r.arrival > (r.sprint ? 0.7 : 3.25)) r.phase = 'result';
+    if (r.arrival > (r.millGround ? 1.15 : r.sprint ? 0.7 : 3.25)) r.phase = 'result';
     return;
   }
   if (r.phase !== 'run') return;
@@ -261,7 +265,17 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     (r.surge > 0 ? 12 : 0) + branchBonus + 12 * (r.pulse / 0.85) -
     (r.skid > 0 ? 23 : 0) -
     (Math.abs(r.x) > 10 ? 8 : 0);
-  r.speed += clamp((r.detour ? 35 : targetSpeed * (route ? .73 : 1)) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
+  const approach=route?.crossing && before>=crossing.approach;
+  const flight=r.millGround==='flight';
+  if(approach) {
+    // The soft centre slows the sled without parking it. The packed side
+    // track keeps the run-up. A stop latches until the pilot sets off.
+    const brake=route.crossing!.brake;
+    const limit=brake && before>=crossing.bank ? 0
+      : before<mill.start && rampLane(r.x) && !brake ? 47
+      : before>=mill.lip ? 31 : before<crossing.bank ? 22 : 14;
+    if(!flight)r.speed+=clamp(limit-r.speed,(brake?-63:-32)*STEP,(limit===47?36:26)*STEP);
+  } else r.speed += clamp((r.detour ? 35 : targetSpeed * (route ? .73 : 1)) - r.speed, -36 * STEP, (r.pulse > 0 ? 49 : 26) * STEP);
   if (r.detour > 0) {
     r.detour+=r.speed*STEP;
     if (r.detour>=circumference) {
@@ -290,8 +304,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   const catching = r.turnDir * steer > 0.55;
   const normalGrip = catching ? mix(15, 10, ice) : r.classic ? 10 : mix(reversing ? 13 : 8.4, reversing ? 8 : 4.6, ice);
   const grip = p ? traction(r,p,normalGrip) : normalGrip;
-  const lateral = r.air ? 13 : p && r.ford ? 14.5 : 19;
-  r.vx = mix(r.vx, r.edge * lateral + edgePull, STEP * (r.air ? 5 : grip));
+  const lateral = r.air ? 13 : approach ? Math.min(16,r.speed*.72) : p && r.ford ? 14.5 : 19;
+  if(flight)r.vx+=r.edge*STEP*3.6;
+  else if(approach && !r.speed)r.vx=0;
+  else r.vx = mix(r.vx, r.edge * lateral + edgePull, STEP * (r.air ? 5 : grip));
   r.x += r.vx * STEP;
   // Reward actual sideways travel, never a tap or passive slide.
   if (catching && (r.x - r.turnX) * r.turnDir >= 1.5 && r.vx * r.turnDir > 6) {
@@ -307,10 +323,10 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   if (r.detour) {
     r.x=clamp(r.x,-6.8,6.8);
     r.x*=1-STEP*12*ease(circumference-36,circumference-4,r.detour);
-  } else if (p && r.z>r.end-100) {
+  } else if (!r.millGround && p && r.z>r.end-100) {
     // Both the return loop and the contact posts start on this tangent.
     r.x*=1-STEP*12*ease(r.end-100,r.end-68,r.z);
-  } else if (!r.sprint && r.z > r.end - 62) {
+  } else if (!r.millGround && !r.sprint && r.z > r.end - 62) {
     r.x *= 1 - STEP * 15 * ease(r.end - 62, r.end - 10, r.z);
   }
   if (before < fork.decision && r.z >= fork.decision) {
@@ -337,7 +353,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
     r.x = allowed;
   }
 
-  if (p && route) {
+  if (p && route && !r.millGround) {
     const sample = Math.min(mill.lip,r.z);
     const frozen = route.ice && sample <= freezeFront(r.time-route.iceTime);
     const inside = r.z >= mill.start && before < mill.lip;
@@ -353,7 +369,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
   }
   for (const lip of p ? p.ramps : jumps) {
     if (before >= lip || r.z < lip) continue;
-    if (p && lip === p.yard.gate) continue;
+    if (p && (lip === p.yard.gate || (r.millGround && lip===mill.lip))) continue;
     if (p && lip === mill.lip ? r.onIce : Math.abs(r.x - line(lip)) <= rampHalfWidth) {
       if (p) r.launchY = surface(p,lip,r.x,false,false,r.onIce);
       r.lip = lip;
@@ -365,7 +381,7 @@ export function tick(r: Race, steer: number, effect: (id: Effect) => void,
       effect('jump');
     }
   }
-  if (r.air) {
+  if (r.air && !flight) {
     r.air += STEP;
     r.spin = Math.min(r.flips, r.spin + STEP * 1.95);
     if (r.z >= r.lip + r.jumpLength) {

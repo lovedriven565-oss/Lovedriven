@@ -27,6 +27,13 @@ npm run test:render -- --wide
 ffmpeg -framerate 15 -i /tmp/sanki/standard-fast/%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart fast.mp4
 ```
 
+## Переправа
+
+- `npm run test:crossing` входит в `check:beacon`. Проверяет движение прямо, ошибочные действия, возврат, все способы переправы и синхронизацию ролей.
+- `npm run test:adventure` запускает портретные проверки из общего набора Playwright, включая два окна и отмену касания.
+- `npm run test:render -- --adventure` и `npm run test:render -- --adventure --wide` ограничивают замер тремя линиями прототипа. Без фильтра также проверяются обе дистанции заказа.
+- Для короткой записи в пустой папке выполните `SANKI_CAPTURE=/tmp/sanki npm run test:adventure -- -g 'charged bend'`. Кадры для ffmpeg появятся в `/tmp/sanki/adventure`. Частота 15 кадров/с, разрешение 390 × 800. В запись входят повтор и второй способ пересечь реку.
+
 ## Сервер и данные
 
 Вариант с единым доменом запускается через `NODE_ENV=production npm start`. Записи Node размещать на постоянном томе вне `dist`. Файловое хранилище рассчитано на один процесс. Для нескольких реплик используйте основной Worker и Durable Objects. `TELEGRAM_BOT_TOKEN` хранится только как серверный секрет. `ALLOW_UNVERIFIED_CLIENTS` в рабочей среде выключен. Для локального теста ниже используется вымышленный ключ.

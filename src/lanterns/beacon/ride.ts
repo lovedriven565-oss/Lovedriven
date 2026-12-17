@@ -10,6 +10,7 @@ export function boardwalk(mark:number,x:number){
 }
 
 export function boards(r:Race,p:Route) {
+  if(r.millGround==='logs')return 1;
   if(r.detour || r.upper || (r.high && r.z>=p.fork.deck))return 1;
   return boardwalk(p.survey(r.z),r.x);
 }

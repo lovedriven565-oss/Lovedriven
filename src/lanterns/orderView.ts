@@ -1,7 +1,8 @@
 import { signalView } from './beacon/signalView';
 import { hazardView } from './beacon/hazardView';
 import { glacier } from './beacon/glacier';
-import { coastline } from './beacon/coast';
+import { crossingView, type Pins } from './beacon/crossingView';
+import { coastline, startHeadland } from './beacon/coast';
 import { canyon } from './beacon/canyon';
 import { sawmill } from './beacon/yard';
 import { rigging } from './beacon/rigging';
@@ -18,30 +19,48 @@ import { cargo } from './beacon/cargo';
 import { runnerTracks } from './beacon/runners';
 import { pathX, snow } from './beacon/surface';
 
-export function decorateOrder(current: () => Order) {
+export function decorateOrder(current: () => Order,pins?:Pins) {
   return async (scene:T.Scene, sled:T.Group) => {
     const p=routes[current().variant];
     const light=alpineLight(scene);
-    const models=await loadModels(light).catch(error=>{
+    const adventure=!!current().crossing;
+    const models=await loadModels(light,adventure).catch(error=>{
       light.dispose();
       throw error;
     });
-    const town=valley(scene,p,models,light);
-    const stream=creek(scene,p,light);
-    const mill=waterMill(scene,p,models);
-    const road=buildRoad(scene,p,light);
-    const drawRigging=rigging(scene,sled,p,models);
-    const drawSawmill=sawmill(scene,p,models,light);
-    const drawCanyon=canyon(scene,p,models,light);
-    const drawCoastline=coastline(scene,p,models,light);
-    const drawGlacier=glacier(scene,p,models,light);
-    const signals=signalView(scene,p,light,models);
-    const shelter=p.fork.merge+22;
-    const kit=models.place(scene,'repair',pathX(p,shelter,-12.7),snow(p,shelter,-11)+1.08,shelter,3.8,Math.PI-.46);
-    const hazards=hazardView(scene,sled,p,light);
+    const town=valley(scene,p,models,light,adventure);
+    const stream=creek(scene,p,light,adventure);
+    const mill=waterMill(scene,p,models,adventure);
+    const road=buildRoad(scene,p,light,adventure);
+    function downstream(){
+      const drawRigging=rigging(scene,sled,p,models);
+      const drawSawmill=sawmill(scene,p,models,light);
+      const drawCanyon=canyon(scene,p,models,light);
+      const drawCoastline=coastline(scene,p,models,light);
+      const drawGlacier=glacier(scene,p,models,light);
+      const signals=signalView(scene,p,light,models);
+      const shelter=p.fork.merge+22;
+      const kit=models.place(scene,'repair',pathX(p,shelter,-12.7),snow(p,shelter,-11)+1.08,shelter,3.8,Math.PI-.46);
+      const hazards=hazardView(scene,sled,p,light);
+      return (o:Order,reduced:boolean)=>{
+        const z=o.race.z;
+        drawRigging(o,reduced);
+        drawSawmill(o,reduced);
+        drawCanyon(o,reduced);
+        drawCoastline(o,reduced);
+        drawGlacier(o,reduced);
+        hazards(o,reduced);
+        kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
+        signals(o,reduced);
+      };
+    }
+    const drawCrossing=adventure?crossingView(scene,sled,p,models,light,pins):null;
+    const headland=adventure?startHeadland(scene,models,light):null;
+    const rest=adventure?null:downstream();
     const generator=cargo(scene,sled,models,p);
     const tracks=runnerTracks(scene,p);
     return {
+      crossing:()=>current().crossing,
       motion:()=>current().ride,
       landingAge:()=>current().race.time-current().landedAt,
       aimForBridge() {
@@ -57,14 +76,9 @@ export function decorateOrder(current: () => Order) {
         stream.update(o,reduced);
         mill(o,reduced);
         road(o);
-        drawRigging(o,reduced);
-        drawSawmill(o,reduced);
-        drawCanyon(o,reduced);
-        drawCoastline(o,reduced);
-        drawGlacier(o,reduced);
-        hazards(o,reduced);
-        kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
-        signals(o,reduced);
+        headland?.(z);
+        drawCrossing?.(o,camera);
+        rest?.(o,reduced);
         generator(o,reduced);
         tracks(o);
       },

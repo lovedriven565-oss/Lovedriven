@@ -17,8 +17,11 @@ import { createJournal } from './beacon/logbook';
 import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
+import { emptyBook } from '../services/beaconLedger';
+import { MillHud, MillPause, MillReport } from './beacon/MillAdventure';
 import './trail.css';
 import './delivery.css';
+import './beacon/millAdventure.css';
 
 function classic(){
   const url=new URL(location.pathname,location.origin);
@@ -29,9 +32,10 @@ function classic(){
 const query = new URLSearchParams(location.search);
 const room = query.get('localCrew');
 const navigatorSeat = !!room && query.get('seat') === 'nav';
+const campaign=()=>location.assign(location.pathname);
 
-export function Delivery() {
-  const [variant,setVariant]=useState<Variant>(query.get('route')==='long'?'long':'standard');
+export function Delivery({adventure=false}:{adventure?:boolean}) {
+  const [variant,setVariant]=useState<Variant>(!adventure && query.get('route')==='long'?'long':'standard');
   function choose(v:Variant) {
     const url=new URL(location.href);
     if(v==='long') url.searchParams.set('route',v);
@@ -40,21 +44,21 @@ export function Delivery() {
     setVariant(v);
   }
   useEffect(()=>{
-    document.title='Санки · Генератор для маяка';
+    document.title=adventure?'Санки · Переправа у мельницы':'Санки · Генератор для маяка';
     initTelegramApp();
     sound.setMuted(readMuted());
   },[]);
-  return <Descent key={variant} variant={variant} choose={choose}/>;
+  return <Descent key={variant} variant={variant} choose={choose} adventure={adventure}/>;
 }
 
-function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
+function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=>void;adventure:boolean}) {
   const route=routes[variant];
   const canvas = useRef<HTMLCanvasElement>(null);
   const link = useRef<CrewPort | null>(null);
-  const [order] = useState(() => new OrderSession(variant));
+  const [order] = useState(() => new OrderSession(variant,adventure,!!room));
   const [pad]=useState(()=>controls(
     ()=>order.current,navigatorSeat?'navigator':room?'pilot':'solo',
-    (held,pressed,cancel)=>link.current?.postMessage(order.command(held,pressed,cancel))
+    (held,pressed,cancel,hook)=>link.current?.postMessage(order.command(held,pressed,cancel,hook))
   ));
   const {input,clear,press,release,pointerEnd,move,steer}=pad;
   const [meter]=useState(()=>query.get('stats')==='1'?new RideMeter():null);
@@ -63,7 +67,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   const [error,setError] = useState(false);
   const [contextLost,setContextLost] = useState(false);
   const [muted,setMuted] = useState(readMuted);
-  const [record]=useState(()=>createJournal(variant));
+  const [record]=useState(()=>adventure?null:createJournal(variant));
+  const [pins]=useState(()=>({lever:{x:0,y:0},water:{x:0,y:0},winch:{x:0,y:0}}));
   const [,refresh] = useState(0);
   const o = order.current;
   const r = o.race;
@@ -91,12 +96,19 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
   function play(reset:boolean) {
     clear();
     if (reset) {
-      order.start(record.book.runs,Date.now());
-      record.reset();
+      order.start(record?.book.runs??0,Date.now());
+      record?.reset();
       meter?.reset();
     } else if(!order.resume())return;
     sound.unlock();
     sound.resume();
+    refresh(n=>n+1);
+  }
+  function retryBank(){
+    if(navigatorSeat || !order.retryBank(Date.now()))return;
+    clear();
+    sound.resume();
+    link.current?.postMessage(order.snapshot());
     refresh(n=>n+1);
   }
   function pause() {
@@ -108,17 +120,18 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     refresh(n=>n+1);
   }
   function toMenu() {
+    if(adventure)return campaign();
     if(room)return classic();
     clear();
     setQueued(false);
-    order.reset(record.book.runs,Date.now());
-    record.reset();
+    order.reset(record!.book.runs,Date.now());
+    record!.reset();
     meter?.reset();
     sound.suspend();
     refresh(n=>n+1);
   }
   useEffect(()=>{
-    if (room) return;
+    if (room || !record) return;
     return record.subscribe(()=>refresh(n=>n+1));
   }, [record]);
   useEffect(()=>{
@@ -151,13 +164,18 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       if(phase==='run') pause();
       else if(phase==='paused') play(false);
       else if(phase==='result') toMenu();
-      else if(phase==='ready') classic();
+      else if(phase==='ready') adventure?campaign():classic();
     };
     const down = (e:KeyboardEvent) => {
-      if(suspended || e.repeat || (navigatorSeat && e.code!=='Space')) return;
+      if(suspended || e.repeat || (navigatorSeat && !adventure && e.code!=='Space')) return;
+      if(navigatorSeat && e.code==='Escape')return clear();
       if(e.code==='Escape' && order.current.race.phase==='paused') return play(false);
       if(order.current.race.phase!=='run') return;
       if(e.code==='Escape') return pause();
+      if(adventure && pad.millKey(e.code)){
+        e.preventDefault();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         press();
@@ -166,11 +184,12 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     };
     const up = (e:KeyboardEvent) => {
       input.keys.delete(e.code);
-      if (e.code === 'Space' && input.pointer===null) release();
+      if (input.pointer===null && !input.braced && (e.code==='Space' && !input.winding || e.code==='KeyC' && input.winding)) release();
     };
     const loseFocus=()=>{
       // Two visible local windows can share one keyboard. Release steering
       // on focus change. A hidden pilot still pauses through visibilitychange.
+      if(input.braced && !document.hidden)return;
       if(room && !navigatorSeat && !document.hidden) clear();
       else pause();
     };
@@ -182,7 +201,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       sound.setBackgrounded(document.hidden);
       last=0;
     }
-    const channel = link.current = room ? localCrew(room,variant) : null;
+    const channel = link.current = room ? localCrew(room,variant,adventure) : null;
     const disconnect=channel?connectCrew(channel,order,navigatorSeat,pad):null;
     let lastSync=0, lastFrame=-1;
     let lastPhase: typeof r.phase | undefined;
@@ -203,9 +222,9 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         while (debt >= STEP) {
           const direction=steer();
           const generation=current.attempt;
-          order.step(direction,channel?null:input,effect);
+          order.step(direction,channel && !adventure?null:input,effect);
           if(generation!==current.attempt) clear();
-          if (!room && current.lit && !record.result) record.finish(current);
+          if (record && !room && current.lit && !record.result) record.finish(current);
           debt -= STEP;
         }
         runners(current);
@@ -236,7 +255,7 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
     // Three.js arrives. Warm the first frame just once behind the poster.
     Promise.all([import('./scene'),import('./orderView')]).then(async ([{buildScene},{decorateOrder}])=>{
       if(!active)return;
-      const value=await buildScene(surface,decorateOrder(()=>order.current));
+      const value=await buildScene(surface,decorateOrder(()=>order.current,pins));
       if (!active) return value.dispose();
       scene = value;
       draw(performance.now());
@@ -283,14 +302,14 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       window.removeEventListener('pagehide',pause);
       document.removeEventListener('visibilitychange',background);
     };
-  },[order,input,variant,record,meter,steer,pointerEnd,pad]);
-  const exit = <button className="lt-other" onClick={toMenu}>{room?'Выйти из экипажа':'К выбору маршрута'}</button>;
+  },[order,input,variant,record,meter,steer,pointerEnd,pad,adventure,pins]);
+  const exit = <button className="lt-other" onClick={toMenu}>{adventure?'К заказу на маяк':room?'Выйти из экипажа':'К выбору маршрута'}</button>;
   const audio=<button aria-label={muted?'Включить звук':'Выключить звук'} onClick={()=>{
     mute(!muted);
     setMuted(!muted);
   }}>{muted?<VolumeX/>:<Volume2/>}</button>;
   const phase=route.stages.find(s=>r.z<s.end) ?? route.stages[route.stages.length-1];
-  return <main className={'lt delivery lt-'+r.phase}>
+  return <main className={'lt delivery lt-'+r.phase+(adventure?' mill-adventure':'')}>
     <canvas ref={canvas} onPointerDown={e=>{
       if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -302,15 +321,15 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       <p>Восстанавливаем графику. Если экран не вернётся, перезагрузи игру.</p>
       <button className="lt-other" onClick={()=>location.reload()}>Перезагрузить игру</button>
     </section></div>}
-    {!contextLost && r.phase==='ready' && <Dispatch variant={variant} choose={choose} book={record.book}
+    {!contextLost && r.phase==='ready' && <Dispatch variant={variant} adventure={adventure} choose={choose} book={record?.book??emptyBook(variant)}
       crew={!!room} navigatorSeat={navigatorSeat} queued={queued}
-      error={error} start={begin} audio={audio} exit={classic}/>}
+      error={error} start={begin} audio={audio} exit={adventure?campaign:classic}/>}
     {!contextLost && r.phase==='run' && <>
       {impact<.56 && <div className="bruise" style={{opacity:1-impact/.56}}/>}
-      {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,o.fall*1.6)}}/>}
+      {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,adventure?Math.max(0,o.fall-.45):o.fall*1.6)}}/>}
       <section className="lt-status">
         <div className="sparks"><Zap size={18} fill="currentColor"/>{[1,2,3].map(n=><i key={n} className={o.energy>=n*COST?'on':''}/>)}<b>{o.energy}</b></div>
-        <div>{Math.ceil(remaining(r))} м · {r.time.toFixed(1)} с</div>
+        <div>{Math.ceil(remaining(r))} м · {adventure?'№ '+(o.attempt+1):r.time.toFixed(1)+' с'}</div>
         {o.energyDelta!==0 && r.time-o.energyAt<1.12 &&
           <span key={o.energyAt} className={o.energyDelta>0?'spark-change':'spark-change spent'}>
             {o.energyDelta>0?'+'+o.energyDelta:'−'+Math.abs(o.energyDelta)}
@@ -324,7 +343,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         {safe && !o.hazards.protected?'Держи линию':hint}
         {hazard && <i style={{transform:'scaleX('+clamp((hazard.z-r.z)/(hazard.z-hazard.start),0,1)+')'}}/>}
       </div>}
-      <div className={'lt-velocity'+(o.integrity<=35?' critical':'')}><Package size={18}/> {o.integrity}% <span>{phase.name}</span></div>
+      {adventure?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
+        <div className={'lt-velocity'+(o.integrity<=35?' critical':'')}><Package size={18}/> {o.integrity}% <span>{phase.name}</span></div>}
       {t && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')}
         disabled={!rope && o.energy<COST}
         onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press(e.pointerId)}}
@@ -333,7 +353,10 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
       </button>}
     </>}
     {!contextLost && (r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
-      {r.phase==='result' && o.lit?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
+      {adventure && r.phase==='result'?<MillReport o={o}/>:
+        r.phase==='result' && o.lit && record?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
+        adventure && !navigatorSeat?<><MillPause crew={!!room}/>
+          <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
         navigatorSeat?<h2>{lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <div className="receipt-head">{phase.name} · {Math.ceil(remaining(r))} м до цели</div>
         <h2>Пауза</h2>
@@ -351,7 +374,8 @@ function Descent({variant,choose}:{variant:Variant;choose:(v:Variant)=>void}) {
         Пик {meter.worst.toFixed()} мс на {meter.peakAt.toFixed()} м<br/>
         До {meter.triangles} треугольников · {meter.calls} вызовов
       </p>}
-      {!navigatorSeat && <button className={r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>Ещё раз</button>}
+      {adventure && o.saved && !navigatorSeat && <button className={r.phase==='result'?'lt-primary':'lt-other'} onClick={retryBank}>Снова с берега</button>}
+      {!navigatorSeat && <button className={!adventure && r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>{adventure?'Со старта':'Ещё раз'}</button>}
       {exit}
       </div>
     </section></div>}

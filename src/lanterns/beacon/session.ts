@@ -1,10 +1,12 @@
 import { clamp, STEP } from '../course';
 import { advance, newOrder, target, type Order } from '../order';
 import type { Effect } from '../race';
-import { repair } from './checkpoint';
+import { repair, returnToBank } from './checkpoint';
+import { reachableHook } from './crossing';
+import type { MillInput, MillTarget } from './mechanisms';
 import type { Variant } from './profile';
 
-type Action = { held:boolean; pressed:ReturnType<typeof target> };
+type Action = { held:boolean; pressed:ReturnType<typeof target>; hook?:MillTarget|null };
 export type CrewCommand = Action & {
   type:'input'; epoch:number; attempt:number; seq:number; frame:number;
   hazard:number; cancel:boolean;
@@ -27,14 +29,20 @@ export class OrderSession {
   private lastInput=-1;
   private remote=idle();
 
-  constructor(variant:Variant) {
-    this.current=newOrder(variant);
+  constructor(variant:Variant,readonly adventure=false,readonly paired=false) {
+    this.current=newOrder(variant,0,adventure);
   }
 
   private clearRemote() {
     this.lastInput=-1;
     this.remote=idle();
     this.current.rope=false;
+    const c=this.current.crossing;
+    if(c){
+      c.hook=null;
+      c.tension=0;
+      c.crank=0;
+    }
   }
 
   private invalidate(now:number) {
@@ -44,13 +52,21 @@ export class OrderSession {
   }
 
   reset(deliveries:number,now:number) {
-    this.current=newOrder(this.current.variant,deliveries);
+    const discoveries=this.current.crossing?.discoveries;
+    this.current=newOrder(this.current.variant,deliveries,this.adventure);
+    if(this.current.crossing)this.current.crossing.discoveries=discoveries??0;
     this.invalidate(now);
   }
 
   start(deliveries:number,now:number) {
     this.reset(deliveries,now);
     this.current.race.phase='run';
+  }
+
+  retryBank(now:number) {
+    if(!returnToBank(this.current))return false;
+    this.invalidate(now);
+    return true;
   }
 
   pause(now:number) {
@@ -69,10 +85,10 @@ export class OrderSession {
     return true;
   }
 
-  command(held:boolean,pressed:Action['pressed'],cancel=false):CrewCommand {
+  command(held:boolean,pressed:Action['pressed'],cancel=false,hook?:MillTarget|null):CrewCommand {
     const o=this.current;
     return {type:'input',epoch:this.epoch,attempt:o.attempt,frame:o.frame,seq:++this.sequence,
-      hazard:o.hazards.next,held,pressed,cancel};
+      hazard:o.hazards.next,held,pressed,cancel,...(hook?{hook}:{})};
   }
 
   receive(input:CrewCommand) {
@@ -85,12 +101,16 @@ export class OrderSession {
       // A shield addressed to one avalanche may never protect against the next.
       if(o.frame-input.frame>commandAge || input.cancel ||
          (input.pressed==='shield' && input.hazard!==o.hazards.next))return false;
-      if(input.pressed!==null){
+      if(input.hook!=null){
+        if(!this.paired || input.pressed!==null || !reachableHook(o,input.hook))return false;
+        this.remote.hook=input.hook;
+      } else if(input.pressed!==null){
         if(input.pressed!==target(o))return false;
         this.remote.pressed=input.pressed;
       } else if(!this.remote.held)return false; // a keepalive cannot start a hold
     } else {
-      if(input.pressed!==null)return false;
+      if(input.pressed!==null || input.hook!=null)return false;
+      this.remote.hook=null;
       // Preserve a fast tap until its next step. A cancellation discards it.
       if(input.cancel || this.remote.pressed==='pine' || this.remote.pressed==='ring')
         this.remote.pressed=null;
@@ -101,12 +121,19 @@ export class OrderSession {
     return true;
   }
 
-  step(steer:number,local:Action|null,effect:(id:Effect)=>void) {
+  step(steer:number,local:(Action & MillInput)|null,effect:(id:Effect)=>void) {
     const o=this.current;
-    if(!local && this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
+    if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
     const action=local ?? this.remote;
     const generation=o.attempt;
-    advance(o,Number.isFinite(steer)?clamp(steer,-1,1):0,action.held,action.pressed,effect);
+    // At the mill the pilot keeps steering, brake and generator. The
+    // navigator supplies a live tether in place of the solo fox's latch.
+    const tools=this.adventure && this.paired?{
+      hook:this.remote.hook, winding:local?.winding,
+      command:local?.command==='fox'?null:local?.command,
+    }:local;
+    advance(o,Number.isFinite(steer)?clamp(steer,-1,1):0,action.held,action.pressed,effect,generation,tools??undefined);
+    if(local?.command)local.command=null;
     action.pressed=null;
     if(generation!==o.attempt || o.race.phase!=='run')this.clearRemote();
   }
@@ -121,7 +148,8 @@ export class OrderSession {
     if(snapshot?.type!=='snapshot' || !Number.isSafeInteger(snapshot.epoch) ||
        !Number.isSafeInteger(snapshot.revision) || !Number.isSafeInteger(snapshot.ack) ||
        snapshot.epoch<this.epoch || (snapshot.epoch===this.epoch && snapshot.revision<=this.revision) ||
-       snapshot.order?.variant!==this.current.variant || !snapshot.order.race)return false;
+       snapshot.order?.variant!==this.current.variant || !snapshot.order.race ||
+       !!snapshot.order.crossing!==this.adventure)return false;
     const reset=snapshot.epoch!==this.epoch || snapshot.order.attempt!==this.current.attempt;
     this.sequence=reset?snapshot.ack:Math.max(this.sequence,snapshot.ack);
     this.epoch=snapshot.epoch;

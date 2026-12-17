@@ -3,7 +3,7 @@ import * as T from 'three';
 import type { Models } from './beacon/models';
 import { windowLights } from './beacon/glow';
 import { mill, type Route } from './beacon/profile';
-import { grade, pathX } from './beacon/surface';
+import { crossing, grade, pathX } from './beacon/surface';
 import type { Order } from './order';
 import { millState } from './beacon/mechanisms';
 
@@ -58,7 +58,7 @@ function millRun(flume:T.Group) {
   };
 }
 
-export function waterMill(scene:T.Scene,p:Route,models:Models) {
+export function waterMill(scene:T.Scene,p:Route,models:Models,adventure=false) {
   const group=new T.Group();
   scene.add(group);
   const z=mill.wheel, y=grade(p,z);
@@ -76,14 +76,14 @@ export function waterMill(scene:T.Scene,p:Route,models:Models) {
   }
   windows.push([axle.x-2,axle.y+4,axle.z-3,16,.065]);
   windowLights(group,windows);
-  for(const [offset,x,s] of [[-32,16.9,6.1],[15,15.4,7.9]]) {
+  if(!adventure)for(const [offset,x,s] of [[-32,16.9,6.1],[15,15.4,7.9]]) {
     models.place(group,'rocks',pathX(p,z+offset,x),grade(p,z+offset)+s*.125,z+offset,s,offset*.13);
   }
   const markers=new Craft();
   // The headrace and its steel guides remain outside the playable edge.
-  const gateZ=z-4, gateY=grade(p,gateZ), gateX=pathX(p,gateZ,14.55);
+  const gateZ=adventure?crossing.leverZ+3:z-4, gateY=grade(p,gateZ), gateX=pathX(p,gateZ,14.55);
   const door=models.place(group,'sluice',gateX,gateY+4.1,gateZ,4.92,Math.PI+.32);
-  const winch=models.place(group,'winch',gateX-.38,gateY+8.14,gateZ-.16,3.6,Math.PI+.32);
+  const winch=adventure?null:models.place(group,'winch',gateX-.38,gateY+8.14,gateZ-.16,3.6,Math.PI+.32);
   const flume=models.place(group,'chute',gateX+1.52,gateY+.78,gateZ-7.22,15.2,Math.PI-.21);
   flume.rotation.x=-.082;
   const stream=millRun(flume);
@@ -97,9 +97,9 @@ export function waterMill(scene:T.Scene,p:Route,models:Models) {
   const cable=new T.Mesh(new T.CylinderGeometry(.064,.064,1,6),new T.MeshBasicMaterial({color:0xb1895f}));
   group.add(cable);
   const signalZ=mill.start+6;
-  models.place(group,'signal',pathX(p,signalZ,11.93),grade(p,signalZ)+3.79,signalZ,8.05,Math.PI+.56);
+  if(!adventure)models.place(group,'signal',pathX(p,signalZ,11.93),grade(p,signalZ)+3.79,signalZ,8.05,Math.PI+.56);
   let drum:T.Object3D|undefined;
-  for(const dz of [6,29,55]){
+  if(!adventure)for(const dz of [6,29,55]){
     const at=mill.start+dz;
     for(const side of [-1,1]){
       const x=pathX(p,at,-6.57+3.18*side),base=grade(p,at)-.83;
@@ -115,14 +115,15 @@ export function waterMill(scene:T.Scene,p:Route,models:Models) {
     group.visible=r.z>z-191 && r.z<z+39;
     if(!group.visible)return;
     const {closed,wheel:angle,lamps}=millState(order);
-    const drop=reduced?Number(order.ice):closed;
+    const drop=reduced && !adventure?Number(order.ice):closed;
     stream(reduced?0:r.time,drop);
     wheel.rotation.x=reduced?0:angle;
     door.position.y=gateY+4.1-3.04*drop;
     cable.visible=door.children.length>0;
-    cable.scale.y=gateY+8.17-door.position.y-2.14;
-    cable.position.set(gateX,gateY+8.17-cable.scale.y*.5,gateZ-.14);
-    drum??=winch.getObjectByName('drum');
+    const pulley=gateY+(adventure?6.78:8.17);
+    cable.scale.y=pulley-door.position.y-2.14;
+    cable.position.set(gateX,pulley-cable.scale.y*.5,gateZ-.14);
+    drum??=winch?.getObjectByName('drum');
     if(drum)drum.rotation.x=drop*4.5;
     for(const key of ['signal','lenses'] as const){
       const paint=models.materials.get(key);

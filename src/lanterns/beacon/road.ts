@@ -3,7 +3,7 @@ import { blueIce, clamp, ease, mix, windowAt } from '../course';
 import type { Order } from '../order';
 import { atmosphere, type Light } from './light';
 import { mill, type Route } from './profile';
-import { pathX, snow, split, surface } from './surface';
+import { crossing, pathX, rampHeight, snow, split, surface } from './surface';
 import { boardwalk } from './ride';
 
 function snowMaterial(light:Light) {
@@ -166,9 +166,15 @@ export function flank(p:Route,z:number,side:number,d:number) {
     (42*ravine+9*port+4*stream+14*bay)*ease(0,5,d)-ease(26,78,d)*24;
 }
 
-function section(p:Route,a:number,b:number) {
+function section(p:Route,a:number,b:number,adventure:boolean) {
   const strip=new Strip();
   const zs=new Set<number>([b]);
+  if(adventure && mill.start>a && mill.start<b){
+    zs.add(mill.start);
+    zs.add(mill.start+.04);
+    zs.add(mill.lip-.04);
+    zs.add(mill.lip);
+  }
   for(let z=a;z<b;z+=3) zs.add(z);
   for(const lip of p.ramps) {
     if (lip<a || lip>b || lip===mill.lip || lip===p.yard.gate) continue;
@@ -182,7 +188,7 @@ function section(p:Route,a:number,b:number) {
     const left=bankEdge(p,z,-1);
     const mark=p.survey(z);
     const line=p.runnerLine(z,true,false);
-    const guideFade=1-windowAt(z,mill.start-18,mill.lip+60,14);
+    const guideFade=1-windowAt(z,adventure?crossing.bank-22:mill.start-18,mill.lip+60,14);
     const reward=p.bank(z)?.reward;
     const yard=z>=p.bends[1].end && z<p.yard.merge;
     const warning=p.hazards.some(h=>z>=h.z-52 && z<=h.z+5) || p.signals.some(s=>z>=s.z-75 && z<=s.z+8);
@@ -192,9 +198,19 @@ function section(p:Route,a:number,b:number) {
       const j=i-bank.length;
       const side=j<0?-1:1;
       const d=j<0?bank[-j-1]:j>lanes?bank[j-lanes-1]:0;
-      const x=d?bankEdge(p,z,side)+side*d:mix(left,11,j/lanes);
-      const cut=windowAt(z,mill.start-5,mill.lip+13,6);
-      const y=d?flank(p,z,side,d):surface(p,z,x)-cut*.42;
+      let x=d?bankEdge(p,z,side)+side*d:mix(left,11,j/lanes);
+      // Reuse lane vertices for the two lips of the packed shoulder.
+      // Cut away the river bed *between* the banks, up to the exact
+      // beginning of the deck. The old ford has a submerged transition.
+      if(adventure && z>=crossing.rampStart-3 && z<=mill.start+.04){
+        if(j===1)x=crossing.rampX-crossing.rampHalf;
+        if(j===2)x=crossing.rampX;
+        if(j===3)x=crossing.rampX+crossing.rampHalf;
+        if(j===4)x=crossing.rampX+crossing.rampHalf+.46;
+      }
+      const cut=adventure?Number(z>mill.start && z<mill.lip):windowAt(z,mill.start-5,mill.lip+13,6);
+      const rise=adventure && z<=mill.start?rampHeight(z,x):0;
+      const y=d?flank(p,z,side,d):surface(p,z,x)+rise-cut*.42;
       const pool=Math.exp(-((Math.abs(x)-10)**2+dz**2)/21);
       const stone=d?Math.max(side<0?split(p,z):0,ease(1,13,d)*windowAt(mark,1570,2670,145)):0;
       strip.positions.push(pathX(p,z,x),y,z);
@@ -225,12 +241,12 @@ function section(p:Route,a:number,b:number) {
   return strip.finish();
 }
 
-export function buildRoad(scene:T.Scene,p:Route,light:Light) {
+export function buildRoad(scene:T.Scene,p:Route,light:Light,adventure=false) {
   const material=snowMaterial(light);
   const sections:{mesh:T.Mesh;crop:(back:number,front:number)=>boolean}[]=[];
   const span=90;
-  for(let a=-span;a<p.end+180;a+=span) {
-    const {geometry,crop}=section(p,a,a+span);
+  for(let a=-span;a<(adventure?crossing.finish:p.end)+180;a+=span) {
+    const {geometry,crop}=section(p,a,a+span,adventure);
     const mesh=new T.Mesh(geometry,material);
     sections.push({mesh,crop});
     scene.add(mesh);
@@ -238,7 +254,7 @@ export function buildRoad(scene:T.Scene,p:Route,light:Light) {
   return (o:Order)=>{
     const {z,upper}=o.race;
     material.uniforms.upper.value=(z<p.yard.split?o.mill:upper)?1:0;
-    const back=z-(o.race.detour?112:19),front=z+(o.race.detour?158:204);
+    const back=z-(o.race.detour?112:adventure?28:19),front=z+(o.race.detour?158:204);
     sections.forEach(({mesh,crop},i)=>{
       mesh.visible=(i-1)*span<front && i*span>back && crop(back,front);
     });

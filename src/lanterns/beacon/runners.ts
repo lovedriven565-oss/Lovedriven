@@ -3,7 +3,7 @@ import { clamp, mix } from '../course';
 import type { Order } from '../order';
 import type { Route } from './profile';
 import { contact } from './ride';
-import { pathX, surface } from './surface';
+import { crossingSurface, pathX, surface } from './surface';
 
 // The gold course line is advice. These two narrow tracks show where the
 // runners actually went. Distance sampling survives variable frame rates.
@@ -81,7 +81,7 @@ export function runnerTracks(scene:T.Scene,p:Route){
       const wake=wet?.082*i:0;
       for(let j=0;j<4;j++){
         const toe=under+(j<2?1:-1)*(.51+wake)+(j%2?1:-1)*(.136+wake*.26);
-        const y=surface(p,mark,toe,r.high,r.upper,r.onIce)+(wet?.062:.073);
+        const y=(r.millGround?crossingSurface(p,mark,toe,r.millGround):surface(p,mark,toe,r.high,r.upper,r.onIce))+(wet?.062:.073);
         position.setXYZ(i*4+j,pathX(p,mark,toe,r.high),y,mark);
       }
     }

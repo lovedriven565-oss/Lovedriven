@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import type { Survey } from '../tests/render/survey.ts';
+import { passages } from '../src/lanterns/beacon/crossing.ts';
 
 const executablePath=process.env.SANKI_CHROMIUM || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
 const hz=Number(process.env.SANKI_HZ??12);
@@ -21,13 +22,16 @@ try {
     ...(process.env.SANKI_ANGLE==='gl-egl'?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']:[])]});
   try {
     for(const variant of ['standard','long'] as const) {
-      for(const line of ['fast','ford'] as const) {
+      for(const line of ['fast','ford',...passages] as const) {
+        const adventure=line!=='fast' && line!=='ford';
+        if(adventure && variant==='long')continue;
+        if(process.argv.includes('--adventure') && !adventure)continue;
         if(process.env.SANKI_ROUTE && process.env.SANKI_ROUTE!==variant)continue;
         if(process.env.SANKI_LINE && process.env.SANKI_LINE!==line)continue;
         // A small framebuffer of the same aspect ratio has the same frustum and draw calls.
         // This is a geometry budget test. Timing needs actual hardware.
         const page=await browser.newPage({viewport,
-          reducedMotion:line==='fast'?'no-preference':'reduce'});
+          reducedMotion:line==='ford'||line==='logs'?'reduce':'no-preference'});
         page.on('pageerror',e=>faults.push(e.message));
         page.on('console',m=>{if(m.type()==='error')faults.push(m.text())});
         const models=new Set<string>();
@@ -39,7 +43,7 @@ try {
         const result=await page.evaluate(args=>window.survey(...args),[variant,line,hz] as Parameters<Survey>);
         results.push(result);
         console.log(JSON.stringify({...result,viewport}));
-        assert.equal(models.size,23,'All nineteen order models and four original models must load');
+        assert.equal(models.size,adventure?12:23,'Only load the models for the selected route');
         await page.close();
       }
     }
@@ -48,7 +52,12 @@ try {
 assert.ok(results.length>0,'Expected at least one route and line');
 assert.deepEqual(faults,[]);
 for(const r of results) {
-  assert.ok(r.lit && r.integrity===100);
+  assert.ok(r.complete && r.integrity===100);
+  assert.equal(r.lit,!r.passage);
+  if(r.passage){
+    assert.equal(r.passage,r.line);
+    assert.equal(r.attempt,0);
+  }
   assert.equal(r.loop,r.line==='ford');
   assert.equal(r.ice,r.line==='fast');
   assert.equal(r.bridge,r.line==='fast');

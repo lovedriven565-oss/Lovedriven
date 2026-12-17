@@ -18,10 +18,11 @@ export function mute(value:boolean){
 
 export function feedback(o:Order,id:Effect) {
   if(id==='warning'){
-    if(routes[o.variant].hazards[o.hazards.next]?.kind==='ice')sound.playIceCrack();
+    if(o.crossing || routes[o.variant].hazards[o.hazards.next]?.kind==='ice')sound.playIceCrack();
     else sound.playSnowSlide();
   }
   if(id==='bell')sound.playHarbourBell();
+  if(o.crossing && id==='chain')sound.playGate();
   if(id==='splash')sound.playSplash();
   if(id==='spark') sound.playGate(o.signals.correct);
   if(id==='dodge') sound.playCoin(o.hazards.chain);
@@ -47,7 +48,7 @@ export function runners(o:Order) {
   const mark=routes[o.variant].survey(r.z);
   const running=r.phase==='run' && o.integrity>0;
   const wheel=windowAt(mark,724,960,103);
-  const stream=wheel*(r.ford?.98:r.onIce?.49:.71)+.81*windowAt(mark,2150,2340,82);
+  const stream=wheel*(o.crossing?.flow??1)*(r.ford?.98:r.onIce?.49:.71)+.81*windowAt(mark,2150,2340,82);
   const surf=.27*windowAt(mark,3540,3770,74);
   const foam=.46+wheel*.31*Math.sin(r.time*10.64)+.12*Math.sin(r.time*3.35);
   sound.updateWater(running?stream+surf:0,foam);

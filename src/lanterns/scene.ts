@@ -2,7 +2,7 @@ import { courierScarf } from './beacon/scarf';
 import { contact } from './beacon/ride';
 import { loopPose } from './beacon/loop';
 import { routes } from './beacon/profile';
-import { axis, grade as elevation, pathX, snow, surface } from './beacon/surface';
+import { axis, crossing, crossingSurface, grade as elevation, pathX, snow, surface } from './beacon/surface';
 import type { decorateOrder } from './orderView';
 import type { Pose } from './duel';
 import { gateView } from './gateView';
@@ -78,7 +78,7 @@ function snowSpray(scene: THREE.Scene) {
           particles[i*3]=pos.x+cos*dx+sin*dz;
           particles[i*3+2]=pos.z+cos*dz-sin*dx;
         }
-        if (r.air || r.phase !== 'run') particles[i * 3 + 1] -= 100;
+        if (r.air || r.phase !== 'run' || (r.millGround && !r.speed)) particles[i * 3 + 1] -= 100;
       }
     });
     attribute.needsUpdate = true;
@@ -349,6 +349,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
   let roll = 0;
   let clock = 0;
   let cameraY = 0;
+  let overlook = 0;
   let lastZ = -1;
   function render(r: Race, dt: number, lit: boolean, friend?: Pose) {
     clock = stage ? r.time+r.arrival : clock+dt;
@@ -365,12 +366,14 @@ export async function buildScene(canvas: HTMLCanvasElement,
       }
     }
     const { z, x, high } = r;
+    const crossingState=stage?.crossing();
     const profile=r.variant?routes[r.variant]:null;
     const mark=profile?profile.survey(z):z;
     const cx=profile?(at:number)=>axis(profile,at):center;
     const cy=profile?(at:number)=>elevation(profile,at):altitude;
     const trackX=profile?(at:number,dx:number,upper:boolean)=>pathX(profile,at,dx,upper):roadX;
-    const trackY=profile?(at:number,dx:number,upper:boolean)=>surface(profile,at,dx,upper,r.upper,r.onIce):roadY;
+    const trackY=profile?(at:number,dx:number,upper:boolean)=>r.millGround
+      ?crossingSurface(profile,at,dx,r.millGround):surface(profile,at,dx,upper,r.upper,r.onIce):roadY;
     const floor=profile?(at:number,dx:number)=>snow(profile,at,dx):ground;
     const ready = r.phase === 'ready';
     const arrived = r.phase === 'arrival' || r.phase === 'result';
@@ -411,7 +414,8 @@ export async function buildScene(canvas: HTMLCanvasElement,
       ? Math.atan2(trackX(z+3,0,high)-trackX(z-3,0,high),6)
       : Math.atan2(cx(z+3)-cx(z-3),6));
     let slope = Math.atan2(cy(z - 3) - cy(z + 3), 6);
-    if (profile && r.onIce && !r.air) {
+    if (profile && !r.air && (r.onIce || r.millGround==='logs' ||
+        (crossingState && z>crossing.rampStart && z<profile.mill.start))) {
       slope = Math.atan2(trackY(z-1,x,high)-py,1);
     } else if (profile && r.air) {
       slope += .22 * (2*(z-r.lip)/r.jumpLength-1);
@@ -486,10 +490,11 @@ export async function buildScene(canvas: HTMLCanvasElement,
     kiraScarf?.(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
-    const foxVisible = decorate ? z<80 : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
+    const atMill=crossingState && profile && z>crossing.approach && z<crossing.leverZ+12;
+    const foxVisible = decorate ? z<80 || !!atMill : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
     foxBody.visible = foxBlob.visible = foxVisible;
     if (foxVisible) {
-      const moving = !ready && !arrived;
+      const moving = atMill ? (crossingState.foxTravel>0 && crossingState.foxTravel<1) || (!crossingState.fox && r.speed>1) : !ready && !arrived;
       if (moving !== running) {
         running = moving;
         foxMixer.stopAllAction();
@@ -506,6 +511,16 @@ export async function buildScene(canvas: HTMLCanvasElement,
       foxBody.rotation.y = moving ? tangent : 2.28;
       foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
       if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
+      if(atMill) {
+        const u=ease(0,1,crossingState.foxTravel);
+        const foxZ=mix(Math.min(profile.mill.start-2,z+2),crossing.leverZ-2.45,u);
+        const foxX=mix(clamp(x+2.35,-9,9),crossing.leverX+1.56,ease(0,.66,u))+.92*u**6;
+        const leap=reducedMotion.matches?0:Math.sin(Math.PI*u)*1.32;
+        const level=foxZ<profile.mill.start?floor(foxZ,foxX):cy(foxZ)+.95;
+        foxBody.position.set(cx(foxZ)+foxX,level+leap+u**5*.72,foxZ);
+        foxBody.rotation.y=moving?tangent:mix(2.86,1.38,u);
+        foxBody.scale.setScalar((1.38+u*.62)*ease(crossing.approach,crossing.approach+19,z));
+      }
       foxBlob.position.copy(foxBody.position);
       foxBlob.position.y += 0.05;
       foxBlob.rotation.x = slope;
@@ -567,6 +582,20 @@ export async function buildScene(canvas: HTMLCanvasElement,
     aim.set(farX + 2.56*millView + 2.62*hookView - 1.3*highView + 2.8*fallsView - 3.85*dockView,
       py+grade*22-.8-flight*2.6-1.6*millView-2.3*hookView-1.4*highView,z+22);
 
+    if(crossingState && profile) {
+      const look=windowAt(z,crossing.approach,profile.mill.lip+12,35)*(1-ease(0,28,r.speed));
+      overlook=mix(overlook,look,reducedMotion.matches?1:1-Math.exp(-dt*5.6));
+      // Rise behind the sled when it parks. Keep its silhouette below
+      // the river and the three selectable mechanisms above it.
+      const back=22*Math.max(1,.46/camera.aspect);
+      view.x=mix(view.x,cx(z-back)+x*.76,overlook);
+      view.z=mix(view.z,z-back,overlook);
+      view.y=mix(view.y,cy(z)+back*.615,overlook);
+      aim.x=mix(aim.x,cx(z+31)+x*.09,overlook);
+      aim.y=mix(aim.y,cy(z+31)+.8,overlook);
+      aim.z=mix(aim.z,z+31,overlook);
+    }
+
     if (loop && profile) {
       const bend=windowAt(r.detour,0,Math.PI*60,15);
       const vertical=py+3.81;
@@ -587,7 +616,9 @@ export async function buildScene(canvas: HTMLCanvasElement,
       );
       aim.lerp(new THREE.Vector3(px + Math.sin(angle) * 1.02, py + 1.15, z + 2.1), 1 - runningStart);
     }
-    if (ending && decorate) {
+    if (ending && crossingState) {
+      aim.y+=ending*1.6;
+    } else if (ending && decorate) {
       view.lerp(new THREE.Vector3(px-1.68,py+4.2,z-17),ending);
       aim.lerp(new THREE.Vector3(cx(z+6)+.76,py+11.25,z+15),ending);
     } else if (ending) {
@@ -595,7 +626,8 @@ export async function buildScene(canvas: HTMLCanvasElement,
       aim.lerp(new THREE.Vector3(cx(z + 2) + 0.6, py + 1.04, z + 2), ending);
     }
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
-    const fov = ((stage && !arrived && !ready ? 59 + 3*kick : portraitFov) + 4*millView + 5*crest + 4*(hookView+highView+fallsView+dockView) + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const inspection=overlook*clamp((camera.aspect-.39)*80,0,9);
+    const fov = ((stage && !arrived && !ready ? 59 + 3*kick : portraitFov) + 4*millView + 5*crest + 4*(hookView+highView+fallsView+dockView) - inspection + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();

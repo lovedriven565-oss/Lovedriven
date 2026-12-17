@@ -28,6 +28,10 @@ assert.equal(launch(''),'delivery');
 assert.equal(launch('?route=long&stats=1'),'delivery');
 assert.equal(launch('','','',false),'classic');
 assert.equal(launch('?track=lanterns&run=bridge&order=beacon','','',false),'delivery');
+assert.equal(launch('?order=beacon&mode=adventure','','',false),'adventure');
+assert.equal(launch('?mode=adventure'),'classic');
+assert.equal(launch('?order=beacon&mode=adventure','#coop=demo'),'trail');
+assert.equal(launch('?track=lanterns&practice=team&order=beacon&mode=adventure'),'trail');
 for(const search of ['mode=classic','room=GATE','ref=tg_2','cid=c_12','challenge=abc','startapp=room_GATES','tgWebAppStartParam=c_abc']) {
   assert.equal(launch(search),'classic',search);
 }

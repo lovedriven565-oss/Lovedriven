@@ -3,20 +3,22 @@ import { createRng } from '../data/gameData';
 import type { Order } from './order';
 import { atmosphere, type Light } from './beacon/light';
 import { iceLine, iceRise, iceWidth, mill, type Route } from './beacon/profile';
-import { millState } from './beacon/mechanisms';
+import { breakingTime, millState } from './beacon/mechanisms';
 import { frostLines } from './beacon/frost';
-import { grade, pathX, snow } from './beacon/surface';
+import { crossingSurface, frozenLine, grade, pathX, snow } from './beacon/surface';
 
 const waterShader=`
   ${atmosphere}
   varying vec2 st;
   varying vec3 world;
-  uniform float wheel,front;
+  uniform float wheel,front,current,flowClock,rapids;
+  uniform vec2 banks;
   varying float lane;
   void main(){
+    if(rapids>0. && (st.y<banks.x || st.y>banks.y)) discard;
     vec2 p=st-vec2(18.,wheel);
-    float t=clock;
-    float ford=1.-smoothstep(2.4,4.,abs(st.x+6.45));
+    float t=flowClock;
+    float ford=(1.-rapids)*(1.-smoothstep(2.4,4.,abs(st.x+6.45)));
     float nearWheel=1.-smoothstep(1.,16.,length(p*vec2(.88,.56)));
     vec2 drift=vec2(t*.067,-t*.038);
     vec3 broad=texture2D(grain,p*.025+drift*.5).rgb;
@@ -51,12 +53,14 @@ const waterShader=`
     float spume=smoothstep(.49,.76,ripples.b*.45+n.g*.3+m.b*.25+.16*contact+.14*eddy);
     float curl=smoothstep(.52,.67,broad.b*.67+m.g*.33)*smoothstep(.44,.65,ripples.b);
     float turbulent=clamp(nearWheel+.58*contact+.4*broad.g,.19,1.);
-    c=mix(c,vec3(.75,.93,1.),clamp(foam+(threads*.83*m.g+spume*.64+curl*.48)*turbulent,0.,1.));
+    float breakers=rapids*smoothstep(.15,.83,current)*
+      smoothstep(.49,.74,.57*n.r+.25*ripples.g+.18*sin(st.x*1.1+t*5.+st.y*.47+m.b*6.));
+    c=mix(c,vec3(.75,.93,1.),clamp((foam+(threads*.83*m.g+spume*.64+curl*.48)*turbulent)*current+breakers,0.,1.));
     gl_FragColor=vec4(air(c,world),1.);
     #include <colorspace_fragment>
   }`;
 
-function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
+function runningWater(p:Route,light:Light,front:T.IUniform<number>,adventure:boolean) {
   const pos:number[]=[],uv:number[]=[],idx:number[]=[],lanes:number[]=[];
   const cols=20;
   for(let i=0;i<=43;i++) {
@@ -68,7 +72,7 @@ function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
       const y=snow(p,z,x)-.41*(1-fade)+.018;
       pos.push(pathX(p,z,x),y,z);
       uv.push(x,z);
-      lanes.push(iceLine(z));
+      lanes.push(adventure?frozenLine(z):iceLine(z));
       const k=i*(cols+1)+j;
       if(i && j) idx.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1);
     }
@@ -79,10 +83,11 @@ function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
   geo.setIndex(idx);
   geo.setAttribute('riverLine',new T.Float32BufferAttribute(lanes,1));
   return new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{...light.uniforms,front,wheel:{value:mill.wheel}},
+    uniforms:{...light.uniforms,front,wheel:{value:mill.wheel},banks:{value:new T.Vector2(mill.start,mill.lip)},
+      current:{value:1},flowClock:{value:0},rapids:{value:+adventure}},
     side:T.DoubleSide,
     vertexShader:`
-      uniform float clock,wheel;
+      uniform float flowClock,wheel,current;
       attribute float riverLine;
       varying float lane;
       varying vec3 world;
@@ -90,10 +95,11 @@ function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
       void main(){
         st=uv;
         lane=riverLine;
+        float clock=flowClock;
         float wave=sin(st.x*1.17+clock*3.)*sin(st.y*.73+st.x*.81-clock*2.7);
         float trough=1.-smoothstep(.0,14.,length(st-vec2(18.,wheel)));
         wave+=sin(st.x*.68-clock*2.7+st.y*.42)*.62;
-        world=position+vec3(0.,wave*(.073+.74*trough)-.084,0.);
+        world=position+vec3(0.,wave*(.073+.74*trough)*current-.084,0.);
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:waterShader,
@@ -102,15 +108,15 @@ function runningWater(p:Route,light:Light,front:T.IUniform<number>) {
 
 // Separate solid slab. Rows intersect the exact centre and both collision
 // edges. Vertical faces expose the thickness above the flowing stream.
-export function iceGeometry(p:Route) {
+export function iceGeometry(p:Route,adventure=false) {
   const pos:number[]=[],uv:number[]=[],idx:number[]=[];
   const section=[-1,-1,-.95,-.86,-.56,0,.56,.86,.95,1,1];
   const stride=section.length;
   for(let z=mill.start;z<=mill.lip;z++) {
     section.forEach((v,j)=>{
-      const x=iceLine(z)+iceWidth*v;
+      const x=(adventure?frozenLine(z):iceLine(z))+iceWidth*v;
       const bottom=j===0||j===stride-1;
-      const y=bottom?snow(p,z,x)-.36:grade(p,z)+iceRise(z);
+      const y=bottom?snow(p,z,x)-.36:adventure?crossingSurface(p,z,x,'ice'):grade(p,z)+iceRise(z);
       const k=pos.length/3;
       pos.push(pathX(p,z,x),y,z);
       uv.push(v,bottom?-1:0);
@@ -130,9 +136,9 @@ export function iceGeometry(p:Route) {
   return g;
 }
 
-function ramp(p:Route,light:Light) {
-  return new T.Mesh(iceGeometry(p),new T.ShaderMaterial({
-    uniforms:{...light.uniforms,front:{value:0},lip:{value:mill.lip},lengthZ:{value:mill.lip-mill.start},faults:{value:frostLines()}},
+function ramp(p:Route,light:Light,adventure:boolean) {
+  return new T.Mesh(iceGeometry(p,adventure),new T.ShaderMaterial({
+    uniforms:{...light.uniforms,fracture:{value:0},front:{value:0},lip:{value:mill.lip},lengthZ:{value:mill.lip-mill.start},faults:{value:frostLines()}},
     side:T.DoubleSide,
     vertexShader:`
       varying vec3 world;
@@ -144,7 +150,7 @@ function ramp(p:Route,light:Light) {
       }`,
     fragmentShader:`
       ${atmosphere}
-      uniform float front,lip,lengthZ;
+      uniform float front,lip,lengthZ,fracture;
       uniform sampler2D faults;
       varying vec3 world;
       varying vec2 st;
@@ -191,6 +197,12 @@ function ramp(p:Route,light:Light) {
         float lipMark=1.-smoothstep(.22,.96,lip-z);
         float wave=(1.-step(lip,front))*(1.-smoothstep(.08,5.6,edge*(1.+d*d)-n.b*1.7));
         c+=vec3(.78,1.,1.)*(lipMark+wave*1.82)*(1.-wall*.75);
+        if(fracture>0.){
+          float gaps=abs(sin(st.x*5.4+.98*z+1.6*n.b)*sin(st.x*4.2-.55*z+.8*n.g));
+          if(gaps<fracture*.51)discard;
+          c=mix(c,vec3(.9,.95,1.),smoothstep(.0,.17,fracture)*.5);
+          c+=vec3(1.,.34,.08)*(1.-smoothstep(0.,.16,gaps-fracture*.51));
+        }
         gl_FragColor=vec4(air(c,world),1.);
         #include <colorspace_fragment>
       }`
@@ -205,20 +217,27 @@ function spray(p:Route,light:Light) {
   g.setAttribute('position',offsets);
   const points=new T.Points(g,new T.ShaderMaterial({
     uniforms:{...light.uniforms,source:{value:new T.Vector3(pathX(p,mill.wheel,17.4),grade(p,mill.wheel),mill.wheel)},
-      burst:{value:new T.Vector3()},growing:{value:0}},
+      burst:{value:new T.Vector3()},growing:{value:0},flow:{value:1},splash:{value:0}},
     transparent:true,depthWrite:false,
     vertexShader:`
       uniform vec3 source,burst;
-      uniform float clock,growing;
+      uniform float clock,growing,flow,splash;
       varying float alpha;
       void main(){
         float u=fract(position.x+clock*1.32);
         float size=position.y;
         vec3 pos=source+vec3(2.-u*position.z*8.,(4.*u*(1.-u))*(.36+3.06*size),(position.x-.5)*8.+u*2.);
-        alpha=(1.-u)*.88;
+        alpha=(1.-u)*.88*flow;
         if(position.z<.36){
           pos=burst+vec3((position.x-.5)*7.4,2.7*size*(1.-u),-4.1*u);
-          alpha*=growing;
+          alpha=(1.-u)*.88*growing;
+        }
+        if(splash>0.){
+          float age=clamp(splash*1.6-.74*position.z,.0,1.);
+          float radius=.28+age*(2.45+1.94*size);
+          float angle=position.x*6.283;
+          pos=burst+vec3(cos(angle)*radius,age*(1.-age)*(4.+7.*size),sin(angle)*radius);
+          alpha=smoothstep(.0,.09,age)*(1.-age);
         }
         vec4 mv=modelViewMatrix*vec4(pos,1.);
         gl_Position=projectionMatrix*mv;
@@ -235,19 +254,28 @@ function spray(p:Route,light:Light) {
   return points;
 }
 
-export function creek(scene:T.Scene,p:Route,light:Light) {
+export function creek(scene:T.Scene,p:Route,light:Light,adventure=false) {
   const group=new T.Group();
-  const slab=ramp(p,light), droplets=spray(p,light);
-  group.add(runningWater(p,light,slab.material.uniforms.front),slab,droplets);
+  const slab=ramp(p,light,adventure), droplets=spray(p,light);
+  const water=runningWater(p,light,slab.material.uniforms.front,adventure);
+  group.add(water,slab,droplets);
   scene.add(group);
   function update(o:Order,reduced:boolean){
     group.visible=o.race.z>mill.start-230 && o.race.z<mill.lip+38;
     if(!group.visible) return;
     const {front}=millState(o);
     const z=front || mill.start;
-    slab.visible=o.ice;
+    const c=o.crossing;
+    water.material.uniforms.current.value=droplets.material.uniforms.flow.value=c?.flow??1;
+    water.material.uniforms.flowClock.value=c?(reduced?0:-c.wheel/.76):light.uniforms.clock.value;
+    slab.visible=!!front;
+    slab.material.uniforms.fracture.value=c && !o.ice?(o.race.time-c.crackedAt)/breakingTime:0;
     slab.material.uniforms.front.value=front;
-    droplets.material.uniforms.burst.value.set(pathX(p,z,iceLine(z)),grade(p,z)+iceRise(z),z);
+    const x=c?frozenLine(z):iceLine(z);
+    const r=o.race;
+    droplets.material.uniforms.splash.value=c?o.fall:0;
+    if(c && o.fall)droplets.material.uniforms.burst.value.set(pathX(p,r.z,r.x),snow(p,r.z,r.x),r.z);
+    else droplets.material.uniforms.burst.value.set(pathX(p,z,x),c?crossingSurface(p,z,x,'ice'):grade(p,z)+iceRise(z),z);
     droplets.material.uniforms.growing.value=o.ice && z<mill.lip?1:0;
     droplets.visible=!reduced;
   }

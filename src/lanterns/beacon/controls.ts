@@ -1,6 +1,8 @@
 import { clamp } from '../course';
 import { target, type Order } from '../order';
 import { COST } from './profile';
+import { reachableHook, stopped } from './crossing';
+import type { MillCommand, MillTarget } from './mechanisms';
 
 type Drag={id:number;origin:number;x:number;aim:number};
 type Goal=ReturnType<typeof target>;
@@ -8,23 +10,33 @@ type Role='solo'|'pilot'|'navigator';
 
 // The steering thumb and the action thumb have independent lifetimes.
 // A disappearing button must not eat pointerup, leaving a later hook held.
-export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goal,cancel?:boolean)=>void) {
+export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goal,cancel?:boolean,hook?:MillTarget)=>void) {
   const input={
     keys:new Set<string>(),
     drag:null as Drag|null,
     held:false,
     pointer:null as number|null,
     pressed:null as Goal,
+    command:null as MillCommand|null,
+    focus:null as MillTarget|null,
+    hook:null as MillTarget|null,
+    winding:false,
+    braced:false,
   };
   function release(cancel=false,silent=false){
     input.pointer=null;
     if(input.held && role==='navigator' && !silent)send(false,null,cancel);
     if(cancel)input.pressed=null;
     input.held=false;
+    input.hook=null;
+    input.winding=false;
+    input.braced=false;
   }
   function clear(silent=false){
     input.keys.clear();
     input.drag=null;
+    input.focus=null;
+    input.command=null;
     release(true,silent);
   }
   function press(pointer:number|null=null){
@@ -36,6 +48,53 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     input.held=true;
     input.pressed=goal;
     if(role==='navigator')send(true,goal);
+  }
+  function focus(at:MillTarget){
+    if(reachableHook(current(),at) && !input.held)input.focus=at;
+  }
+  function command(action:MillCommand){
+    const o=current();
+    if(!o.crossing || o.race.phase!=='run' || o.fall || role==='navigator')return;
+    if(action==='fox' && (role!=='solo' || input.focus!=='lever'))return;
+    input.command=action;
+  }
+  function hold(tool:'rope'|'crank',pointer:number|null=null){
+    const o=current(),at=input.focus;
+    if(input.held || o.race.phase!=='run' || !o.crossing)return;
+    if(tool==='crank'){
+      if(role==='navigator'||!stopped(o)||o.energy>=COST)return;
+      input.winding=true;
+    } else {
+      if(role==='pilot'||!reachableHook(o,at))return;
+      input.hook=at;
+      if(role==='navigator')send(true,null,false,at);
+    }
+    input.held=true;
+    input.pointer=pointer;
+  }
+  // Two visible windows can share a single keyboard. Once the navigator
+  // has actually pulled the lever, they may keep leaning on it while the
+  // pilot takes focus. This still requires the live crew heartbeat.
+  function brace(){
+    if(role!=='navigator')return;
+    if(input.braced)return release();
+    const c=current().crossing;
+    if(!c || input.held || c.gate<.72 || input.focus!=='lever')return;
+    hold('rope');
+    input.braced=!!input.hook;
+  }
+  function millKey(code:string){
+    if(code==='Digit1')focus('lever');
+    else if(code==='Digit2')focus('water');
+    else if(code==='Digit3')focus('winch');
+    else if(code==='Space')hold('rope');
+    else if(code==='KeyC')hold('crank');
+    else if(code==='KeyF')command('fox');
+    else if(code==='KeyE' && input.focus)command(input.focus);
+    else if(code==='ArrowDown')command('stop');
+    else if(code==='ArrowUp')command('go');
+    else return false;
+    return true;
   }
   function pointerEnd(e:PointerEvent){
     if(input.drag?.id===e.pointerId)input.drag=null;
@@ -50,5 +109,5 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     return input.drag?clamp((input.drag.aim-current().race.x)*.39,-1,1)
       :Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
   }
-  return {input,clear,press,release,pointerEnd,move,steer};
+  return {input,role,clear,press,release,pointerEnd,move,steer,focus,command,hold,brace,millKey};
 }

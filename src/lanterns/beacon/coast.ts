@@ -77,11 +77,7 @@ function chargingTurn(scene:T.Scene,p:Route,light:Light) {
   };
 }
 
-export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
-  const turn=chargingTurn(scene,p,light);
-  const dock=harbour(scene,p,models,light);
-  const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
-  const tower=models.place(scene,'tower',x,y+h*.47,z,h);
+export function startHeadland(scene:T.Scene,models:Models,light:Light) {
   // The headland is framed through the first bend. Keep its silhouette
   // clear of the spruce canopy on a phone, including during the push-in.
   const distantZ=281, distantX=109, distantY=27;
@@ -121,6 +117,15 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   }));
   peak.position.set(distantX,distantY-63,distantZ);
   scene.add(peak);
+  return (z:number)=>{distant.visible=peak.visible=z<175;};
+}
+
+export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
+  const turn=chargingTurn(scene,p,light);
+  const dock=harbour(scene,p,models,light);
+  const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
+  const tower=models.place(scene,'tower',x,y+h*.47,z,h);
+  const headland=startHeadland(scene,models,light);
   const contact=new Craft();
   const arms:T.Mesh[]=[];
   const hardwood=timberMaterial(light);
@@ -168,7 +173,7 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
     turn(o);
     dock(o,reduced);
     tower.visible=r.z>p.end-232;
-    distant.visible=peak.visible=r.z<175;
+    headland(r.z);
     frame.visible=r.z>p.end-177;
     const move=o.lit ? (reduced?1:ease(.035,.76,r.arrival)) : 0;
     arms[0].rotation.z=move*2.85;

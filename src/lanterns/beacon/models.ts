@@ -155,7 +155,7 @@ function painted(light:Light,map:T.Texture,key:Finish) {
 }
 
 // Geometry, maps and materials are shared by all placements of the same model.
-export async function loadModels(light:Light) {
+export async function loadModels(light:Light,adventure=false) {
   const loader=await getSharedGltfLoader();
   // Scenic assets for later chapters are optional. The mechanical gate,
   // hook, shelf and route stay usable if their scenery arrives late.
@@ -195,7 +195,12 @@ export async function loadModels(light:Light) {
     waiting.delete(key);
   }
   try {
-    await Promise.all((Object.keys(files) as Model[]).filter(key=>!queue.has(key)).map(load));
+    const initial:Model[]=adventure?['mill','generator','cottage','lantern','tower']:
+      (Object.keys(files) as Model[]).filter(key=>!queue.has(key));
+    if(adventure)for(const key of queue.keys()){
+      if(key!=='sluice' && key!=='winch' && key!=='chute')queue.delete(key);
+    }
+    await Promise.all(initial.map(load));
   } catch(error) {
     dispose();
     throw error;

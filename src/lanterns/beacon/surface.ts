@@ -44,6 +44,43 @@ export function snow(p:Route,z:number,x:number) {
 export function yardHeight(p:Route,z:number) {
   return 6.8*windowAt(z,p.yard.split,p.yard.merge,60);
 }
+
+// Survey coordinates of the experimental crossing. The speed run keeps its
+// original ford and raised ice lip. Positive x faces the mill (screen left).
+export const crossing = {
+  approach: mill.start-100, bank: mill.start-42, finish: mill.lip+36,
+  timberX: -4.25, timberHalf: 2.45, gapStart: mill.start+9, gapEnd: mill.lip-9,
+  rampX: -8.75, rampHalf: 1.8, rampStart: mill.start-26,
+  landingX: 1.8, landingHalf: 3.65,
+  leverZ: mill.start+21, leverX: 10.1, drumZ: mill.start+20, drumX: -10.4,
+};
+export type MillGround = 'snow'|'logs'|'ice'|'water'|'flight';
+export const rampLane = (x:number) => Math.abs(x-crossing.rampX)<=crossing.rampHalf;
+export const timberLane = (x:number) => Math.abs(x-crossing.timberX)<=crossing.timberHalf;
+export const timberGap = (z:number) => z>crossing.gapStart && z<crossing.gapEnd;
+// Keep the ice clear of the broken planks, even if both paths are open.
+export const frozenLine = (z:number) => Math.max(iceLine(z),crossing.timberX+crossing.timberHalf+iceWidth+.28);
+export function rampHeight(z:number,x:number) {
+  const shoulder=1-ease(crossing.rampHalf,crossing.rampHalf+.46,Math.abs(x-crossing.rampX));
+  return 3.55*shoulder*clamp((z-crossing.rampStart)/(mill.start-crossing.rampStart),0,1)**2;
+}
+export function crossingSurface(p:Route,z:number,x:number,ground:MillGround) {
+  if (ground==='water') return snow(p,z,x)-.22;
+  if (z<crossing.rampStart) return surface(p,z,x);
+  if (z<mill.start || (z===mill.start && ground==='snow')) return snow(p,z,x)+rampHeight(z,x);
+  if (z>mill.lip) return snow(p,z,x);
+  const blend=windowAt(z,mill.start,mill.lip,5);
+  if (ground==='logs') return mix(snow(p,z,x),grade(p,z)+.4,blend);
+  if (ground==='ice') return mix(snow(p,z,x),grade(p,z)+.31,blend);
+  return snow(p,z,x);
+}
+export function jumpY(p:Route,z:number,lipY:number,length:number) {
+  const progress=clamp((z-mill.start)/length,0,1);
+  const rise=lipY-grade(p,mill.start);
+  // Ballistic height relative to the downhill tangent. The same takeoff
+  // slope and effective gravity determine the range in the simulation.
+  return grade(p,z)+(1-progress)*(rise+(rise+.31*length)*progress);
+}
 export function surface(p:Route,z:number,x:number,high=false,upper=false,ice=false) {
   if (high) {
     const edge = Math.max(0,(Math.abs(x)-4)/7);

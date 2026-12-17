@@ -1,5 +1,6 @@
 import type { CrewMessage, OrderSession } from './beacon/session';
 import type { controls } from './beacon/controls';
+import { reachableHook } from './beacon/crossing';
 import type { Variant } from './beacon/profile';
 
 export interface CrewPort {
@@ -8,8 +9,8 @@ export interface CrewPort {
   close():void;
 }
 
-export function localCrew(room:string,variant:Variant):CrewPort {
-  return new BroadcastChannel('delivery:'+room+':'+variant);
+export function localCrew(room:string,variant:Variant,adventure=false):CrewPort {
+  return new BroadcastChannel((adventure?'adventure:':'delivery:')+room+':'+variant);
 }
 
 export function connectCrew(port:CrewPort,session:OrderSession,navigatorSeat:boolean,
@@ -23,6 +24,7 @@ export function connectCrew(port:CrewPort,session:OrderSession,navigatorSeat:boo
     const previous=session.current,epoch=session.epoch;
     if(data?.type!=='snapshot' || !session.follow(data))return;
     if(epoch!==session.epoch || previous.attempt!==session.current.attempt ||
+       (pad.input.hook && !reachableHook(session.current,pad.input.hook)) ||
        session.current.race.phase!=='run'){
       pad.clear(true);
       heartbeat=-1;

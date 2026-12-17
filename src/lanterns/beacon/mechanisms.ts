@@ -1,11 +1,43 @@
 import { clamp, ease } from '../course';
 import type { Order } from '../order';
-import { COST, freezeFront, iceDuration } from './profile';
+import { COST, freezeFront, iceDuration, mill } from './profile';
+
+export type MillTarget = 'lever'|'water'|'winch';
+export type Passage = 'ice'|'logs'|'jump';
+export type MillCommand = 'stop'|'go'|'fox'|'hint'|MillTarget;
+export interface MillInput {
+  // The target of a tap or hold is fixed at pointerdown.
+  command?:MillCommand|null;
+  hook?:MillTarget|null;
+  winding?:boolean;
+}
+
+export function newCrossing() {
+  return {
+    brake:false, hook:null as MillTarget|null, tension:0,
+    gate:0, flow:1, wheel:0, fox:false, foxTravel:0, latched:false,
+    strength:0, crackedAt:-10, powered:false, winch:0, supported:false,
+    crank:0, pulseAt:-10, pulseTarget:null as MillTarget|null,
+    passage:null as Passage|null, failures:0, hints:0, discoveries:0,
+  };
+}
+export type Crossing = ReturnType<typeof newCrossing>;
+export const breakingTime = 1.55;
+export const calmFlow = .28;
 
 // Sample mechanisms from simulation time. A late scene load, replay or
 // navigator joining mid-action sees exactly the same mechanical phase.
 export function millState(o:Order) {
   const age=o.ice?Math.max(0,o.race.time-o.iceTime):0;
+  const c=o.crossing;
+  if(c) {
+    const fracture=clamp((o.race.time-c.crackedAt)/breakingTime,0,1);
+    // The failed pulse briefly crystallises the near bank, never a deck.
+    const front=o.ice?freezeFront(age):fracture<1?
+      mill.start+29*ease(0,.27,fracture)*(1-ease(.64,1,fracture)):0;
+    return {front,closed:c.gate,wheel:c.wheel,
+      lamps:o.ice?Math.round(3*c.strength):Math.min(3,Math.floor(o.energy/COST))};
+  }
   const closed=ease(0,iceDuration,age);
   // Integrate the slowdown rather than multiplying the current speed by
   // absolute time, which would snap the rotor at the start of an impulse.

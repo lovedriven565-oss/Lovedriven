@@ -99,10 +99,11 @@ function bunting(b:Craft,p:Route,z:number,height:number) {
 }
 
 type Lamp = {x:number;y:number;z:number;side:number};
-function rails(b:Craft,p:Route,start:number,span:number,lamps:Lamp[]) {
+function rails(b:Craft,p:Route,start:number,span:number,lamps:Lamp[],adventure:boolean) {
   for(const side of [-1,1]){
     for(let z=start;z<start+span;z+=9){
       const mark=p.survey(z);
+      if(adventure && mark>810 && mark<909)continue;
       if(side>0 && mark>3760 && mark<3910) continue;
       if(mark>1570 && mark<2690 || mark>823 && mark<911 && side===1 ||
           mark>1075 && mark<1160 && side===1 || z>p.end-4) continue;
@@ -165,20 +166,21 @@ function lamplight(scene:T.Scene,models:Models,lamps:Lamp[]) {
   };
 }
 
-export function valley(scene:T.Scene,p:Route,models:Models,light:Light) {
+export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure=false) {
   const random=createRng(781);
   const trees=canopy(light);
   const wood=timberMaterial(light);
   const groups:T.Group[]=[];
   const span=108, lamps:Lamp[]=[];
-  for(let start=0;start<p.end+span;start+=span){
+  const end=adventure?p.mill.landing+180:p.end;
+  for(let start=0;start<end+span;start+=span){
     const group=new T.Group();
     group.add(new T.Mesh(forest(p,start,span,random),trees));
     const b=new Craft();
-    rails(b,p,start,span,lamps);
+    rails(b,p,start,span,lamps,adventure);
     for(const mark of [28,504,883,1310,2720,3320,3690,3780]) {
       const z=p.at(mark);
-      if(z>=start && z<start+span) bunting(b,p,z,mark===28?12.4:10);
+      if(z>=start && z<start+span && !(adventure && mark===883)) bunting(b,p,z,mark===28?12.4:10);
     }
     group.add(timber(b,wood));
     scene.add(group);
@@ -186,7 +188,7 @@ export function valley(scene:T.Scene,p:Route,models:Models,light:Light) {
   }
   lamps.sort((a,b)=>a.z-b.z);
   const updateLamps=lamplight(scene,models,lamps);
-  const houses=[18,43,69,105,143,480,692,952,1258,1535,2980,3230,3280,3355,3440,3520,3630,3710,3790,3840,3884,3932].map((mark,i)=>{
+  const houses=[18,43,69,105,143,480,692,952,1258,1535,2980,3230,3280,3355,3440,3520,3630,3710,3790,3840,3884,3932].filter(z=>z<=end+60).map((mark,i)=>{
     const z=p.at(mark),side=mark>=3500 && mark<3760 || i%2===0 && mark<3500 ? 1 : -1;
     const h=17+random()*6;
     const home=models.place(scene,'cottage',pathX(p,z,side*(12.5+h*.48)),grade(p,z)+h*.47,z,h,Math.PI+side*.87);
@@ -196,6 +198,6 @@ export function valley(scene:T.Scene,p:Route,models:Models,light:Light) {
     groups.forEach((g,i)=>g.visible=i*span<z+190 && (i+1)*span>z-16);
     updateLamps(z);
     let count=0;
-    for(const h of houses) h.home.visible=h.z>=z-17 && h.z<z+156 && ++count<=(z>p.end-180?1:2);
+    for(const h of houses) h.home.visible=h.z>=z-17 && h.z<z+(adventure && h.z===952?78:156) && ++count<=(z>p.end-180?1:2);
   };
 }
