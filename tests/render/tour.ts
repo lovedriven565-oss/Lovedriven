@@ -56,13 +56,13 @@ function spots(variant:Variant){
 // Continuous honest ride from whatever the current position is: advances
 // the fixed-step simulation in small wall-clock batches so companions,
 // wildlife and streamed models all evolve naturally.
-async function play(seconds:number,steerX:boolean=true){
+async function play(seconds:number,targetX:number=0){
   if(!context) return false;
   const {order,scene}=context;
   const r=order.race;
   const ticks=Math.round(seconds/STEP);
   for(let i=0;i<ticks;i++){
-    const steer=steerX?Math.max(-1,Math.min(1,(0-r.x)*.2)):0;
+    const steer=Math.max(-1,Math.min(1,(targetX-r.x)*.3));
     advance(order,steer,false,null,()=>{});
     if(i%12===0){
       scene.render(r,12*STEP,order.lit);
