@@ -1,5 +1,6 @@
 import { clamp } from '../src/lanterns/course';
 import { advance, target, type Order } from '../src/lanterns/order';
+import { aligned } from '../src/lanterns/beacon/dynamo';
 import { canCast } from '../src/lanterns/beacon/swing';
 import { activeHazard } from '../src/lanterns/beacon/hazards';
 import { fits, landingX } from '../src/lanterns/beacon/crane';
@@ -27,7 +28,12 @@ export function journeyDriver(upper:boolean) {
     const hazard=activeHazard(o,p);
     if(hazard && r.z>=hazard.start+17)aim=hazard.safe*5;
     let pressed:ReturnType<typeof target>=null, held=false;
-    if(crane.route==='parked'){
+    if(t==='contact'){
+      const d=o.journey!.dynamo;
+      if(!d.engaged)pressed=t;
+      tools.released=aligned(d);
+      held=!tools.released;
+    } else if(crane.route==='parked'){
       if(!upper)tools.yard='forest';
       else if(crane.load==='placed')tools.yard='deck';
       else if(t==='hoist'){
@@ -35,6 +41,10 @@ export function journeyDriver(upper:boolean) {
         tools.released=crane.tension===1 && fits(landingX(crane));
         held=!tools.released;
       }
+    } else if(!upper && t==='shield' && r.time-since>.45) {
+      // Spend the last spark protecting the cargo. A cold socket must
+      // still be reachable via the charging loop.
+      pressed=t;
     } else if(upper && canCast(o) && r.z>=p.fork.lip-8) {
       tools.released=true;
     } else if(upper && t!=='shield' && r.time-since>.45) {

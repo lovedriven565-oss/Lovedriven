@@ -6,6 +6,8 @@ import { routes } from '../src/lanterns/beacon/profile';
 import { controls } from '../src/lanterns/beacon/controls';
 import { fits, landingX, stopLine } from '../src/lanterns/beacon/crane';
 import { advance, target } from '../src/lanterns/order';
+import { journeyDriver } from '../tests/journeyDriver';
+import { aligned, cableLength, shipAnswer } from '../src/lanterns/beacon/dynamo';
 import { millDriver } from '../tests/millDriver';
 
 const quiet=()=>{};
@@ -234,3 +236,71 @@ assert.equal(o.energy,60);
 assert.equal(o.journey!.cast,'free');
 assert.ok(!o.swung && !o.rope);
 console.log('Canyon · early, late, lost pointer, pause, clean cast, free shelf and recovery OK');
+
+for(const upper of [false,true]){
+  const final=new OrderSession('standard','journey');
+  final.start(0,2000);
+  const ride=journeyDriver(upper);
+  const order=final.current, race=order.race;
+  for(let n=0;n<20000 && target(order)!=='contact';n++)ride(order);
+  assert.equal(target(order),'contact');
+  assert.equal(race.z,course.end-cableLength);
+  assert.equal(order.loop,!upper);
+  assert.equal(order.shortcut,upper);
+  assert.equal(race.crossed,upper);
+  assert.equal(order.integrity,100);
+  assert.equal(order.energy,upper?90:30);
+  const before=order.energy;
+  const dyn=order.journey!.dynamo;
+  const action=controls(()=>order,'solo',quiet);
+  let answers=0, finishes=0;
+  function wait(steps:number){
+    for(let i=0;i<steps;i++)final.step(0,action.input,id=>{
+      if(id==='finish')finishes++;
+      if(id==='bell'){
+        assert.ok(race.arrival>=shipAnswer && order.lit);
+        answers++;
+      }
+    });
+  }
+  action.press(5);
+  wait(45);
+  action.release();
+  wait(1);
+  assert.equal(dyn.misses,1);
+  assert.equal(order.energy,before);
+  action.press(6);
+  wait(158);
+  assert.ok(aligned(dyn));
+  action.release(true);
+  wait(12);
+  assert.equal(dyn.phase,'parked');
+  assert.equal(dyn.misses,1);
+  action.press(9);
+  wait(150);
+  assert.ok(final.pause(2400));
+  action.clear();
+  assert.ok(final.resume());
+  assert.equal(dyn.wind,0);
+  assert.equal(race.speed,0);
+  assert.equal(order.lit,false);
+  assert.equal(order.energy,before);
+  action.press(8);
+  wait(157);
+  action.release();
+  wait(1);
+  assert.equal(dyn.phase,'connected');
+  assert.equal(order.lit,false);
+  wait(145);
+  assert.equal(finishes,1);
+  assert.equal(race.phase,'arrival');
+  assert.ok(order.lit && order.transitions.beacon>0);
+  assert.equal(order.energy,before-30);
+  assert.equal(answers,0);
+  wait(800);
+  assert.equal(race.phase,'result');
+  assert.equal(answers,1);
+  assert.equal(finishes,1);
+  assert.equal(order.energy,before-30);
+  console.log(upper?'Bridge':'Shelf + loop','→ manual contact, retry, single debit, answer OK');
+}

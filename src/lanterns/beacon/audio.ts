@@ -17,6 +17,14 @@ export function mute(value:boolean){
 }
 
 export function feedback(o:Order,id:Effect) {
+  if(o.journey && (id==='bell' && (o.lit || o.race.z<120) || id==='village')){
+    sound.playShipHorn(o.lit);
+    return;
+  }
+  if(id==='warning' && o.journey?.dynamo.phase==='parked'){
+    sound.playLandingSnow();
+    return;
+  }
   if(id==='warning'){
     if(o.crossing || routes[o.variant].hazards[o.hazards.next]?.kind==='ice')sound.playIceCrack();
     else sound.playSnowSlide();

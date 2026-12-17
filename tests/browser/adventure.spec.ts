@@ -332,7 +332,8 @@ test('adventure crew · live tether, pause, replayed packet and both seats acros
 test.describe('Последний свет',()=>{
   const shots=process.env.SANKI_JOURNEY_SHOTS;
   test.use({deviceScaleFactor:shots?1:.25});
-  test('journey · mill, crane, upper deck and unpaid retry',async({page})=>{
+  test('journey · river, crane, both canyon landings, loop and lighthouse',async({page})=>{
+    if(shots)test.setTimeout(1_200_000);
     if(shots)await mkdir(shots,{recursive:true});
     const still=async(name:string)=>{
       if(shots)await page.screenshot({path:join(shots,name+'.png'),timeout:45_000});
@@ -416,7 +417,50 @@ test.describe('Последний свет',()=>{
     await expect(page.locator('.sparks b')).toHaveText('30');
     await until(1980);
     await still('shelf');
+    await until(2290);
+    await tap('Щит');
+    await expect(page.locator('.sparks b')).toHaveText('0');
+    await until(2396);
+    await page.keyboard.down('ArrowRight');
+    await until(2519);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('ArrowLeft');
+    await until(2645);
+    await page.keyboard.up('ArrowLeft');
+    await until(2790);
+    await page.keyboard.down('ArrowRight');
+    await until(2966);
+    await page.keyboard.up('ArrowRight');
+    await until(3150);
+    await expect(page.locator('.lt-velocity')).toContainText('100%');
+    await until(3832);
+    await frame(.6);
+    await expect(page.locator('.lt-tip')).toContainText('Петля');
+    await still('loop');
+    await until(3888);
+    await frame(.38);
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await expect(button(page,'Пуск')).toBeEnabled();
+    await still('socket');
+    const miss=await hold('Пуск');
+    await frame(.5);
+    await miss();
+    await expect(page.locator('.socket-panel')).toContainText('заряд цел');
+    await expect(page.locator('.sparks b')).toHaveText('30');
     expect(await ledger()).toEqual(before);
+    const start=await hold('Пуск');
+    await frame(1.38);
+    await expect(button(page,'Пуск')).toContainText('Отпусти');
+    await still('contact');
+    await start();
+    await frame(1.8);
+    await expect(page.locator('.lt-arrival')).toBeAttached();
+    await still('light');
+    await frame(3);
+    await still('ship');
+    await frame(2.2);
+    await expect(page.getByRole('heading',{name:'Маяк зажёгся!'})).toBeVisible();
+    await still('report');
     expect(errors).toEqual([]);
   });
 });

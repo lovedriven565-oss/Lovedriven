@@ -1,3 +1,5 @@
+import { bay } from './bay';
+import { shipAnswer, shipPose } from './dynamo';
 import { villageState } from './restoration';
 import { restorationView } from './restorationView';
 import * as T from 'three';
@@ -122,7 +124,8 @@ export function startHeadland(scene:T.Scene,models:Models,light:Light) {
   return (z:number)=>{distant.visible=peak.visible=z<175;};
 }
 
-export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
+export function coastline(scene:T.Scene,p:Route,models:Models,light:Light,journey=false) {
+  const boat=journey?bay(scene,p,light):null;
   const turn=chargingTurn(scene,p,light);
   const village=restorationView(scene,p,light);
   const restored=villageState();
@@ -161,6 +164,10 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
         void main(){
           float t=position.z/144.;
           intensity=(1.-t)*(1.-t);
+          ${journey?`
+          vec3 ray=normalize((modelViewMatrix*vec4(position,1.)).xyz);
+          float chord=abs(dot(ray,normalize(normalMatrix*normal)));
+          intensity*=smoothstep(.0,.68,chord);`:''}
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
@@ -175,6 +182,7 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   return (o:Order,reduced:boolean)=>{
     const r=o.race;
     turn(o);
+    boat?.(o,reduced);
     const active=restored(r.z>p.quay.crest-147);
     village.visible=active && r.z>p.at(3690)-185;
     dock(o,reduced,active);
@@ -197,8 +205,10 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
     models.materials.get('tower')!.uniforms.live.value=live || ember;
     lamp.material.opacity=.49*live;
     beam.material.uniforms.power.value=live;
-    const yaw=reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
-    beam.rotation.set(.395,yaw,0,'YXZ');
+    const sweep=journey?(reduced?1:ease(.6,shipAnswer,r.arrival)):0;
+    const tug=journey?shipPose(r.arrival,reduced):null;
+    const yaw=tug?3.53+(Math.atan2(tug.x,tug.z)-3.53)*sweep:reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
+    beam.rotation.set(.395+.30*sweep,yaw,0,'YXZ');
     light.uniforms.beam.value.set(x,z,yaw,live);
   };
 }

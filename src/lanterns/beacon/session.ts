@@ -4,6 +4,7 @@ import type { Effect } from '../race';
 import { repair, returnToBank } from './checkpoint';
 import { reachableHook } from './crossing';
 import type { MillInput, MillTarget } from './mechanisms';
+import { cancelWind } from './dynamo';
 import { cancelGrip } from './crane';
 import { revisit, type Adventure, type JourneyInput, type Stop } from './journey';
 import type { Variant } from './profile';
@@ -38,6 +39,7 @@ export class OrderSession {
   private clearRemote() {
     if(this.current.journey){
       cancelGrip(this.current.journey.crane);
+      if(this.current.journey.dynamo.phase==='parked')cancelWind(this.current.journey.dynamo);
       this.current.journey.pull=0;
     }
     this.lastInput=-1;
@@ -138,7 +140,7 @@ export class OrderSession {
     const o=this.current;
     if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
     const action=this.paired && !o.crossing ? this.remote : local ?? this.remote;
-    const generation=o.attempt, route=o.journey?.crane.route, crossing=o.crossing;
+    const generation=o.attempt, route=o.journey?.crane.route, crossing=o.crossing, dock=o.journey?.dynamo.phase;
     // At the mill the pilot keeps steering, brake and generator. The
     // navigator supplies a live tether in place of the solo fox's latch.
     const tools=o.crossing && this.paired?{
@@ -154,7 +156,7 @@ export class OrderSession {
     if(local?.command)local.command=null;
     action.pressed=null;
     if(generation!==o.attempt || o.race.phase!=='run' ||
-       route!==o.journey?.crane.route || (crossing && !o.crossing))this.clearRemote();
+       route!==o.journey?.crane.route || dock!==o.journey?.dynamo.phase || (crossing && !o.crossing))this.clearRemote();
   }
 
   snapshot():Snapshot {

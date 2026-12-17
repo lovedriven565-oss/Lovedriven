@@ -1,3 +1,4 @@
+import { shipPose } from './beacon/dynamo';
 import { courierScarf } from './beacon/scarf';
 import { contact } from './beacon/ride';
 import { loopPose } from './beacon/loop';
@@ -78,7 +79,7 @@ function snowSpray(scene: THREE.Scene) {
           particles[i*3]=pos.x+cos*dx+sin*dz;
           particles[i*3+2]=pos.z+cos*dz-sin*dx;
         }
-        if (r.air || r.phase !== 'run' || (r.millGround && !r.speed)) particles[i * 3 + 1] -= 100;
+        if (r.air || r.phase !== 'run' || (r.variant && !r.speed)) particles[i * 3 + 1] -= 100;
       }
     });
     attribute.needsUpdate = true;
@@ -627,7 +628,22 @@ export async function buildScene(canvas: HTMLCanvasElement,
       );
       aim.lerp(new THREE.Vector3(px + Math.sin(angle) * 1.02, py + 1.15, z + 2.1), 1 - runningStart);
     }
-    if (ending && crossingState) {
+    if(journey && profile && z>r.end-55 && !loop) {
+      // Frame the actual socket and the lens together, even on a tall
+      // phone. Turn across the bay only after the lamp has come alive.
+      const close=ease(r.end-55,r.end-12,z);
+      const pier=cx(r.end),level=cy(r.end),head=cx(r.end+53)+2.5;
+      const tug=shipPose(r.arrival,reducedMotion.matches);
+      const reveal=reducedMotion.matches?Number(r.arrival>=2.55):ease(1.13,3.54,r.arrival);
+      const lift=reducedMotion.matches?0:ease(.06,1.42,r.arrival);
+      const back=19.5*Math.max(1,.44/camera.aspect);
+      view.x=mix(view.x,mix(px-.72,head+19,reveal),close);
+      view.z=mix(view.z,mix(z-back,r.end+5-Math.max(0,.48-camera.aspect)*85,reveal),close);
+      view.y=mix(view.y,level+mix(4.09+3.22*lift,6.52,reveal),close);
+      aim.x=mix(aim.x,mix(pier+1.35,head+tug.x,reveal),close);
+      aim.y=mix(aim.y,level+mix(5.15+5.4*lift,2.7,reveal),close);
+      aim.z=mix(aim.z,mix(r.end+8,r.end+53+tug.z,reveal),close);
+    } else if (ending && crossingState) {
       aim.y+=ending*1.6;
     } else if (ending && decorate) {
       view.lerp(new THREE.Vector3(px-1.68,py+4.2,z-17),ending);

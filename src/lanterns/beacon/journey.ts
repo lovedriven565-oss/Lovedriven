@@ -1,3 +1,4 @@
+import { newDynamo } from './dynamo';
 import type { Cast } from './swing';
 import { newCrane, type YardCommand } from './crane';
 import type { Order } from '../order';
@@ -20,7 +21,7 @@ export function newJourney() {
     passage: null as Passage | null,
     discoveries: 0,
     crossingEnergy: 0,
-    crane:newCrane(),
+    crane:newCrane(), dynamo:newDynamo(),
     cast:'free' as Cast, pull:0, impulse:0,
   };
 }

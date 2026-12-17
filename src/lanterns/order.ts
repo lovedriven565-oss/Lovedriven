@@ -11,6 +11,7 @@ import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
 import { canGrip, approachYard, workCrane } from './beacon/crane';
+import { approachSocket, homecoming, wind } from './beacon/dynamo';
 import { canyonCue, ringInReach, takeOff, workRing } from './beacon/swing';
 import { leaveMill, newJourney, type Adventure, type JourneyInput, type Stops } from './beacon/journey';
 
@@ -41,6 +42,7 @@ export type Order = ReturnType<typeof newOrder>;
 export function target(o: Order) {
   if (o.crossing || o.fall || o.lit || o.integrity<=0 || o.race.phase!=='run') return null;
   const crane=o.journey?.crane;
+  if(o.journey?.dynamo.phase==='parked')return 'contact';
   if(crane?.route==='parked')return canGrip(crane)?'hoist':null;
   const { z, speed, air, lip, x } = o.race;
   const p=routes[o.variant];
@@ -70,7 +72,10 @@ export function advance(o: Order, steer: number, held: boolean,
   const r = o.race;
   const p = routes[o.variant];
   if (r.phase !== 'run') {
-    if(r.phase==='arrival')suspend(o.ride,r,p,false,false);
+    if(r.phase==='arrival'){
+      suspend(o.ride,r,p,false,false);
+      if(o.journey)return homecoming(o,effect);
+    }
     return tick(r,0,effect);
   }
   o.frame++;
@@ -94,7 +99,11 @@ export function advance(o: Order, steer: number, held: boolean,
   if(o.crossing)stepMechanisms(o,tools,effect);
   const t = target(o);
   const crane=o.journey?.crane;
-  if(crane?.route==='parked'){
+  if(o.journey?.dynamo.phase==='parked'){
+    r.time+=STEP;
+    wind(o,pressed==='contact',held,!!tools.released,effect);
+    suspend(o.ride,r,p,false,false);
+  } else if(crane?.route==='parked'){
     r.time+=STEP;
     workCrane(o,tools.yard,pressed==='hoist',held,!!tools.released,effect);
     suspend(o.ride,r,p,false,false);
@@ -110,7 +119,7 @@ export function advance(o: Order, steer: number, held: boolean,
 function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof target>,
                      t:ReturnType<typeof target>,effect:(id:Effect)=>void,released:boolean) {
   const r=o.race,p=routes[o.variant];
-  if (pressed && pressed === t && t!=='hoist') {
+  if (pressed && pressed === t && t!=='hoist' && t!=='contact') {
     if (t === 'pine' || t === 'ring') {
       if (held && !o.rope) effect('gate');
       o.rope=held;
@@ -148,7 +157,11 @@ function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof
   const won = r.banksWon;
   const wasAir = r.air;
   tick(r, steer, effect, o);
-  if(o.journey)approachYard(o,p,effect);
+  if(o.journey) {
+    approachYard(o,p,effect);
+    approachSocket(o);
+    if(before<89 && r.z>=89)effect('bell');
+  }
   if (bank?.reward && r.banksWon > won && !o.paid.has(bank.start)) {
     o.paid.add(bank.start);
     const gain = Math.min(100-o.energy,bank.reward);
@@ -243,7 +256,11 @@ function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,stee
 
 export function cue(o: Order) {
   const r = o.race;
+  if(o.journey && r.time>=3.1 && r.time<6.2)return 'Слышишь гудок? Корабль ждёт света';
+  if(o.journey && r.time>=6.5 && r.time<9.3)return 'Оставь 30 на запуск маяка';
   if(o.crossing)return o.until>r.time?o.message:'';
+  if(o.journey?.dynamo.phase==='parked')return '';
+  if(o.journey?.dynamo.phase==='connected')return o.lit?'':'Есть контакт!';
   const p = routes[o.variant];
   const z = r.z;
   const charged = o.energy>=COST;

@@ -38,3 +38,63 @@
   .journey-link {min-height:33px}
   .crane-pad .mill-tools button {min-width:0}
 }
+
+/* Leave the moving eye of the ring unobstructed. */
+.journey.delivery .lt-tip.ring-tip {
+  top:auto;
+  bottom:calc(var(--bottom) + 52px);
+  left:13px;
+  max-width:calc(100% - 135px);
+  transform:none;
+  padding:7px 12px;
+}
+.socket-panel {
+  position:absolute;
+  bottom:var(--bottom);
+  left:50%;
+  transform:translateX(-50%);
+  display:grid;
+  gap:12px;
+  width:min(83%,310px);
+  padding:14px 16px 12px;
+  background:linear-gradient(140deg,#163754f5,#061b35f5);
+  border:1px solid #d6f1ff66;
+  border-radius:24px;
+  font-size:14px;
+  font-weight:750;
+  text-align:center;
+}
+.socket-track {
+  position:relative;
+  margin:2px 6px 6px;
+  height:14px;
+  background:repeating-linear-gradient(90deg,transparent 0 9%,#b4d7f155 9% 10%),#031329;
+  border-radius:8px;
+}
+.socket-track span {position:absolute;height:100%;background:#32b8c5;border-inline:3px solid #a8fff6}
+.socket-track i {
+  position:absolute;
+  width:6px;
+  margin-left:-3px;
+  top:-5px;
+  height:24px;
+  border-radius:3px;
+  background:#ffdf91;
+  box-shadow:0 0 10px #ffae50;
+}
+.lt .socket-panel button {
+  min-height:54px;
+  touch-action:none;
+  font-size:16px;
+  color:#36200d;
+  border:1px solid #fff3bb;
+  border-radius:14px;
+  background:linear-gradient(#ffe49b,#ffad44);
+}
+.lt .socket-panel.aligned button {background:#9dfdf0;color:#033b4d;border-color:#fff}
+.socket-panel.aligned .socket-track span {background:#b3fff4}
+.socket-panel.aligned .socket-track i {background:#023a53;box-shadow:none}
+@media (orientation:landscape) and (max-height:520px) {
+  .socket-panel {left:auto;right:13px;transform:none;width:min(42%,260px);font-size:12px;padding:8px;gap:7px}
+  .lt .socket-panel button {min-height:44px;font-size:13px}
+}

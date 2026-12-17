@@ -19,7 +19,7 @@ import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
 import { emptyBook } from '../services/beaconLedger';
 import { canCast } from './beacon/swing';
-import { CraneHud, JourneyReport, JourneyStops, YardPause } from './beacon/Journey';
+import { CraneHud, JourneyReport, JourneyStops, SocketHud, SocketPause, YardPause } from './beacon/Journey';
 import type { Adventure, Stop } from './beacon/journey';
 import { MillHud, MillPause, MillReport } from './beacon/MillAdventure';
 import './trail.css';
@@ -77,6 +77,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const r = o.race;
   const t = target(o);
   const atYard=o.journey?.crane.route==='parked';
+  const atSocket=o.journey?.dynamo.phase==='parked';
   const rope = t === 'pine' || t === 'ring';
   const launch=canCast(o);
   const hint=cue(o);
@@ -240,9 +241,11 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
           const direction=steer();
           const generation=current.attempt;
           const movingCrane=current.journey?.crane.route;
+          const dock=current.journey?.dynamo.phase;
           const crossing=current.crossing;
           order.step(direction,channel && !adventure?null:input,effect);
-          if(generation!==current.attempt || movingCrane!==current.journey?.crane.route)clear();
+          if(generation!==current.attempt || movingCrane!==current.journey?.crane.route ||
+            dock!==current.journey?.dynamo.phase)clear();
           else if(crossing && !current.crossing){
             // The skier may still be turning on the landing. Retire only the mill tools.
             input.focus=null;
@@ -335,7 +338,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const phase=route.stages.find(s=>r.z<s.end) ?? route.stages[route.stages.length-1];
   return <main className={'lt delivery lt-'+r.phase+(o.crossing || atYard?' mill-adventure':'')+(o.journey?' journey':'')}>
     <canvas ref={canvas} onPointerDown={e=>{
-      if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall || atYard) return;
+      if (navigatorSeat || r.phase !== 'run' || input.drag || o.fall || atYard || atSocket) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       input.drag = {id:e.pointerId,origin:e.clientX,x:r.x,aim:r.x};
     }} onPointerMove={e=>move(e.pointerId,e.clientX,innerWidth)} onLostPointerCapture={e=>{if(input.drag?.id===e.pointerId) input.drag=null}}/>
@@ -362,14 +365,14 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       </section>
       {meter && <div className="frame-meter">{meter.fps} FPS · p95 {meter.p95} мс</div>}
       {!navigatorSeat && <div className="lt-tools">{audio}<button aria-label="Пауза" onClick={pause}><Pause/></button></div>}
-      {hint && <div className={'lt-tip'+(lost||danger?' avoid':safe || launch?' safe':r.releaseWindow ||
+      {hint && <div className={'lt-tip'+(o.journey && t==='ring' && o.rope?' ring-tip':'')+(lost||danger?' avoid':safe || launch?' safe':r.releaseWindow ||
           (o.until>r.time && o.message===hint)?' lt-lit':'')}>
         {safe && !o.hazards.protected?'Держи линию':hint}
         {hazard && <i style={{transform:'scaleX('+clamp((hazard.z-r.z)/(hazard.z-hazard.start),0,1)+')'}}/>}
       </div>}
-      {atYard?<CraneHud o={o} pad={pad}/>:o.crossing?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
+      {atSocket?<SocketHud o={o} pad={pad}/>:atYard?<CraneHud o={o} pad={pad}/>:o.crossing?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
         <div className={'lt-velocity'+(o.integrity<=35?' critical':'')}><Package size={18}/> {o.integrity}% <span>{phase.name}</span></div>}
-      {t && t!=='hoist' && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')+(launch?' lt-touchdown':'')}
+      {t && t!=='hoist' && t!=='contact' && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')+(launch?' lt-touchdown':'')}
         aria-label={o.journey ? rope?'Трос':t==='arch'?'Арка':t==='shield'?'Щит':undefined : undefined}
         disabled={!rope && o.energy<COST}
         onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press(e.pointerId)}}
@@ -381,7 +384,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       {o.crossing && r.phase==='result'?<MillReport o={o}/>:
         o.journey && r.phase==='result' && o.lit?<JourneyReport o={o}/>:
         r.phase==='result' && o.lit && record?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
-        (o.crossing || atYard) && !navigatorSeat?<>{atYard?<YardPause crew={!!room}/>:<MillPause crew={!!room}/>}
+        (o.crossing || atYard || atSocket) && !navigatorSeat?<>{atSocket?<SocketPause crew={!!room}/>:atYard?<YardPause crew={!!room}/>:<MillPause crew={!!room}/>}
           <button className="lt-primary" onClick={()=>play(false)}>Продолжить</button></>:
         navigatorSeat?<h2>{lost?'Груз повреждён':'Пауза'}</h2>:r.phase==='paused'?<>
         <div className="receipt-head">{phase.name} · {Math.ceil(remaining(r))} м до цели</div>

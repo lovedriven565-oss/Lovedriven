@@ -26,6 +26,7 @@ export function connectCrew(port:CrewPort,session:OrderSession,navigatorSeat:boo
     const previous=session.current,epoch=session.epoch;
     if(data?.type!=='snapshot' || !session.follow(data))return;
     if(epoch!==session.epoch || previous.attempt!==session.current.attempt ||
+       previous.journey?.dynamo.phase!==session.current.journey?.dynamo.phase ||
        previous.journey?.crane.route!==session.current.journey?.crane.route ||
        (pad.input.hook && !reachableHook(session.current,pad.input.hook)) ||
        session.current.race.phase!=='run'){

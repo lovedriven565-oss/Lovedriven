@@ -71,7 +71,7 @@ export function canyonCue(o:Order,p:Route) {
   const charged=o.energy>=COST;
   if(r.z<p.fork.lip-120)return charged?'Мост через каньон · 30':'Без заряда открыта полка';
   if(o.arch)return 'Арка открыта!';
-  if(o.rope)return canCast(o)?'Отпусти!':'Держи до бирюзового света';
+  if(o.rope)return canCast(o)?'Отпусти!':'Держи до вспышки';
   if(j.cast==='early')return 'Рано · идём на полку';
   if(j.cast==='late')return 'Поздно · идём на полку';
   if(j.cast==='wide')return 'Мимо трамплина · полка';

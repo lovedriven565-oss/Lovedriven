@@ -154,7 +154,7 @@ export const spacing=36;
 export function bankEdge(p:Route,z:number,side:number) {
   return side>0 ? 11 : -11+10*split(p,z);
 }
-export function flank(p:Route,z:number,side:number,d:number) {
+export function flank(p:Route,z:number,side:number,d:number,journey=false) {
   const edge=bankEdge(p,z,side);
   const mark=p.survey(z);
   const ravine=side<0 ? split(p,z) : 0;
@@ -162,7 +162,7 @@ export function flank(p:Route,z:number,side:number,d:number) {
   const port=side<0?windowAt(mark,3480,3780,60):0;
   const stream=side>0?windowAt(z,mill.start-10,mill.lip+20,16):0;
   const hill=(.19+.23*Math.sin(.056*z+side)+.11*Math.cos(d*.52+z*.13));
-  const bay=side>0?windowAt(mark,3760,3910,24):0;
+  const bay=side>0?windowAt(mark,3760,journey?4020:3910,24):0;
   const drop=Math.max(ravine,port,stream,bay);
   return snow(p,z,edge)+(1-drop)*(.8*ease(0,2,d)+d*hill+cliff*ease(2,22,d)*28)-
     (42*ravine+9*port+4*stream+14*bay)*ease(0,5,d)-ease(26,78,d)*24;
@@ -212,7 +212,7 @@ function section(p:Route,a:number,b:number,adventure:Adventure) {
       }
       const cut=adventure?Number(z>mill.start && z<mill.lip):windowAt(z,mill.start-5,mill.lip+13,6);
       const rise=adventure && z<=mill.start?rampHeight(z,x):0;
-      const y=d?flank(p,z,side,d):surface(p,z,x)+rise-cut*.42;
+      const y=d?flank(p,z,side,d,adventure==='journey'):surface(p,z,x)+rise-cut*.42;
       const pool=Math.exp(-((Math.abs(x)-10)**2+dz**2)/21);
       const stone=d?Math.max(side<0?split(p,z):0,ease(1,13,d)*windowAt(mark,1570,2670,145)):0;
       strip.positions.push(pathX(p,z,x),y,z);

@@ -44,13 +44,13 @@ function canopy(light:Light){
   });
 }
 
-function forest(p:Route,start:number,span:number,random:()=>number) {
+function forest(p:Route,start:number,span:number,random:()=>number,journey:boolean) {
   const pos:number[]=[],uv:number[]=[],light:number[]=[],idx:number[]=[];
   for(const side of [-1,1]) {
     for(let i=0;i<38;i++){
       const z=start+random()*span, mark=p.survey(z);
       const dist=i<14 ? 3+random()*13 : 17+random()*51;
-      if(side>0 && mark>3760 && mark<3910) continue;
+      if(side>0 && mark>3760 && mark<(journey?4020:3910)) continue;
       if(side>0 && mark>1030 && mark<1160 && dist<23) continue;
       if(side>0 && mark>827 && mark<912 && dist<33) continue;
       if(side<0 && (mark>3490 && mark<3780 || mark>1730 && mark<2250)) continue;
@@ -60,7 +60,7 @@ function forest(p:Route,start:number,span:number,random:()=>number) {
       if((mark<102 || mark>3190) && dist<11) continue;
       const edge=bankEdge(p,z,side);
       const x=pathX(p,z,edge+side*dist);
-      const y=flank(p,z,side,dist)-1.4;
+      const y=flank(p,z,side,dist,journey)-1.4;
       const h=(i<14?11:19)*(1+random()*1.04);
       const w=h*(.39+random()*.23);
       const tilt=(random()-.5)*.13*h;
@@ -177,7 +177,7 @@ export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure
   const end=adventure===true?p.mill.landing+180:p.end;
   for(let start=0;start<end+span;start+=span){
     const group=new T.Group();
-    group.add(new T.Mesh(forest(p,start,span,random),trees));
+    group.add(new T.Mesh(forest(p,start,span,random,adventure==='journey'),trees));
     const b=new Craft();
     rails(b,p,start,span,lamps,!!adventure);
     for(const mark of [28,504,883,1310,2720,3320,3690,3780]) {

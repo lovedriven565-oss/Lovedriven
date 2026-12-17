@@ -205,6 +205,31 @@ class SoundEngine {
     this.waterFilter.frequency.setTargetAtTime(470+foam*1220,now,.053);
   }
 
+  public playShipHorn(near:boolean) {
+    if(this.muted)return;
+    this.unlock();
+    const ctx=this.ctx;
+    if(!ctx || !this.master)return;
+    // Two slightly beating reeds and a higher partial audible on phone
+    // speakers. Schedule on the audio clock so a suspended page stays quiet.
+    const now=ctx.currentTime;
+    for(const [hz,level] of [[146,.125],[148,.07],[219,.083],[292,.04]]){
+      const voice=ctx.createOscillator(),gain=ctx.createGain();
+      const peak=level*(near?1:.48);
+      voice.type='triangle';
+      voice.frequency.setValueAtTime(hz*.971,now);
+      voice.frequency.linearRampToValueAtTime(hz,now+.14);
+      voice.frequency.linearRampToValueAtTime(hz*.985,now+1.36);
+      gain.gain.setValueAtTime(.0001,now);
+      gain.gain.linearRampToValueAtTime(peak,now+.18);
+      gain.gain.linearRampToValueAtTime(peak*.75,now+.84);
+      gain.gain.exponentialRampToValueAtTime(.0001,now+1.75);
+      voice.connect(gain).connect(this.master);
+      voice.start(now);
+      voice.stop(now+1.76);
+    }
+  }
+
   public playHarbourBell() {
     // Inharmonic overtones and a short strike on the lip of the bell.
     this.playNoiseBurst(.064,2100,450,.13);

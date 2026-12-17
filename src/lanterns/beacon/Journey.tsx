@@ -2,6 +2,7 @@ import { Anchor, ArrowUpRight, Magnet, Trees, Zap } from 'lucide-react';
 import type { Order } from '../order';
 import type { controls } from './controls';
 import { canGrip, fits, landingX, type Crane } from './crane';
+import { aligned, contactBand, needle } from './dynamo';
 import type { Stop } from './journey';
 import { COST } from './profile';
 import { Film } from './Film';
@@ -55,6 +56,39 @@ export function CraneHud({o,pad}:{o:Order;pad:Pad}){
   </section>;
 }
 
+export function SocketHud({o,pad}:{o:Order;pad:Pad}){
+  const d=o.journey!.dynamo,ready=aligned(d),pilot=pad.role==='pilot';
+  const status=ready?'Отпусти!':d.engaged?'Сведи контакты':d.misses?'Мимо · заряд цел':'Питание маяка · 30';
+  return <section className={'socket-panel'+(ready?' aligned':'')} aria-label="Контакт маяка">
+    <div role="status">{status}</div>
+    <div className="socket-track" aria-hidden="true">
+      <span style={{left:contactBand.from*100+'%',width:(contactBand.to-contactBand.from)*100+'%'}}/>
+      <i style={{left:needle(d)*100+'%'}}/>
+    </div>
+    {pilot?<small>Пуск у штурмана</small>:<button aria-label="Пуск"
+      onContextMenu={e=>e.preventDefault()}
+      onPointerDown={e=>{
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pad.press(e.pointerId);
+      }}
+      onLostPointerCapture={e=>{if(pad.input.pointer===e.pointerId)pad.release(true)}}>
+      <Zap size={20}/>{d.engaged?ready?'Отпусти':'Держи':'Пуск · удерживай'}
+    </button>}
+  </section>;
+}
+
+export function SocketPause({crew}:{crew:boolean}){
+  return <>
+    <div className="receipt-head">Последний свет</div>
+    <h2>Пауза</h2>
+    <div className="pause-keys">
+      <div><Zap/><span>{crew?'Штурман управляет генератором. ':''}Держи «Пуск» или пробел. Отпусти, когда стрелка попадёт в светлую зону.</span></div>
+      <div><Anchor/><span>Если промахнёшься, заряд останется у тебя. Попробуй ещё раз.</span></div>
+    </div>
+  </>;
+}
+
 const stops:Record<Stop,string>={
   bank:'Берег',pine:'Сосна',yard:'Лесопилка',canyon:'Каньон',grotto:'Грот',wave:'Лавина',
 };
@@ -87,6 +121,7 @@ export function JourneyReport({o}:{o:Order}){
     <Film shot="homecoming"/>
     <div className="receipt-head">Последний свет</div>
     <h2>Маяк зажёгся!</h2>
+    <p>Корабль ответил гудком и вошёл в бухту.</p>
     <p className="receipt-route">{crossings[story.passage!]} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
     <p>Груз {o.integrity}% · Осталось <Zap size={14}/>{o.energy}</p>
     <p>{story.crane.powered?'Магнит удержал связку':o.shortcut?'Ты уложил брёвна вручную':'Ты выбрал лесную дорогу'}</p>

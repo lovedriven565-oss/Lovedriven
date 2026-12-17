@@ -64,8 +64,12 @@ for(const r of results) {
     assert.equal(r.passage,r.line);
     assert.equal(r.attempt,0);
   }
-  if(r.yard)assert.equal(r.yard,r.line==='journey'?'deck':'forest');
-  assert.equal(r.loop,r.line==='ford');
+  if(r.yard) {
+    assert.equal(r.yard,r.line==='journey'?'deck':'forest');
+    assert.equal(r.contact,'connected');
+    assert.equal(r.cast,r.line==='journey'?'clean':'free');
+  }
+  assert.equal(r.loop,r.line==='ford'||r.line==='bypass');
   assert.equal(r.ice,r.line==='fast'||r.line==='journey');
   assert.equal(r.bridge,r.line==='fast'||r.line==='journey');
   assert.deepEqual(r.after,[0,0],'Scene resources retained after leaving the order');
