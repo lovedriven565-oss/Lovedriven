@@ -1,3 +1,4 @@
+import { reflectorView } from './beacon/reflectorView';
 import { signalView } from './beacon/signalView';
 import { hazardView } from './beacon/hazardView';
 import { glacier } from './beacon/glacier';
@@ -40,6 +41,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       const drawSawmill=sawmill(scene,p,models,light,journey);
       const drawCanyon=canyon(scene,p,models,light);
       const drawCoastline=coastline(scene,p,models,light,journey);
+      const mirror=journey?reflectorView(scene,p,light):null;
       const drawGlacier=glacier(scene,p,models,light);
       const signals=signalView(scene,p,light,models);
       const shelter=p.fork.merge+22;
@@ -52,6 +54,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
         drawCanyon(o,reduced);
         drawCoastline(o,reduced);
         drawGlacier(o,reduced);
+        mirror?.(o,reduced);
         hazards(o,reduced);
         kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
         signals(o,reduced);

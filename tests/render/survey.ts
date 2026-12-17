@@ -8,12 +8,12 @@ import type { Passage } from '../../src/lanterns/beacon/mechanisms';
 import { millDriver } from '../millDriver';
 import { journeyDriver } from '../journeyDriver';
 
-type Line='fast'|'ford'|'journey'|'bypass'|Passage;
+type Line='fast'|'ford'|'journey'|'bypass'|'hidden'|Passage;
 export type Survey=typeof survey;
 
 async function survey(variant:Variant,line:Line,hz:number) {
   const p=routes[variant];
-  const journey=line==='journey'||line==='bypass'?journeyDriver(line==='journey'):null;
+  const journey=line==='journey'||line==='bypass'||line==='hidden'?journeyDriver(line==='journey',line==='hidden'):null;
   const drive=line==='ice'||line==='logs'||line==='jump'?millDriver(line):null;
   const order=newOrder(variant,0,journey?'journey':!!drive);
   const scene=await buildScene(document.querySelector('canvas')!,decorateOrder(()=>order));
@@ -61,7 +61,7 @@ async function survey(variant:Variant,line:Line,hz:number) {
   const after=scene.stats();
   return {variant,line,hz,frames,worstCalls,atCalls:Math.floor(atCalls),
     worstTriangles,atTriangles:Math.floor(atTriangles),violations,lit:order.lit,
-    contact:order.journey?.dynamo.phase,cast:order.journey?.cast,
+    gallery:order.journey?.mirror.phase,contact:order.journey?.dynamo.phase,cast:order.journey?.cast,
     yard:order.journey?.crane.route,passage:order.crossing?.passage,complete:order.race.phase==='result',attempt:order.attempt,
     ice:order.iceJump,bridge:r.crossed,loop:order.loop,integrity:order.integrity,
     geometry:memory.geometries,textures:memory.textures,

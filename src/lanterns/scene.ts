@@ -608,6 +608,16 @@ export async function buildScene(canvas: HTMLCanvasElement,
       aim.y=mix(aim.y,cy(profile.yard.gate)+2.6,survey);
       aim.z=mix(aim.z,profile.yard.gate,survey);
     }
+    if(journey && profile && journey.mirror.phase!=='idle' && Math.abs(z-profile.fork.merge)<52) {
+      const survey=1-ease(0,37,r.speed);
+      const back=17*Math.max(1,.46/camera.aspect);
+      view.x=mix(view.x,px+1,survey);
+      view.z=mix(view.z,z-back,survey);
+      view.y=mix(view.y,cy(z)+back*.38,survey);
+      aim.x=mix(aim.x,cx(profile.fork.merge+43)+4.2,survey);
+      aim.y=mix(aim.y,cy(profile.fork.merge+43)+6.61,survey);
+      aim.z=mix(aim.z,profile.fork.merge+43,survey);
+    }
     if (loop && profile) {
       const bend=windowAt(r.detour,0,Math.PI*60,15);
       const vertical=py+3.81;

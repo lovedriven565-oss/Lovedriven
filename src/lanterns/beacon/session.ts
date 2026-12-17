@@ -140,7 +140,8 @@ export class OrderSession {
     const o=this.current;
     if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
     const action=this.paired && !o.crossing ? this.remote : local ?? this.remote;
-    const generation=o.attempt, route=o.journey?.crane.route, crossing=o.crossing, dock=o.journey?.dynamo.phase;
+    const generation=o.attempt, route=o.journey?.crane.route, crossing=o.crossing;
+    const dock=o.journey?.dynamo.phase,mirror=o.journey?.mirror.phase;
     // At the mill the pilot keeps steering, brake and generator. The
     // navigator supplies a live tether in place of the solo fox's latch.
     const tools=o.crossing && this.paired?{
@@ -148,15 +149,16 @@ export class OrderSession {
       command:local?.command==='fox'?null:local?.command,
     }:local;
     const commands=o.journey && !o.crossing
-      ? {yard:local?.yard, released:action.released}
+      ? {yard:local?.yard, way:local?.way, released:action.released}
       : tools;
     advance(o,Number.isFinite(steer)?clamp(steer,-1,1):0,action.held,action.pressed,effect,generation,commands??undefined);
+    if(local?.way)local.way=undefined;
     if(local?.yard)local.yard=undefined;
     action.released=false;
     if(local?.command)local.command=null;
     action.pressed=null;
     if(generation!==o.attempt || o.race.phase!=='run' ||
-       route!==o.journey?.crane.route || dock!==o.journey?.dynamo.phase || (crossing && !o.crossing))this.clearRemote();
+       route!==o.journey?.crane.route || dock!==o.journey?.dynamo.phase || mirror!==o.journey?.mirror.phase || (crossing && !o.crossing))this.clearRemote();
   }
 
   snapshot():Snapshot {

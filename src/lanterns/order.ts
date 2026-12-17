@@ -11,6 +11,7 @@ import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
 import { canGrip, approachYard, workCrane } from './beacon/crane';
+import { approachReflector, exit, guideToGallery, nearReflector, turnMirror } from './beacon/reflector';
 import { approachSocket, homecoming, wind } from './beacon/dynamo';
 import { canyonCue, ringInReach, takeOff, workRing } from './beacon/swing';
 import { leaveMill, newJourney, type Adventure, type JourneyInput, type Stops } from './beacon/journey';
@@ -47,6 +48,7 @@ export function target(o: Order) {
   const { z, speed, air, lip, x } = o.race;
   const p=routes[o.variant];
   const { pine, yard, fork } = p;
+  if(nearReflector(o,p))return 'mirror';
   if (!o.hazards.protected && o.energy>=COST && activeHazard(o,p)) return 'shield';
   const near = (point: number,seconds=2) => z < point && point - z <= speed * seconds;
   const reachable = (goal:number, distance:number) =>
@@ -99,7 +101,11 @@ export function advance(o: Order, steer: number, held: boolean,
   if(o.crossing)stepMechanisms(o,tools,effect);
   const t = target(o);
   const crane=o.journey?.crane;
-  if(o.journey?.dynamo.phase==='parked'){
+  if(o.journey?.mirror.phase==='align') {
+    r.time+=STEP;
+    turnMirror(o,steer,tools.way,effect);
+    suspend(o.ride,r,p,false,false);
+  } else if(o.journey?.dynamo.phase==='parked'){
     r.time+=STEP;
     wind(o,pressed==='contact',held,!!tools.released,effect);
     suspend(o.ride,r,p,false,false);
@@ -123,6 +129,10 @@ function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof
     if (t === 'pine' || t === 'ring') {
       if (held && !o.rope) effect('gate');
       o.rope=held;
+    }
+    else if(t==='mirror') {
+      o.journey!.mirror.phase='reeling';
+      effect('gate');
     }
     else if (t==='shield') {
       o.energy-=COST;
@@ -150,6 +160,7 @@ function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof
     if(o.mill)steer=clamp((-5-r.x)*.43,-1,1);
     else if(o.journey?.crane.route==='forest')steer=clamp((5-r.x)*.43,-1,1);
   }
+  if(o.journey)steer=guideToGallery(o,p,steer);
   const before = r.z;
   const oldX=r.x;
   const loopDistance=r.detour;
@@ -159,6 +170,7 @@ function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof
   tick(r, steer, effect, o);
   if(o.journey) {
     approachYard(o,p,effect);
+    approachReflector(o,p);
     approachSocket(o);
     if(before<89 && r.z>=89)effect('bell');
   }
@@ -185,9 +197,12 @@ function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,stee
     o.saved=checkpoint(o);
     if(o.stops)o.stops.canyon=o.saved;
   }
-  if (crossed(p.fork.merge)) {
-    o.refuge=checkpoint(o);
-    if(o.stops)o.stops.grotto=o.refuge;
+  if(o.stops && crossed(p.fork.merge-196))o.stops.grotto=checkpoint(o);
+  if(crossed(p.fork.merge))o.refuge=checkpoint(o);
+  if(o.journey?.mirror.phase==='tunnel' && crossed(exit(p))){
+    r.boost=1.1;
+    tell(o,'Ледяной ход · чисто!');
+    effect('bridge');
   }
   if(o.stops && crossed(p.at(2710)))o.stops.wave=checkpoint(o);
   stepHazards(o,p,before,oldX,effect);
@@ -259,9 +274,12 @@ export function cue(o: Order) {
   if(o.journey && r.time>=3.1 && r.time<6.2)return 'Слышишь гудок? Корабль ждёт света';
   if(o.journey && r.time>=6.5 && r.time<9.3)return 'Оставь 30 на запуск маяка';
   if(o.crossing)return o.until>r.time?o.message:'';
+  const p = routes[o.variant];
+  if(o.journey?.mirror.phase==='align')return '';
+  if(o.journey?.mirror.phase==='reeling')return 'Трос зацепился';
+  if(o.journey?.mirror.phase==='tunnel' && r.z<exit(p))return 'Под ледяным сводом';
   if(o.journey?.dynamo.phase==='parked')return '';
   if(o.journey?.dynamo.phase==='connected')return o.lit?'':'Есть контакт!';
-  const p = routes[o.variant];
   const z = r.z;
   const charged = o.energy>=COST;
   if (o.integrity===0) return 'Генератор разбит';
@@ -284,6 +302,7 @@ export function cue(o: Order) {
   if (o.rope) return 'Держи трос до выхода';
   if(o.journey && z>=p.bends[1].end && z<p.yard.split)return '';
   const t = target(o);
+  if (t==='mirror') return 'Блик у водопада…';
   if (t === 'pine') return 'Зажми трос у сосны';
   if (t === 'ice') return charged ? '← Лёд за 30  ·  Брод →' : 'Нет искры · брод справа →';
   if (t === 'mill') return charged ? '← Объезд  ·  Эстакада за 30 →' : 'Объезд слева ←';

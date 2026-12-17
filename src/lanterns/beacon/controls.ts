@@ -1,5 +1,6 @@
 import { clamp } from '../course';
 import { target, type Order } from '../order';
+import type { Exit } from './reflector';
 import type { YardCommand } from './crane';
 import { COST } from './profile';
 import { reachableHook, stopped } from './crossing';
@@ -17,6 +18,7 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     drag:null as Drag|null,
     held:false,
     released:false,
+    way:undefined as Exit|undefined,
     yard:undefined as YardCommand|undefined,
     pointer:null as number|null,
     pressed:null as Goal,
@@ -42,18 +44,24 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     input.focus=null;
     input.command=null;
     input.yard=undefined;
+    input.way=undefined;
     release(true,silent);
   }
   function press(pointer:number|null=null){
     const order=current();
     if(order.race.phase!=='run' || input.held || role==='pilot')return;
     const goal=target(order);
-    if(!goal || (goal!=='pine' && goal!=='ring' && goal!=='hoist' && order.energy<COST))return;
+    if(!goal || (goal!=='pine' && goal!=='ring' && goal!=='hoist' && goal!=='mirror' && order.energy<COST))return;
     input.pointer=pointer;
     input.held=true;
     input.released=false;
     input.pressed=goal;
     if(role==='navigator')send(true,goal);
+  }
+  function way(exit:Exit){
+    const o=current();
+    if(role!=='navigator' && o.race.phase==='run' && o.journey?.mirror.phase==='align')
+      input.way=exit;
   }
   function yard(command:YardCommand){
     const o=current();
@@ -112,13 +120,19 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     if(input.pointer!==e.pointerId)return;
     release(e.type==='pointercancel');
   }
+  function cursor(){
+    const o=current(),m=o.journey?.mirror;
+    return m?.phase==='align'?m.aim:o.race.x;
+  }
   function move(id:number,x:number,width:number){
     const d=input.drag;
-    if(d?.id===id)d.aim=clamp(d.x+(d.origin-x)/Math.min(width/40,18),-10.4,10.4);
+    if(d?.id!==id)return;
+    const scale=current().journey?.mirror.phase==='align'?Math.min(width/24,29):Math.min(width/40,18);
+    d.aim=clamp(d.x+(d.origin-x)/scale,-10.4,10.4);
   }
   function steer(){
-    return input.drag?clamp((input.drag.aim-current().race.x)*.39,-1,1)
+    return input.drag?clamp((input.drag.aim-cursor())*.39,-1,1)
       :Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
   }
-  return {input,role,clear,press,release,pointerEnd,move,steer,focus,command,hold,brace,millKey,yard};
+  return {input,role,clear,press,release,pointerEnd,move,steer,focus,command,hold,brace,millKey,yard,way,cursor};
 }

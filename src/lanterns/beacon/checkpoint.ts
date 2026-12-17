@@ -17,7 +17,7 @@ export interface Snapshot {
 }
 
 function copyJourney(journey:Journey|null) {
-  return journey && {...journey,crane:{...journey.crane},dynamo:{...journey.dynamo}};
+  return journey && {...journey,crane:{...journey.crane},mirror:{...journey.mirror},dynamo:{...journey.dynamo}};
 }
 
 export function checkpoint(o:Order):Snapshot {

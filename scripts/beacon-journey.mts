@@ -7,6 +7,7 @@ import { controls } from '../src/lanterns/beacon/controls';
 import { fits, landingX, stopLine } from '../src/lanterns/beacon/crane';
 import { advance, target } from '../src/lanterns/order';
 import { journeyDriver } from '../tests/journeyDriver';
+import { exit, mirrorStop, receiver } from '../src/lanterns/beacon/reflector';
 import { aligned, cableLength, shipAnswer } from '../src/lanterns/beacon/dynamo';
 import { millDriver } from '../tests/millDriver';
 
@@ -317,3 +318,65 @@ for(const upper of [false,true]){
   assert.ok(!final.current.practice && !final.current.lit);
   console.log(upper?'Bridge':'Shelf + loop','→ manual contact, retry, single debit, answer OK');
 }
+
+// The lower shelf is a genuine exploration route. Use the same approach
+// three times and leave either way, including when the coil is empty.
+const visit=new OrderSession('standard','journey');
+visit.start(0,3200);
+const courier=visit.current,river=journeyDriver(false);
+const mirrorPad=controls(()=>courier,'solo',quiet);
+const mirror=()=>courier.journey!.mirror;
+for(let n=0;n<15000 && target(courier)!=='mirror';n++)river(courier);
+assert.equal(target(courier),'mirror');
+assert.ok(courier.stops!.grotto);
+function rideTo(test:()=>boolean){
+  for(let n=0;n<2400 && !test();n++)visit.step(mirrorPad.steer(),mirrorPad.input,quiet);
+  assert.ok(test(),JSON.stringify({mirror:mirror(),z:courier.race.z}));
+}
+rideTo(()=>courier.race.z>=course.fork.merge);
+assert.equal(mirror().phase,'idle');
+assert.equal(courier.hazards.next,1);
+for(const solve of [false,true]){
+  assert.ok(visit.retryStop('grotto',3300));
+  courier.energy=0;
+  rideTo(()=>target(courier)==='mirror');
+  mirrorPad.press();
+  mirrorPad.release();
+  rideTo(()=>mirror().phase==='align');
+  assert.equal(courier.race.z,mirrorStop(course));
+  assert.equal(courier.race.speed,0);
+  mirrorPad.way('tunnel');
+  visit.step(0,mirrorPad.input,quiet);
+  assert.equal(mirror().phase,'align','unlit crystals cannot open the tunnel');
+  if(solve) {
+    // Simulate the controller converting a pointer distance into a ray
+    // target. Check drag polarity on a narrow portrait screen.
+    for(const dir of [1,-1]){
+      const x=mirrorPad.cursor();
+      mirrorPad.input.drag={id:1,x,origin:160,aim:x};
+      mirrorPad.move(1,160-(dir*receiver.x-x)*320/24,320);
+      rideTo(()=>mirror().focus>.07);
+      assert.ok(visit.pause(3400));
+      mirrorPad.clear();
+      const saved=structuredClone(mirror());
+      for(let n=0;n<100;n++)visit.step(0,mirrorPad.input,quiet);
+      assert.deepEqual(mirror(),saved);
+      assert.ok(visit.resume());
+      rideTo(()=>mirror().lit===(dir===1?1:3));
+    }
+  }
+  mirrorPad.way(solve?'tunnel':'road');
+  rideTo(()=>courier.race.z>=course.fork.merge);
+  assert.equal(mirror().phase,solve?'tunnel':'road');
+  assert.equal(courier.energy,0);
+  assert.equal(courier.hazards.next,solve?2:1);
+}
+rideTo(()=>courier.race.z>exit(course));
+assert.equal(courier.integrity,100);
+assert.equal(courier.hazards.dodges,0);
+assert.equal(courier.hazards.blocks,0);
+assert.equal(courier.energy,0);
+assert.ok(visit.retryStop('grotto',3500));
+assert.equal(mirror().lit,0);
+assert.equal(courier.hazards.next,1);
+console.log('Reflector · optional stop, two lenses, pointer aim, pause, ice gallery and rollback OK');

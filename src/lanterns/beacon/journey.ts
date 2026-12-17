@@ -1,3 +1,4 @@
+import { newReflector, type Exit } from './reflector';
 import { newDynamo } from './dynamo';
 import type { Cast } from './swing';
 import { newCrane, type YardCommand } from './crane';
@@ -11,6 +12,7 @@ import { crossing } from './surface';
 export type Adventure = boolean | 'journey';
 export interface JourneyInput {
   yard?:YardCommand;
+  way?:Exit;
   released?:boolean;
 }
 export type Stop = 'bank' | 'pine' | 'yard' | 'canyon' | 'grotto' | 'wave';
@@ -21,7 +23,7 @@ export function newJourney() {
     passage: null as Passage | null,
     discoveries: 0,
     crossingEnergy: 0,
-    crane:newCrane(), dynamo:newDynamo(),
+    crane:newCrane(), mirror:newReflector(), dynamo:newDynamo(),
     cast:'free' as Cast, pull:0, impulse:0,
   };
 }

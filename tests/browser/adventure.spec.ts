@@ -27,7 +27,7 @@ async function descent(page:Page,mate?:Page,record=false,journey=false) {
   await page.clock.pauseAt(new Date(clock.getTime()+10_000));
   if(journey) {
     await page.goto('/');
-    await page.getByRole('link',{name:'Приключение'}).tap();
+    await page.getByRole('link',{name:'Приключение'}).tap({timeout:30_000});
     await expect(page.getByRole('heading',{name:/Последний/})).toBeVisible();
   } else await Promise.all([page.goto(url+room),mate?.goto(url+room+'&seat=nav')]);
   if(mate)await expect(button(mate,'Ждём пилота')).toBeDisabled();
@@ -417,6 +417,28 @@ test.describe('Последний свет',()=>{
     await expect(page.locator('.sparks b')).toHaveText('30');
     await until(1980);
     await still('shelf');
+    await until(2135);
+    await tap('Зеркало');
+    await until(2247);
+    await expect(button(page,'Дальше')).toBeEnabled();
+    await expect(button(page,'В проход')).toHaveCount(0);
+    await still('mirror');
+    const ray=await drag(10.43);
+    await frame(1.7);
+    await expect(page.locator('.reflector-lamps .lit')).toHaveCount(1);
+    await still('crystal');
+    await ray.move(-10.43);
+    await frame(2.6);
+    await ray.end();
+    await expect(button(page,'В проход')).toBeEnabled();
+    await still('open');
+    await tap('В проход');
+    await until(2350);
+    await expect(page.locator('.sparks b')).toHaveText('30');
+    await expect(button(page,'Щит')).toHaveCount(0);
+    await still('tunnel');
+    await tap('Пауза');
+    await tap('Грот');
     await until(2290);
     await tap('Щит');
     await expect(page.locator('.sparks b')).toHaveText('0');

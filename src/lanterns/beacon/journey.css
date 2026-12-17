@@ -98,3 +98,18 @@
   .socket-panel {left:auto;right:13px;transform:none;width:min(42%,260px);font-size:12px;padding:8px;gap:7px}
   .lt .socket-panel button {min-height:44px;font-size:13px}
 }
+
+.reflector-lamps {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:53px;
+  padding:0 12px;
+  border-radius:17px;
+  position:relative;
+  overflow:hidden;
+  color:#90aabf;
+  background:var(--glass);
+}
+.reflector-lamps .lit {color:#b4fffc;fill:#0fa4a5}
+.reflector-lamps i {position:absolute;inset:auto 0 0;height:4px;background:var(--frost);transform-origin:left}

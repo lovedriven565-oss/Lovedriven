@@ -1,7 +1,8 @@
-import { Anchor, ArrowUpRight, Magnet, Trees, Zap } from 'lucide-react';
+import { Anchor, ArrowUp, ArrowUpRight, Gem, Magnet, Trees, Zap } from 'lucide-react';
 import type { Order } from '../order';
 import type { controls } from './controls';
 import { canGrip, fits, landingX, type Crane } from './crane';
+import { alignedPair, caught, receiver, sideBit } from './reflector';
 import { aligned, contactBand, needle } from './dynamo';
 import type { Stop } from './journey';
 import { COST } from './profile';
@@ -54,6 +55,40 @@ export function CraneHud({o,pad}:{o:Order;pad:Pad}){
       </button>}
     </div>
   </section>;
+}
+
+export function ReflectorHud({o,pad}:{o:Order;pad:Pad}){
+  const m=o.journey!.mirror,open=alignedPair(m);
+  const beam=caught(m) && !(m.lit&sideBit(m.aim));
+  const pilot=pad.role!=='navigator';
+  const hint=open?'За водопадом открылся ход':!pilot?'Пилот поворачивает зеркало':
+    beam?'Замри…':m.lit?'Остался один кристалл':'Веди луч пальцем по кристаллам';
+  return <section className="mill-pad inspecting crane-pad reflector-pad" aria-label="Зеркало">
+    <div className="mill-readout" role="status">{hint}</div>
+    <div className="mill-tools">
+      {pilot && <button aria-label="Дальше" onClick={()=>pad.way('road')}>
+        <ArrowUp/><b>Дальше</b><small>По дороге</small>
+      </button>}
+      {pilot && open && <button className="mill-go" aria-label="В проход" onClick={()=>pad.way('tunnel')}>
+        <Gem/><b>В проход</b><small>Подо льдом</small>
+      </button>}
+      {!open && <div className="reflector-lamps" aria-label="Кристаллы">
+        {[1,2].map(bit=><Gem key={bit} size={24} className={m.lit&bit?'lit':''}/>)}
+        <i style={{transform:'scaleX('+m.focus/receiver.dwell+')'}}/>
+      </div>}
+    </div>
+  </section>;
+}
+
+export function ReflectorPause(){
+  return <>
+    <div className="receipt-head">Водопад</div>
+    <h2>Пауза</h2>
+    <div className="pause-keys">
+      <div><Anchor/><span>Трос натянут. Чтобы повернуть зеркало, веди пальцем по склону или нажимай ← и →.</span></div>
+      <div><Gem/><span>Задержи луч на каждом кристалле. Продолжить по дороге можно в любой момент.</span></div>
+    </div>
+  </>;
 }
 
 export function SocketHud({o,pad}:{o:Order;pad:Pad}){
@@ -123,6 +158,7 @@ export function JourneyReport({o}:{o:Order}){
     <h2>Маяк зажёгся!</h2>
     <p>Корабль ответил гудком и вошёл в бухту.</p>
     <p className="receipt-route">{crossings[story.passage!]} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
+    {story.mirror.phase==='tunnel' && <p>Ты открыл ледяной ход у водопада.</p>}
     <p>Груз {o.integrity}% · Осталось <Zap size={14}/>{o.energy}</p>
     <p>{story.crane.powered?'Магнит удержал связку':o.shortcut?'Ты уложил брёвна вручную':'Ты выбрал лесную дорогу'}</p>
   </div>;
