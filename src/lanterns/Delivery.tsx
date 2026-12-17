@@ -18,6 +18,7 @@ import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
 import { emptyBook } from '../services/beaconLedger';
+import { canCast } from './beacon/swing';
 import { CraneHud, JourneyReport, JourneyStops, YardPause } from './beacon/Journey';
 import type { Adventure, Stop } from './beacon/journey';
 import { MillHud, MillPause, MillReport } from './beacon/MillAdventure';
@@ -77,6 +78,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const t = target(o);
   const atYard=o.journey?.crane.route==='parked';
   const rope = t === 'pine' || t === 'ring';
+  const launch=canCast(o);
   const hint=cue(o);
   const hazard=activeHazard(o,route);
   const safe=hazard && (o.hazards.protected || inPass(hazard,r.x));
@@ -360,18 +362,19 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       </section>
       {meter && <div className="frame-meter">{meter.fps} FPS · p95 {meter.p95} мс</div>}
       {!navigatorSeat && <div className="lt-tools">{audio}<button aria-label="Пауза" onClick={pause}><Pause/></button></div>}
-      {hint && <div className={'lt-tip'+(lost||danger?' avoid':safe?' safe':r.releaseWindow ||
+      {hint && <div className={'lt-tip'+(lost||danger?' avoid':safe || launch?' safe':r.releaseWindow ||
           (o.until>r.time && o.message===hint)?' lt-lit':'')}>
         {safe && !o.hazards.protected?'Держи линию':hint}
         {hazard && <i style={{transform:'scaleX('+clamp((hazard.z-r.z)/(hazard.z-hazard.start),0,1)+')'}}/>}
       </div>}
       {atYard?<CraneHud o={o} pad={pad}/>:o.crossing?<MillHud o={o} pad={pad} pins={pins} retry={retryBank}/>:
         <div className={'lt-velocity'+(o.integrity<=35?' critical':'')}><Package size={18}/> {o.integrity}% <span>{phase.name}</span></div>}
-      {t && t!=='hoist' && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')}
+      {t && t!=='hoist' && (!room || navigatorSeat) && <button className={'lt-action '+(rope || o.energy>=COST?'lt-live':'')+(launch?' lt-touchdown':'')}
+        aria-label={o.journey ? rope?'Трос':t==='arch'?'Арка':t==='shield'?'Щит':undefined : undefined}
         disabled={!rope && o.energy<COST}
         onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);press(e.pointerId)}}
         onClick={e=>{if(e.detail===0 && !rope){press();release()}}}>
-        {rope?<Anchor/>:t==='shield'?<Shield/>:<Zap/>}{rope?'Трос':t==='ice'?'Лёд':t==='arch'?'Арка':t==='shield'?'Щит':'Завал'}<small>{rope?'Держи':'−'+COST}</small>
+        {rope?<Anchor/>:t==='shield'?<Shield/>:<Zap/>}{rope?'Трос':t==='ice'?'Лёд':t==='arch'?'Арка':t==='shield'?'Щит':'Завал'}<small>{launch?'Отпусти':rope?'Держи':'−'+COST}</small>
       </button>}
     </>}
     {!contextLost && (r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>

@@ -6,6 +6,7 @@ import { halo } from './glow';
 import type { Models } from './models';
 import { pathX, snow } from './surface';
 import type { Route } from './profile';
+import { canCast } from './swing';
 import { anchor } from './tether';
 
 export function rigging(scene:T.Scene,sled:T.Group,p:Route,models:Models) {
@@ -49,6 +50,7 @@ export function rigging(scene:T.Scene,sled:T.Group,p:Route,models:Models) {
   const from=new T.Vector3();
   return (o:Order,reduced:boolean)=>{
     const r=o.race;
+    const ready=canCast(o);
     const active=anchors[r.z<p.pine+30?0:1];
     for(const a of anchors){
       a.group.visible=r.z>a.end.z-181 && r.z<a.end.z+24;
@@ -56,15 +58,16 @@ export function rigging(scene:T.Scene,sled:T.Group,p:Route,models:Models) {
       if(a===anchors[1]){
         // The released eye folds up against the crossbeam. Otherwise the
         // chase camera passes through its bottom edge just after launch.
-        const swing=1.52*ease(p.fork.lip,p.fork.lip+12,r.z);
+        const swing=1.52*ease(p.fork.lip+(o.journey?6:0),p.fork.lip+12,r.z);
         a.ring.rotation.x=swing;
         a.ring.position.set(0,a.y+1.75*(1-Math.cos(swing)),-1.75*Math.sin(swing));
         a.glow.visible=r.z<p.fork.lip+3;
       }
-      a.ring.material.emissive.setHex(latched?0x2fe3ff:0xf4610a);
-      a.glow.material.color.setHex(latched?0x6fffff:0xffa525);
-      a.glow.material.opacity=latched?.25:reduced?.17:.17+.045*Math.cos(r.time*5);
+      a.ring.material.emissive.setHex(ready?0x79ffff:latched && !o.journey?0x2fe3ff:0xf4610a);
+      a.glow.material.color.setHex(ready || (latched && !o.journey)?0x6fffff:0xffa525);
+      a.glow.material.opacity=ready?.66:latched?.25:reduced?.17:.17+.045*Math.cos(r.time*5);
     }
+    line.material.emissive.setHex(ready?0x31fff2:0x9a5515);
     line.visible=o.rope;
     if(o.rope){
       from.set(active===anchors[0]?.51:-.51,.91,-.76);

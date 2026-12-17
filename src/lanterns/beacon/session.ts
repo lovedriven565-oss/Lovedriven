@@ -36,7 +36,10 @@ export class OrderSession {
   }
 
   private clearRemote() {
-    if(this.current.journey)cancelGrip(this.current.journey.crane);
+    if(this.current.journey){
+      cancelGrip(this.current.journey.crane);
+      this.current.journey.pull=0;
+    }
     this.lastInput=-1;
     this.remote=idle();
     this.current.rope=false;

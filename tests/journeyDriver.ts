@@ -1,5 +1,6 @@
 import { clamp } from '../src/lanterns/course';
 import { advance, target, type Order } from '../src/lanterns/order';
+import { canCast } from '../src/lanterns/beacon/swing';
 import { activeHazard } from '../src/lanterns/beacon/hazards';
 import { fits, landingX } from '../src/lanterns/beacon/crane';
 import { routes } from '../src/lanterns/beacon/profile';
@@ -34,6 +35,8 @@ export function journeyDriver(upper:boolean) {
         tools.released=crane.tension===1 && fits(landingX(crane));
         held=!tools.released;
       }
+    } else if(upper && canCast(o) && r.z>=p.fork.lip-8) {
+      tools.released=true;
     } else if(upper && t!=='shield' && r.time-since>.45) {
       pressed=t;
       held=t==='pine'||t==='ring';

@@ -11,6 +11,7 @@ import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
 import { canGrip, approachYard, workCrane } from './beacon/crane';
+import { canyonCue, ringInReach, takeOff, workRing } from './beacon/swing';
 import { leaveMill, newJourney, type Adventure, type JourneyInput, type Stops } from './beacon/journey';
 
 export function newOrder(variant:Variant='standard',deliveries=0,adventure:Adventure=false) {
@@ -52,7 +53,8 @@ export function target(o: Order) {
     && reachable(iceLine(mill.lip-24),mill.lip-24-z)) return 'ice';
   if (near(pine) && reachable(9,pine-z)) return 'pine';
   if (!o.journey && !o.mill && near(yard.split,2.2) && reachable(-4,yard.split-z) && z < yard.split-6) return 'mill';
-  if (near(fork.lip) && reachable(-6.5,fork.lip-z)) return 'ring';
+  if (o.journey ? ringInReach(o,p) && (o.rope || (near(fork.lip,2.4) && reachable(-6.5,fork.lip-z)))
+                : near(fork.lip) && reachable(-6.5,fork.lip-z)) return 'ring';
   if (air && lip === fork.lip && o.swung && !o.arch && z < fork.decision && x <= -2) return 'arch';
   return null;
 }
@@ -97,7 +99,7 @@ export function advance(o: Order, steer: number, held: boolean,
     workCrane(o,tools.yard,pressed==='hoist',held,!!tools.released,effect);
     suspend(o.ride,r,p,false,false);
   } else {
-    stepDescent(o,steer,held,pressed,t,effect);
+    stepDescent(o,steer,held,pressed,t,effect,!!tools.released);
   }
   if(o.energy!==chargeBefore){
     o.energyDelta=o.energy-chargeBefore;
@@ -106,7 +108,7 @@ export function advance(o: Order, steer: number, held: boolean,
 }
 
 function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof target>,
-                     t:ReturnType<typeof target>,effect:(id:Effect)=>void) {
+                     t:ReturnType<typeof target>,effect:(id:Effect)=>void,released:boolean) {
   const r=o.race,p=routes[o.variant];
   if (pressed && pressed === t && t!=='hoist') {
     if (t === 'pine' || t === 'ring') {
@@ -129,6 +131,7 @@ function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof
       tell(o, t === 'ice' ? 'Ручей замерзает!' : t === 'mill' ? 'Завал разбит' : 'Арка открыта!');
     }
   }
+  if(o.journey)workRing(o,p,held,released,effect);
   if (!held || (t !== 'pine' && t !== 'ring')) o.rope = false;
   if (o.rope && (t==='pine' || t==='ring')) steer=tension(r,p,t,steer);
   // A single finger can release the steering gesture to tap. Follow the
@@ -207,7 +210,8 @@ function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,stee
       tell(o,hit ? 'Удар · груз −15%' : 'Лесная дорога');
     }
   }
-  if (crossed(p.fork.lip)) {
+  if(o.journey)takeOff(o,p);
+  else if (crossed(p.fork.lip)) {
     o.swung = o.rope && !!r.air;
     o.rope = false;
   }
@@ -255,6 +259,10 @@ export function cue(o: Order) {
   const signal=nextSignal(o,p);
   if(signal)return signalHint(signal);
   if (r.detour) return charged ? 'Есть искра! К маяку' : 'Петля · подбери искру';
+  if(o.journey){
+    const message=canyonCue(o,p);
+    if(message)return message;
+  }
   if (!o.rope && r.releaseWindow && p.bank(z)?.reward) return 'Отпусти палец!';
   if (o.rope) return 'Держи трос до выхода';
   if(o.journey && z>=p.bends[1].end && z<p.yard.split)return '';
@@ -262,6 +270,8 @@ export function cue(o: Order) {
   if (t === 'pine') return 'Зажми трос у сосны';
   if (t === 'ice') return charged ? '← Лёд за 30  ·  Брод →' : 'Нет искры · брод справа →';
   if (t === 'mill') return charged ? '← Объезд  ·  Эстакада за 30 →' : 'Объезд слева ←';
+  if(o.journey && t==='ring')return charged?'Кольцо · мост за 30 →':'Кольцо · дальний прыжок';
+  if(o.journey && t==='arch')return 'Открой арку или лети на полку';
   if (t === 'ring') return 'Зажми трос · мост справа';
   if (t === 'arch') return charged ? 'Отпусти трос · нажми «Арка»' : 'На нижнюю полку ←';
   if (o.ice && z < mill.lip) {

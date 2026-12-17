@@ -183,3 +183,54 @@ assert.equal(load.load,'placed');
 team.step(0,{...idle(),yard:'deck'},quiet);
 assert.equal(load.route,'deck');
 console.log('Crew · heartbeat expiry and coordinated release OK');
+
+// A release has meaning at the canyon. Running the same saved approach
+// with a different thumb gesture must change both flight and landing.
+function canyon(when:'early'|'clean'|'late'|'cancel'|'pause'|'empty'|'decline'){
+  assert.ok(pilot.retryStop('canyon',700));
+  pad.clear();
+  if(when==='empty')o.energy=0;
+  const before=o.energy;
+  until(()=>target(o)==='ring');
+  pad.press(15);
+  until(()=>r.z>=course.fork.lip+(when==='early'?-30:when==='late'?10:-9));
+  if(when==='pause'){
+    pilot.pause(800);
+    pad.clear();
+    assert.ok(pilot.resume());
+  }
+  pad.release(when==='cancel');
+  until(()=>r.z>=course.fork.lip+12);
+  const good=when==='clean'||when==='empty'||when==='decline';
+  assert.equal(o.swung,good,when);
+  assert.equal(r.jumpLength>120,good,when);
+  assert.equal(target(o)==='arch',good,when);
+  if(when!=='decline')pad.press();
+  step();
+  pad.release();
+  until(()=>r.z>=course.fork.deck+56);
+  assert.equal(r.crossed,when==='clean',when);
+  assert.equal(o.energy,before-(when==='clean'?30:0),when);
+  assert.equal(o.journey!.cast,good?'clean':when==='cancel'||when==='pause'?'free':when);
+  assert.equal(o.integrity,100);
+  assert.equal(o.fall,0);
+}
+for(const when of ['early','late','cancel','clean','pause','empty','decline'] as const)canyon(when);
+
+assert.ok(pilot.retryStop('canyon',900));
+pad.clear();
+until(()=>target(o)==='ring');
+pad.press();
+until(()=>r.z>=course.fork.lip-10);
+pad.release();
+for(let i=0;!o.fall && i<340;i++)pilot.step(-1,pad.input,quiet);
+assert.ok(o.fall,'a deliberate hard turn off the lower shelf');
+const oldAttempt=o.attempt;
+const fellAt=r.time;
+until(()=>o.attempt>oldAttempt,360);
+assert.ok(r.time-fellAt<3);
+assert.ok(Math.abs(r.z-course.fork.lip+154)<1);
+assert.equal(o.energy,60);
+assert.equal(o.journey!.cast,'free');
+assert.ok(!o.swung && !o.rope);
+console.log('Canyon · early, late, lost pointer, pause, clean cast, free shelf and recovery OK');

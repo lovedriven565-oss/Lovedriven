@@ -1,3 +1,4 @@
+import type { Cast } from './swing';
 import { newCrane, type YardCommand } from './crane';
 import type { Order } from '../order';
 import { checkpoint, recover, type Snapshot } from './checkpoint';
@@ -20,6 +21,7 @@ export function newJourney() {
     discoveries: 0,
     crossingEnergy: 0,
     crane:newCrane(),
+    cast:'free' as Cast, pull:0, impulse:0,
   };
 }
 export type Journey = ReturnType<typeof newJourney>;

@@ -22,7 +22,7 @@ export function feedback(o:Order,id:Effect) {
     else sound.playSnowSlide();
   }
   if(id==='bell')sound.playHarbourBell();
-  if(o.crossing && id==='chain')sound.playGate();
+  if((o.crossing || o.journey) && id==='chain')sound.playGate();
   if(id==='splash')sound.playSplash();
   if(id==='spark') sound.playGate(o.signals.correct);
   if(id==='dodge') sound.playCoin(o.hazards.chain);
