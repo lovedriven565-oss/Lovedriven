@@ -100,6 +100,7 @@ export function stepMechanisms(o:Order,input:MillInput,effect:Play) {
   if(parked && input.winding && o.energy<COST) {
     c.crank=Math.min(1,c.crank+STEP/1.5);
     if(c.crank===1) {
+      c.crank=0;
       o.energy+=COST;
       o.chargedAt=r.time;
       effect('carve');

@@ -190,7 +190,11 @@ export function crossingView(scene:T.Scene,sled:T.Group,p:Route,models:Models,li
     if(!pins || !c.brake)return;
     camera.updateMatrixWorld();
     for(const key of ['lever','water','winch'] as const){
-      a.copy(anchors[key]).project(camera);
+      a.copy(anchors[key]);
+      // Shift the label to the pivot as the fox reaches the handle.
+      // The actual cable stays attached to the end of the lever.
+      if(key==='lever' && c.foxTravel>0)a.lerp(lever.getWorldPosition(b),ease(.5,.95,c.foxTravel));
+      a.project(camera);
       pins[key].x=clamp((1+a.x)*50,3,97);
       pins[key].y=clamp((1-a.y)*50,8,90);
     }

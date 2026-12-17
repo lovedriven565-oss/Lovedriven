@@ -91,6 +91,41 @@ async function descent(page:Page,mate?:Page,record=false) {
   return {frame,tap,until,hold,drag,finish,position};
 }
 
+async function checkBankLayout(page:Page,frame:(seconds:number)=>Promise<void>){
+  // Rotate with a two-line hint still up and simulate Telegram's insets.
+  for(const [width,height,top] of [[320,568,70],[568,320,44],[390,844,88],[320,568,0]]){
+    await page.setViewportSize({width,height});
+    await page.evaluate(t=>{
+      const style=document.documentElement.style;
+      style.setProperty('--tg-content-safe-area-inset-top',t?t+'px':'');
+      style.setProperty('--tg-safe-area-inset-bottom',t?'30px':'');
+    },top);
+    await frame(.25);
+    await expect(page.locator('.lt-tip')).toBeVisible();
+    const problems=await page.evaluate(()=>{
+      const faults:string[]=[];
+      const boxes=[...document.querySelectorAll('button:not(.mill-spot),.lt-status,.lt-tip,.mill-readout')];
+      for(const [index,el] of boxes.entries()){
+        const r=el.getBoundingClientRect(),name=el.getAttribute('aria-label')||el.textContent;
+        if(el.matches('button') && !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+          faults.push(name+' covered');
+        for(const other of boxes.slice(index+1)){
+          const b=other.getBoundingClientRect();
+          if(r.right>b.left && b.right>r.left && r.bottom>b.top && b.bottom>r.top)
+            faults.push(name+' overlaps '+(other.getAttribute('aria-label')||other.textContent));
+        }
+      }
+      for(const pin of document.querySelectorAll('.mill-pin')){
+        const spot=pin.querySelector('.mill-spot')!.getBoundingClientRect();
+        const dot=pin.querySelector('circle')!.getBoundingClientRect();
+        if(Math.abs(spot.y+spot.height/2-dot.y-dot.height/2)>1)faults.push(pin.textContent+' marker moved');
+      }
+      return faults;
+    });
+    expect(problems,width+' × '+height).toEqual([]);
+  }
+}
+
 test('adventure · straight into water, zero charge, touch cancellation, fox and ice',async({page})=>{
   await page.setViewportSize({width:320,height:568});
   await page.addInitScript(()=>localStorage.setItem('sanki:beacon:1:standard',JSON.stringify({runs:7,best:92})));
@@ -121,6 +156,7 @@ test('adventure · straight into water, zero charge, touch cancellation, fox and
   await tap('Подсказка');
   await expect(page.locator('.lt-tip')).toContainText('Колесо');
   await tap('Рычаг');
+  await checkBankLayout(page,frame);
   const line=await hold('Трос');
   await frame(.55);
   await line(true);
@@ -152,7 +188,7 @@ test('adventure · straight into water, zero charge, touch cancellation, fox and
   await expect(position).toContainText('№ 1');
 });
 
-test('adventure · charged bend, timber deck, instant replay and jump',async({page})=>{
+test('adventure · charged bend, timber deck, jump and all three discoveries in one session',async({page})=>{
   const {frame,tap,hold,drag,finish,position,until}=await descent(page,undefined,true);
   const sled=await drag(0);
   await until(748,z=>sled.move(z<722?routes.standard.line(z+11):0));
@@ -181,12 +217,42 @@ test('adventure · charged bend, timber deck, instant replay and jump',async({pa
   await tap('Ехать');
   const jump=await drag(-8);
   await until(mill.start);
+  // Chromium can queue a touchMove until the compositor's next frame.
+  // Don't advance the simulated clock past takeoff while it is queued.
+  const turn=await page.evaluateHandle(()=>{
+    const point={x:-1};
+    window.addEventListener('pointermove',e=>{point.x=e.clientX},{once:true});
+    return point;
+  });
   await jump.move(0);
+  await expect.poll(()=>turn.evaluate(p=>p.x),{timeout:3000}).toBeCloseTo(page.viewportSize()!.width/2,0);
+  await turn.dispose();
   await until(mill.lip);
   await jump.end();
   await finish('Прыжок');
   await expect(page.locator('.lt-modal')).toContainText('Заряд 60');
   await expect(page.locator('.mill-paths')).toContainText('По брёвнам');
+  await tap('Снова с берега');
+  await expect(position).toContainText('№ 3');
+  await page.keyboard.press('Digit1');
+  await page.keyboard.down('Space');
+  await frame(1.9);
+  await page.keyboard.up('Space');
+  await page.keyboard.press('KeyF');
+  await frame(1.35);
+  await expect(page.locator('.mill-readout')).toHaveText('Искра держит');
+  await page.keyboard.press('Digit2');
+  await page.keyboard.press('KeyE');
+  await frame(1);
+  await expect(page.locator('.mill-readout')).toHaveText('Крепкий лёд');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.down('ArrowLeft');
+  await frame(.6);
+  await page.keyboard.up('ArrowLeft');
+  await until(mill.lip);
+  await finish('По льду');
+  await expect(page.locator('.mill-paths')).not.toContainText('Не открыт');
+  await expect(page.locator('.lt-modal')).toContainText('Ты нашёл все три пути.');
 });
 test('adventure crew · live tether, pause, replayed packet and both seats across',async({page,context})=>{
   const mate=await context.newPage();

@@ -11,10 +11,11 @@
 .mill-adventure .lt-tip {
   z-index:2;
   max-width:min(86%,370px);
-  top:calc(var(--top) + 71px);
+  top:calc(var(--top) + 66px);
   background:var(--glass);
   color:#fff5da;
-  padding:8px 14px;
+  line-height:1.25;
+  padding:6px 12px;
 }
 .mill-adventure .lt-tools {gap:7px}
 .mill-adventure .spark-change {
@@ -62,7 +63,9 @@
   inset:0;
   pointer-events:none;
 }
-.mill-pin {color:#fff3dd;--pos:24%}
+.mill-pin {color:#fff3dd;--pos:max(24%,calc(var(--top) + 146px))}
+.mill-pin > svg {height:var(--pos);overflow:visible}
+.mill-pin button[aria-pressed] {z-index:1}
 .mill-pin line {stroke:#fff9eb;stroke-width:1.6;filter:drop-shadow(0 1px 2px #0e1a2d)}
 .mill-pin circle {stroke:#042443;stroke-width:2;fill:currentColor}
 .mill-pin button {
@@ -166,7 +169,7 @@
 }
 .mill-paths .new-path {background:#ffcb5c1f;color:#ffd674;border:1px solid currentColor}
 .mill-adventure .frame-meter {bottom:auto;left:auto;top:calc(var(--top) + 47px);right:13px;font-size:10px}
-@media (max-width:385px){
+@media (max-width:385px),(orientation:landscape) and (max-width:520px){
   .mill-retry,.mill-adventure .lt-tools {gap:4px}
   .mill-adventure .lt-tools {right:7px}
   .mill-retry {right:103px}
@@ -181,14 +184,29 @@
   .mill-tools button svg {height:20px}
   .mill-readout {bottom:calc(100% + 5px);padding:4px 10px;font-size:12px}
 }
-@media (orientation:portrait){
-  .mill-pin {--pos:max(24%,calc(var(--top) + 128px))}
+@media (orientation:portrait) and (max-height:740px){
+  .mill-pin {--pos:max(21%,calc(var(--top) + 86px))}
+  .mill-adventure:has(.mill-targets) .lt-tip {top:calc(50% + 8px)}
 }
 @media (orientation:landscape) and (max-height:600px){
   .mill-pad.inspecting {right:4px;transform:none;width:min(50%,365px)}
   .mill-tools button {height:59px;font-size:11px}
   .mill-tools .mill-brake {height:68px;flex-basis:68px}
+  .mill-pin {--pos:max(24%,calc(var(--top) + 86px))}
+  .mill-pin:nth-child(2) {--pos:calc(var(--top) + 22px)}
   .mill-pin button {font-size:12px}
-  .mill-adventure .lt-tip {top:var(--top);max-width:37%}
+  .mill-adventure .lt-tip {top:var(--top);max-width:min(42%,calc(100% - 340px))}
+  .mill-adventure:has(.mill-targets) .lt-tip {
+    top:auto;bottom:var(--bottom);left:13px;transform:none;max-width:min(42%,345px)
+  }
   .mill-adventure .mill-readout {font-size:11px}
+}
+@media (orientation:landscape) and (max-width:620px){
+  .mill-pad.inspecting {padding-inline:3px;width:53%}
+  .mill-tools {gap:5px}
+  .mill-tools button {padding-inline:1px}
+  .mill-tools button small {font-size:9px}
+}
+@media (orientation:landscape) and (max-width:540px){
+  .mill-pin:nth-child(2) button[aria-pressed] {width:80px;margin-left:-40px}
 }

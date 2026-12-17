@@ -166,6 +166,18 @@ assert.equal(o.energy,0);
 assert.equal(o.crossing!.supported,false);
 assert.ok(Math.abs(r.time-o.frame*STEP)<STEP*2);
 
+// Holding the crank across the very first spend must not grant a free
+// second pulse on the next tick. A new charge takes another full turn.
+for(let i=0;i<200 && !o.energy;i++)run(s,1,{winding:true});
+assert.equal(o.energy,30);
+run(s,1,{winding:true,command:'winch'});
+assert.equal(o.energy,0);
+assert.equal(o.crossing!.powered,true);
+run(s,175,{winding:true});
+assert.equal(o.energy,0);
+run(s,6,{winding:true});
+assert.equal(o.energy,30);
+
 // The navigator sends only the rope. A previous attempt, an old frame,
 // a duplicate and a heartbeat after a cancellation must not acquire it.
 const pilot=begin(true),nav=begin(true),p=pilot.current;

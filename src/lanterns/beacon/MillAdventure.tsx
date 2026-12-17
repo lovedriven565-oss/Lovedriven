@@ -68,9 +68,11 @@ export function MillHud({o,pad,pins,retry}:HudProps){
         const slot=17+index*33;
         const selected=focus===key;
         return <div key={key} className={'mill-pin'+(selected?' selected':'')}>
-          <svg width="100%" height="100%" aria-hidden="true">
-            <line x1={slot+'%'} y1="24%" x2={x+'%'} y2={y+'%'}/>
-            <circle cx={x+'%'} cy={y+'%'} r={selected?6:4}/>
+          {/* The SVG ends at the label row. The other end stays on the
+              projected world point even if a safe area moves the row. */}
+          <svg width="100%" aria-hidden="true">
+            <line x1={slot+'%'} y1="100%" x2={x+'%'} y2={y+'dvh'}/>
+            <circle cx={x+'%'} cy={y+'dvh'} r={selected?6:4}/>
           </svg>
           <button style={{left:slot+'%'}} aria-pressed={selected} onClick={()=>pad.focus(key)}>
             <Icon size={15}/>{label}
