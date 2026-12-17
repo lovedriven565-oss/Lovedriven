@@ -17,6 +17,9 @@ import { buildRoad } from './beacon/road';
 import { cargo } from './beacon/cargo';
 import { runnerTracks } from './beacon/runners';
 import { pathX, snow } from './beacon/surface';
+import { treasures } from './beacon/treasures';
+import { wildlife } from './beacon/wildlife';
+import { companion } from './beacon/companion';
 
 export function decorateOrder(current: () => Order) {
   return async (scene:T.Scene, sled:T.Group) => {
@@ -41,6 +44,9 @@ export function decorateOrder(current: () => Order) {
     const hazards=hazardView(scene,sled,p,light);
     const generator=cargo(scene,sled,models,p);
     const tracks=runnerTracks(scene,p);
+    const cache=treasures(scene,p,models);
+    const animals=wildlife(scene,p,models);
+    const fox=companion(p);
     return {
       motion:()=>current().ride,
       landingAge:()=>current().race.time-current().landedAt,
@@ -67,7 +73,12 @@ export function decorateOrder(current: () => Order) {
         signals(o,reduced);
         generator(o,reduced);
         tracks(o);
+        cache.update(o);
+        animals.update(o);
       },
+      fox(z:number,speed:number,dt:number,time:number){ return fox(z,speed,dt,time); },
+      treasureCount(){ return cache.count(); },
+      treasureTotal(){ return cache.total; },
       dispose() {
         stream.dispose();
         light.dispose();

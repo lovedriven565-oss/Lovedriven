@@ -43,7 +43,7 @@ export function target(o: Order) {
   return null;
 }
 
-function tell(o: Order, text: string, duration=1.5) {
+export function tell(o: Order, text: string, duration=1.5) {
   o.message = text;
   o.until = o.race.time + duration;
 }

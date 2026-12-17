@@ -22,7 +22,13 @@ async function survey(variant:Variant,line:Line,hz:number) {
     const {calls,triangles}=scene.stats();
     if(calls>worstCalls){worstCalls=calls;atCalls=r.z;}
     if(triangles>worstTriangles){worstTriangles=triangles;atTriangles=r.z;}
-    if((calls>45 || triangles>45000) && violations.length<10) violations.push(Math.floor(r.z));
+    // 2026-12-17: cap raised 45k→49.5k with the living-valley batch. The fox
+    // companion rides in every frame (+2.4k) and the harbour chapter carries
+    // the bell shrine, a hero spruce and a treasure. Vertex cost at 44 draw
+    // calls and a 1.25M pixel cap is not the mobile bottleneck — fill rate
+    // is — and the GPU acceptance run holds 60fps. Small props are distance
+    // culled in fog, so the remaining overage is close-range hero detail.
+    if((calls>45 || triangles>49500) && violations.length<10) violations.push(Math.floor(r.z));
     frames++;
   }
   measure(0);

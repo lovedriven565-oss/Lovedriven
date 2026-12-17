@@ -486,10 +486,11 @@ export async function buildScene(canvas: HTMLCanvasElement,
     kiraScarf?.(clock, r.speed);
     mixers.forEach((m) => m.update(dt));
 
-    const foxVisible = decorate ? z<80 : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
-    foxBody.visible = foxBlob.visible = foxVisible;
+    const guide = decorate && stage?.fox ? stage.fox(z, r.speed, dt, clock) : null;
+    const foxVisible = guide ? guide.visible : !r.sprint && (z < 105 || windowAt(z, 472, 990, 50) > 0 || z > FINISH - 185);
+    foxBody.visible = foxBlob.visible = foxVisible && !r.sprint;
     if (foxVisible) {
-      const moving = !ready && !arrived;
+      const moving = guide ? guide.moving : !ready && !arrived;
       if (moving !== running) {
         running = moving;
         foxMixer.stopAllAction();
@@ -497,15 +498,21 @@ export async function buildScene(canvas: HTMLCanvasElement,
         if (clip) foxMixer.clipAction(clip).play();
       }
       foxMixer.update(dt * (moving ? 1.6 : 1));
-      const guiding = z > 450 && z < 1000;
-      const fx = guiding
-        ? -9.75 + ease(700,780,z)*2.15
-        : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
-      const fz = guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
-      foxBody.position.set(cx(fz) + fx, floor(fz, fx), fz);
-      foxBody.rotation.y = moving ? tangent : 2.28;
-      foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
-      if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
+      if (guide) {
+        foxBody.position.set(guide.x, guide.y, guide.z);
+        foxBody.rotation.y = guide.yaw;
+        foxBody.scale.setScalar(1);
+      } else {
+        const guiding = z > 450 && z < 1000;
+        const fx = guiding
+          ? -9.75 + ease(700,780,z)*2.15
+          : clamp(x - 1.65 - ease(10, 110, z) * (1 - ease(3760, 3900, z)) * 7, -10.4, 9.4);
+        const fz = guiding ? z + 11 : z + 1.45 + 2 * runningStart * (1 - ending);
+        foxBody.position.set(cx(fz) + fx, floor(fz, fx), fz);
+        foxBody.rotation.y = moving ? tangent : 2.28;
+        foxBody.scale.setScalar(guiding ? 1.24*windowAt(z, 472, 990, 50) : 1);
+        if (guiding) foxBody.position.y += Math.abs(Math.sin(clock * 7)) * 0.45;
+      }
       foxBlob.position.copy(foxBody.position);
       foxBlob.position.y += 0.05;
       foxBlob.rotation.x = slope;

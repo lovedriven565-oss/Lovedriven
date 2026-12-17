@@ -39,7 +39,7 @@ try {
         const result=await page.evaluate(args=>window.survey(...args),[variant,line,hz] as Parameters<Survey>);
         results.push(result);
         console.log(JSON.stringify({...result,viewport}));
-        assert.equal(models.size,23,'All nineteen order models and four original models must load');
+        assert.equal(models.size,29,'All twenty-five order models and four original models must load');
         await page.close();
       }
     }

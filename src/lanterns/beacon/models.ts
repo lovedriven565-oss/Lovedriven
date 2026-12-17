@@ -8,6 +8,8 @@ const files = {
   falls:'13-waterfall', dock:'14-dock', tower:'15-lighthouse',
   socket:'16-socket', chute:'17-chute', signal:'18-signal', sluice:'19-sluice',
   repair:'20-repair', winch:'21-winch', cradle:'22-cradle', buoy:'23-buoy',
+  reliquary:'24-reliquary', hare:'25-hare', belltower:'26-belltower',
+  owl:'27-owl', spire:'28-spire', spruce:'30-spruce',
 };
 type Model = keyof typeof files;
 export type Models = Awaited<ReturnType<typeof loadModels>>;
@@ -163,6 +165,8 @@ export async function loadModels(light:Light) {
     ['sluice',45],['chute',65],['pine',90],['winch',115],['signal',140],
     ['yard',280],['cradle',450],['arch',650],['falls',1050],['repair',1350],
     ['dock',1900],['buoy',2060],['socket',2470],
+    ['owl',40],['reliquary',120],['hare',240],['spire',1900],['spruce',2300],
+    ['belltower',2900],
   ]);
   const waiting=new Map<Model,T.Group[]>();
   let closed=false;
