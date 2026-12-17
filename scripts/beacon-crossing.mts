@@ -137,12 +137,17 @@ for(let f=0;f<460&&!o.fall;f++)run(s,1,{},Math.max(-1,(-8.6-r.x)*.39));
 assert.ok(o.fall && r.jumpLength<mill.lip-mill.start,'short jump must wash out');
 assert.equal(o.message,'Не хватило разгона');
 until(s,()=>stopped(o),200);
+// A clean centred run-up at full speed flies true on its own: the canted
+// lip angles the sled onto the shelf. What still costs the crossing is
+// missing the narrow ramp lane or arriving without speed.
 run(s,1,{command:'go'});
-for(let f=0;f<600&&!o.fall;f++)run(s,1,{},clamp((crossing.rampX-r.x)*.39,-1,1));
-assert.ok(o.fall && r.jumpLength>=mill.lip-mill.start,'angle matters even at full speed');
-assert.equal(o.message,'Мимо уступа');
-until(s,()=>stopped(o),200);
-assert.equal(o.crossing!.discoveries,0);
+for(let f=0;f<700&&r.phase!=='result'&&!o.fall;f++)run(s,1,{},clamp((crossing.rampX-r.x)*.39,-1,1));
+assert.ok(!o.fall,'a clean run-up must not wash out: '+(o.message||'none'));
+assert.equal(r.phase,'result');
+assert.equal(o.crossing!.passage,'jump');
+assert.equal(r.jumpLength>=mill.lip-mill.start,true);
+assert.ok(s.retryBank(215));
+assert.equal(o.crossing!.discoveries,1<<passages.indexOf('jump'));
 assert.equal(o.ice,false);
 // A spend is idempotent while its destination is already powered.
 run(s,190,{winding:true});

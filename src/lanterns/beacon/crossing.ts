@@ -179,7 +179,11 @@ function launch(o:Order,effect:Play) {
   r.jumpLength=Math.max(.01,r.speed*duration);
   r.air=STEP;
   r.millGround='flight';
-  r.vx=clamp(r.vx,-9,12)+3.6;
+  // The scooped and canted lip of the ramp angles the sled toward the
+  // landing shelf: a clean run-up flies true on its own, while a swerving
+  // entry keeps a part of its sideways error. Nothing hidden is added.
+  const ideal=(crossing.landingX-r.x)/duration;
+  r.vx=ideal+clamp(r.vx,-9,12)*.18;
   c.passage='jump';
   effect('jump');
 }
@@ -199,8 +203,10 @@ export function stepPassage(o:Order,before:number,effect:Play) {
     r.air+=STEP;
     if(r.z>=r.lip+r.jumpLength && r.lip+r.jumpLength<mill.lip)
       return washOut(o,effect,'Не хватило разгона');
-    if(before<mill.lip && r.z>=mill.lip && Math.abs(r.x-crossing.landingX)>crossing.landingHalf)
-      return washOut(o,effect,'Мимо уступа');
+    if(before<mill.lip && r.z>=mill.lip && Math.abs(r.x-crossing.landingX)>crossing.landingHalf) {
+      const side=r.x<crossing.landingX?'Снесло вправо':'Снесло влево';
+      return washOut(o,effect,side+' — мимо уступа');
+    }
     if(r.z>=r.lip+r.jumpLength) {
       r.air=0;
       r.millGround='snow';

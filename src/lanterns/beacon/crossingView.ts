@@ -81,6 +81,19 @@ function takeoff(p:Route,b:Craft){
       b.box(0xffc460,px+side*.82,y+2.25,z,1.57,.79,.095,.15*side,.08,true);
     }
   }
+  // A trampled strip of harder snow reads as the runway behind the far
+  // pennants: others have landed here before. A second pair of pennants
+  // deeper into the shelf draws the corridor direction in the air.
+  for(const z of [mill.lip+8.6]){
+    const y=snow(p,z,site.landingX);
+    for(const side of [-1,1]){
+      const px=pathX(p,z,site.landingX+side*site.landingHalf);
+      b.box(0x64371d,px,y-.75,z,.24,5.2,.23);
+      b.box(0x066c85,px,y+1.62,z,.3,1.15,.3);
+      for(const h of [1.1,1.55])b.box(0xbbfffb,px,y+h,z,.32,.16,.32);
+      b.box(0xffc460,px+side*.72,y+1.92,z,1.38,.68,.09,.15*side,.08,true);
+    }
+  }
   for(let z=site.rampStart;z<mill.start;z+=2) {
     for(const s of [-1,1]){
       const x=site.rampX+s*.98;
@@ -98,6 +111,23 @@ function takeoff(p:Route,b:Craft){
       b.box(0x714026,pathX(p,z+1,side+.13),top-support*.5-.4,z+1,.33,support+.32,2.1);
       b.box(0x452a24,pathX(p,z+1,side+.36),top-support*.5-.34,z+1,.26,support+.32,.37);
     }
+  }
+  // Packed landing strip conforming to the shelf. Its edges darken where
+  // runners have gouged the snow, so the corridor is visible at speed.
+  for(const piece of [
+    {x:site.landingX,w:site.landingHalf*2-.5,c:0xcfe6f2,e:0},
+    {x:site.landingX-site.landingHalf+.34,w:.3,c:0x9db9ca,e:0},
+    {x:site.landingX+site.landingHalf-.34,w:.3,c:0x9db9ca,e:0},
+  ]){
+    const rows=12,strip=new T.PlaneGeometry(piece.w,16,1,rows).rotateX(-Math.PI/2);
+    const pos=strip.attributes.position;
+    for(let j=0;j<pos.count;j++){
+      const zl=mill.lip+1+pos.getZ(j)+8;
+      const xl=piece.x+pos.getX(j);
+      pos.setXYZ(j,pathX(p,zl,xl),snow(p,zl,xl)+.045,zl);
+    }
+    strip.computeVertexNormals();
+    b.add(strip,piece.c,0,0,0);
   }
 }
 export function crossingView(scene:T.Scene,sled:T.Group,p:Route,models:Models,light:Light,pins?:Pins){
