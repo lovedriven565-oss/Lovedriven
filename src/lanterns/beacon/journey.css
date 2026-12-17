@@ -28,6 +28,38 @@
   margin-bottom:3px;
 }
 .delivery .journey-stops .lt-other {font-size:12px;padding:4px;min-height:44px}
+.delivery .journey-stops .journey-goal {
+  grid-column:1/-1;
+  min-height:42px;
+  font-size:13px;
+  padding:5px 8px;
+}
+.next-experiment {
+  display:grid;
+  gap:4px;
+  margin-top:8px;
+  padding:10px 12px;
+  border:1px solid #f8cf7a55;
+  border-radius:14px;
+  background:linear-gradient(145deg,#372812aa,#14283dbb);
+  text-align:left;
+}
+.next-experiment small {
+  color:#ffd98f;
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.next-experiment b {font-size:14px;color:#fff1c8}
+.next-experiment p {margin:0;font-size:12px;color:#d5e8f7}
+.energy-inline {
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  vertical-align:-2px;
+  color:#ffcc57;
+}
 .crane-pad .mill-tools button {flex-basis:102px}
 .crane-pad .mill-tools button b {white-space:nowrap}
 @media (max-width:360px) {

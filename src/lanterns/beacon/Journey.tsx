@@ -6,6 +6,7 @@ import { alignedPair, caught, receiver, sideBit } from './reflector';
 import { aligned, contactBand, needle } from './dynamo';
 import type { Stop } from './journey';
 import { COST } from './profile';
+import { replayGoal } from './replay';
 import { Film } from './Film';
 import './journey.css';
 
@@ -130,9 +131,12 @@ const stops:Record<Stop,string>={
 
 export function JourneyStops({o,retry}:{o:Order;retry:(stop:Stop)=>void}){
   if(!o.stops || !o.stops.bank || o.crossing)return null;
+  const goal=replayGoal(o);
+  const available=(o.lit || o.practice) && goal && o.stops[goal.stop]?goal:null;
   return <div className="journey-stops" role="group" aria-label="Повторить участок">
     <div>{o.lit || o.practice?'Тренировка с места':'Повторить с места'}</div>
-    {(Object.keys(stops) as Stop[]).map(key=>o.stops?.[key] &&
+    {available && <button className="lt-primary journey-goal" onClick={()=>retry(available.stop)}>{available.action}</button>}
+    {(Object.keys(stops) as Stop[]).map(key=>key!==available?.stop && o.stops?.[key] &&
       <button key={key} className="lt-other" onClick={()=>retry(key)}>{stops[key]}</button>)}
   </div>;
 }
@@ -152,6 +156,7 @@ export function YardPause({crew}:{crew:boolean}){
 const crossings={ice:'Лёд',logs:'Брёвна',jump:'Прыжок'};
 export function JourneyReport({o}:{o:Order}){
   const story=o.journey!;
+  const goal=replayGoal(o);
   return <div className="receipt-summary">
     <Film shot="homecoming"/>
     <div className="receipt-head">{o.practice?'Тренировка':'Последний свет'}</div>
@@ -159,8 +164,13 @@ export function JourneyReport({o}:{o:Order}){
     <p>Корабль ответил гудком и вошёл в бухту.</p>
     <p className="receipt-route">{crossings[story.passage!]} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
     {story.mirror.phase==='tunnel' && <p>Ты открыл ледяной ход у водопада.</p>}
-    <p>Груз {o.integrity}% · Осталось <Zap size={14}/>{o.energy}</p>
+    <p>Груз {o.integrity}% · Осталось <span className="energy-inline"><Zap size={14}/>{o.energy}</span></p>
     <p>{story.snow==='sprint'?'Ты обогнал лавину':story.snow==='shield'?'Щит выдержал сход снега':'Ты укрылся под навесом'}</p>
     <p>{story.crane.powered?'Магнит удержал связку':o.shortcut?'Ты уложил брёвна вручную':'Ты выбрал лесную дорогу'}</p>
+    {goal && <div className="next-experiment">
+      <small>Следующий эксперимент</small>
+      <b>{goal.title}</b>
+      <p>{goal.detail}</p>
+    </div>}
   </div>;
 }

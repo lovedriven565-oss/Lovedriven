@@ -420,7 +420,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       </p>}
       {o.journey && !navigatorSeat && <JourneyStops o={o} retry={retry}/>}
       {o.crossing && o.saved && !navigatorSeat && <button className={r.phase==='result'?'lt-primary':'lt-other'} onClick={retryBank}>Снова с берега</button>}
-      {!navigatorSeat && <button className={!o.crossing && r.phase==='result' && !canRepair(o)?'lt-primary':'lt-other'} onClick={()=>play(true)}>{adventure?'Со старта':'Ещё раз'}</button>}
+      {!navigatorSeat && <button className={!o.crossing && r.phase==='result' && !canRepair(o) && !(o.journey && o.lit)?'lt-primary':'lt-other'} onClick={()=>play(true)}>{adventure==='journey'?'Полный заход':adventure?'Со старта':'Ещё раз'}</button>}
       {exit}
       </div>
     </section></div>}

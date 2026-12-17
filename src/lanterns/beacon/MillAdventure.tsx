@@ -31,7 +31,7 @@ function holdButton(pad:Pad,tool:'rope'|'crank') {
 
 function status(o:Order,focus:MillTarget|null) {
   const c=o.crossing!;
-  if(!focus)return 'Выбери цель';
+  if(!focus)return c.failures?'Осмотрись: что на берегу может изменить реку?':'Выбери цель';
   if(focus==='water'){
     if(o.ice)return c.strength<1?'Лёд нарастает':'Крепкий лёд';
     return c.flow<=calmFlow?'Тихая вода':c.flow<.75?'Рябь на воде':'Бурный поток';

@@ -10,6 +10,7 @@ import { journeyDriver } from '../tests/journeyDriver';
 import { exit, mirrorStop, receiver } from '../src/lanterns/beacon/reflector';
 import { aligned, cableLength, shipAnswer } from '../src/lanterns/beacon/dynamo';
 import { millDriver } from '../tests/millDriver';
+import { replayGoal } from '../src/lanterns/beacon/replay';
 
 const quiet=()=>{};
 const idle=()=>({held:false,pressed:null});
@@ -304,6 +305,16 @@ for(const upper of [false,true]){
   assert.equal(answers,1);
   assert.equal(finishes,1);
   assert.equal(order.energy,before-30);
+  assert.equal(replayGoal(order)?.stop,'bank');
+  const mastery=structuredClone(order);
+  mastery.journey!.discoveries=7;
+  assert.equal(replayGoal(mastery)?.stop,'grotto');
+  mastery.journey!.mirror.phase='tunnel';
+  mastery.journey!.snow='shelter';
+  assert.equal(replayGoal(mastery)?.stop,'wave');
+  mastery.journey!.snow='sprint';
+  mastery.shortcut=false;
+  assert.equal(replayGoal(mastery)?.stop,'yard');
   assert.ok(final.retryStop('wave',2600));
   assert.ok(order.practice && !order.lit);
   assert.equal(order.journey!.dynamo.phase,'approach');

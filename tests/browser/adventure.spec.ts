@@ -139,6 +139,7 @@ test('adventure · straight into water, zero charge, touch cancellation, fox and
   await frame(1.5);
   await expect(position).toContainText('№ 2');
   await expect(button(page,'Подсказка')).toHaveCount(0);
+  await expect(page.locator('.mill-readout')).toContainText('Осмотрись');
   const charge=page.locator('.sparks b');
   await expect(charge).toHaveText('0');
   await tap('Вода');
@@ -159,6 +160,8 @@ test('adventure · straight into water, zero charge, touch cancellation, fox and
   await expect(charge).toHaveText('0');
   await tap('Подсказка');
   await expect(page.locator('.lt-tip')).toContainText('Колесо');
+  await tap('Подсказка');
+  await expect(page.locator('.lt-tip')).toContainText('лисьих лап');
   await tap('Рычаг');
   await checkBankLayout(page,frame);
   const line=await hold('Трос');
@@ -485,6 +488,12 @@ test.describe('Последний свет',()=>{
     await still('ship');
     await frame(2.2);
     await expect(page.getByRole('heading',{name:'Маяк зажёгся!'})).toBeVisible();
+    await expect(page.locator('.next-experiment')).toContainText('На первом берегу');
+    await expect(page.locator('.next-experiment')).toContainText('ненайден');
+    await expect(page.locator('.next-experiment')).not.toContainText('«Лёд»');
+    await expect(page.locator('.next-experiment')).toContainText('полным заходом');
+    await expect(button(page,'Повторить берег')).toBeVisible();
+    await expect(button(page,'Полный заход')).toHaveClass(/lt-other/);
     await still('report');
     const delivered={...before,'sanki:beacon:journey:1':'2'};
     expect(await ledger()).toEqual(delivered);
@@ -492,7 +501,7 @@ test.describe('Последний свет',()=>{
     await expect(page.locator('.lt-status')).toContainText('Повтор');
     await expect(page.locator('.sparks b')).toHaveText('30');
     await tap('Пауза');
-    await tap('Берег');
+    await tap('Повторить берег');
     await expect(button(page,'Лебёдка')).toBeVisible();
     expect(await ledger()).toEqual(delivered);
     await page.reload();
