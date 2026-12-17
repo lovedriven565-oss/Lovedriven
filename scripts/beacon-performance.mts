@@ -8,7 +8,10 @@ import type { PerformanceSurvey } from '../tests/render/performance.ts';
 const executablePath=process.env.SANKI_CHROMIUM || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
 const lines=(process.env.SANKI_LINES?.split(',')??['journey','hidden']) as ('journey'|'bypass'|'hidden')[];
 const timeScale=Number(process.env.SANKI_TIME_SCALE??1);
+const angle=process.env.SANKI_PERF_ANGLE??'gl-egl';
+const pixelScale=Number(process.env.SANKI_PERF_SCALE??1);
 assert.ok(timeScale>=1 && timeScale<=20,'SANKI_TIME_SCALE must be 1..20');
+assert.ok(pixelScale>=.2 && pixelScale<=1,'SANKI_PERF_SCALE must be .2..1');
 const marks=[
   [120,'village'],[740,'mill-approach'],[910,'crossing-exit'],[1325,'sawmill'],[1810,'canyon-lip'],
   [2248,'reflector'],[2390,'ice-gallery'],[2870,'avalanche'],[3560,'harbour'],[3888,'beacon'],
@@ -44,10 +47,10 @@ try {
   await server.listen();
   const url=server.resolvedUrls!.local[0]+'tests/render/performance.html';
   const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
-    '--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']});
+    '--use-gl=angle',`--use-angle=${angle}`,'--ignore-gpu-blocklist']});
   try {
     for(const line of lines){
-      const page=await browser.newPage({viewport:{width:390,height:800},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+      const page=await browser.newPage({viewport:{width:390,height:800},deviceScaleFactor:pixelScale,hasTouch:true,isMobile:true});
       page.on('pageerror',e=>faults.push(line+': '+e.message));
       page.on('console',m=>{if(m.type()==='error')faults.push(line+': '+m.text())});
       await page.goto(url);
