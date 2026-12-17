@@ -132,11 +132,12 @@ const stops:Record<Stop,string>={
 export function JourneyStops({o,retry}:{o:Order;retry:(stop:Stop)=>void}){
   if(!o.stops || !o.stops.bank || o.crossing)return null;
   const goal=replayGoal(o);
-  const available=(o.lit || o.practice) && goal && o.stops[goal.stop]?goal:null;
+  const featured=goal && o.stops[goal.stop]?goal:null;
+  const available=!o.lit && o.practice?featured:null;
   return <div className="journey-stops" role="group" aria-label="Повторить участок">
     <div>{o.lit || o.practice?'Тренировка с места':'Повторить с места'}</div>
     {available && <button className="lt-primary journey-goal" onClick={()=>retry(available.stop)}>{available.action}</button>}
-    {(Object.keys(stops) as Stop[]).map(key=>key!==available?.stop && o.stops?.[key] &&
+    {(Object.keys(stops) as Stop[]).map(key=>key!==featured?.stop && o.stops?.[key] &&
       <button key={key} className="lt-other" onClick={()=>retry(key)}>{stops[key]}</button>)}
   </div>;
 }
@@ -154,7 +155,7 @@ export function YardPause({crew}:{crew:boolean}){
 }
 
 const crossings={ice:'Лёд',logs:'Брёвна',jump:'Прыжок'};
-export function JourneyReport({o}:{o:Order}){
+export function JourneyReport({o,retry}:{o:Order;retry:(stop:Stop)=>void}){
   const story=o.journey!;
   const goal=replayGoal(o);
   return <div className="receipt-summary">
@@ -167,10 +168,11 @@ export function JourneyReport({o}:{o:Order}){
     <p>Груз {o.integrity}% · Осталось <span className="energy-inline"><Zap size={14}/>{o.energy}</span></p>
     <p>{story.snow==='sprint'?'Ты обогнал лавину':story.snow==='shield'?'Щит выдержал сход снега':'Ты укрылся под навесом'}</p>
     <p>{story.crane.powered?'Магнит удержал связку':o.shortcut?'Ты уложил брёвна вручную':'Ты выбрал лесную дорогу'}</p>
-    {goal && <div className="next-experiment">
+    {goal && <button type="button" className="next-experiment" onClick={()=>retry(goal.stop)}>
       <small>Следующий эксперимент</small>
       <b>{goal.title}</b>
       <p>{goal.detail}</p>
-    </div>}
+      <span className="next-action">{goal.action} →</span>
+    </button>}
   </div>;
 }

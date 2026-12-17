@@ -34,15 +34,27 @@
   font-size:13px;
   padding:5px 8px;
 }
-.next-experiment {
+.delivery button.next-experiment {
   display:grid;
   gap:4px;
+  width:100%;
   margin-top:8px;
   padding:10px 12px;
   border:1px solid #f8cf7a55;
   border-radius:14px;
   background:linear-gradient(145deg,#372812aa,#14283dbb);
+  color:inherit;
+  font:inherit;
   text-align:left;
+  align-items:stretch;
+  justify-content:stretch;
+  justify-items:start;
+  font-weight:400;
+  cursor:pointer;
+}
+.delivery button.next-experiment:hover,.delivery button.next-experiment:focus-visible {
+  border-color:#ffd98faa;
+  outline:none;
 }
 .next-experiment small {
   color:#ffd98f;
@@ -53,6 +65,12 @@
 }
 .next-experiment b {font-size:14px;color:#fff1c8}
 .next-experiment p {margin:0;font-size:12px;color:#d5e8f7}
+.next-action {
+  margin-top:2px;
+  color:#ffd36b;
+  font-size:12px;
+  font-weight:800;
+}
 .energy-inline {
   display:inline-flex;
   align-items:center;

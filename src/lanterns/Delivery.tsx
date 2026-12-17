@@ -396,7 +396,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
     </>}
     {!contextLost && (r.phase==='result'||r.phase==='paused') && <div className={'lt-modal'+(r.phase==='result' && o.lit?' delivered':'')}><section>
       {o.crossing && r.phase==='result'?<MillReport o={o}/>:
-        o.journey && r.phase==='result' && o.lit?<JourneyReport o={o}/>:
+        o.journey && r.phase==='result' && o.lit?<JourneyReport o={o} retry={retry}/>:
         r.phase==='result' && o.lit && record?<Report order={o} result={record.result} pending={!room && record.book.pending.length>0}/>:
         (o.crossing || atYard || atSocket || atMirror) && !navigatorSeat?<>
           {atMirror?<ReflectorPause/>:atSocket?<SocketPause crew={!!room}/>:atYard?<YardPause crew={!!room}/>:<MillPause crew={!!room}/>}
