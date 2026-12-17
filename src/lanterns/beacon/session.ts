@@ -4,10 +4,11 @@ import type { Effect } from '../race';
 import { repair, returnToBank } from './checkpoint';
 import { reachableHook } from './crossing';
 import type { MillInput, MillTarget } from './mechanisms';
-import { revisit, type Adventure, type Stop } from './journey';
+import { cancelGrip } from './crane';
+import { revisit, type Adventure, type JourneyInput, type Stop } from './journey';
 import type { Variant } from './profile';
 
-type Action = { held:boolean; pressed:ReturnType<typeof target>; hook?:MillTarget|null };
+type Action = { released?:boolean; held:boolean; pressed:ReturnType<typeof target>; hook?:MillTarget|null };
 export type CrewCommand = Action & {
   type:'input'; epoch:number; attempt:number; seq:number; frame:number;
   hazard:number; cancel:boolean;
@@ -35,6 +36,7 @@ export class OrderSession {
   }
 
   private clearRemote() {
+    if(this.current.journey)cancelGrip(this.current.journey.crane);
     this.lastInput=-1;
     this.remote=idle();
     this.current.rope=false;
@@ -117,6 +119,7 @@ export class OrderSession {
       } else if(!this.remote.held)return false; // a keepalive cannot start a hold
     } else {
       if(input.pressed!==null || input.hook!=null)return false;
+      this.remote.released=this.remote.held && !input.cancel;
       this.remote.hook=null;
       // Preserve a fast tap until its next step. A cancellation discards it.
       if(input.cancel || this.remote.pressed==='pine' || this.remote.pressed==='ring')
@@ -128,7 +131,7 @@ export class OrderSession {
     return true;
   }
 
-  step(steer:number,local:(Action & MillInput)|null,effect:(id:Effect)=>void) {
+  step(steer:number,local:(Action & MillInput & JourneyInput)|null,effect:(id:Effect)=>void) {
     const o=this.current;
     if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
     const action=this.paired && !o.crossing ? this.remote : local ?? this.remote;
@@ -139,7 +142,12 @@ export class OrderSession {
       hook:this.remote.hook, winding:local?.winding,
       command:local?.command==='fox'?null:local?.command,
     }:local;
-    advance(o,Number.isFinite(steer)?clamp(steer,-1,1):0,action.held,action.pressed,effect,generation,tools??undefined);
+    const commands=o.journey && !o.crossing
+      ? {yard:local?.yard, released:action.released}
+      : tools;
+    advance(o,Number.isFinite(steer)?clamp(steer,-1,1):0,action.held,action.pressed,effect,generation,commands??undefined);
+    if(local?.yard)local.yard=undefined;
+    action.released=false;
     if(local?.command)local.command=null;
     action.pressed=null;
     if(generation!==o.attempt || o.race.phase!=='run')this.clearRemote();

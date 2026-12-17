@@ -10,7 +10,8 @@ import { newRide, suspend } from './beacon/ride';
 import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
-import { leaveMill, newJourney, type Adventure, type Stops } from './beacon/journey';
+import { canGrip, approachYard, workCrane } from './beacon/crane';
+import { leaveMill, newJourney, type Adventure, type JourneyInput, type Stops } from './beacon/journey';
 
 export function newOrder(variant:Variant='standard',deliveries=0,adventure:Adventure=false) {
   const race = newRace(false,false,false);
@@ -38,6 +39,8 @@ export type Order = ReturnType<typeof newOrder>;
 
 export function target(o: Order) {
   if (o.crossing || o.fall || o.lit || o.integrity<=0 || o.race.phase!=='run') return null;
+  const crane=o.journey?.crane;
+  if(crane?.route==='parked')return canGrip(crane)?'hoist':null;
   const { z, speed, air, lip, x } = o.race;
   const p=routes[o.variant];
   const { pine, yard, fork } = p;
@@ -48,7 +51,7 @@ export function target(o: Order) {
   if (!o.ice && near(mill.lip,2.55) && z >= mill.start-69 && mill.lip-z > Math.max(46,speed*.87)
     && reachable(iceLine(mill.lip-24),mill.lip-24-z)) return 'ice';
   if (near(pine) && reachable(9,pine-z)) return 'pine';
-  if (!o.mill && near(yard.split,2.2) && reachable(-4,yard.split-z) && z < yard.split-6) return 'mill';
+  if (!o.journey && !o.mill && near(yard.split,2.2) && reachable(-4,yard.split-z) && z < yard.split-6) return 'mill';
   if (near(fork.lip) && reachable(-6.5,fork.lip-z)) return 'ring';
   if (air && lip === fork.lip && o.swung && !o.arch && z < fork.decision && x <= -2) return 'arch';
   return null;
@@ -60,7 +63,7 @@ function tell(o: Order, text: string, duration=1.5) {
 }
 
 export function advance(o: Order, steer: number, held: boolean,
-  pressed: ReturnType<typeof target>, effect: (id: Effect) => void, attempt=o.attempt, tools:MillInput={}) {
+  pressed: ReturnType<typeof target>, effect: (id: Effect) => void, attempt=o.attempt, tools:MillInput & JourneyInput={}) {
   if (attempt!==o.attempt) return;
   const r = o.race;
   const p = routes[o.variant];
@@ -88,7 +91,24 @@ export function advance(o: Order, steer: number, held: boolean,
   const chargeBefore=o.energy;
   if(o.crossing)stepMechanisms(o,tools,effect);
   const t = target(o);
-  if (pressed && pressed === t) {
+  const crane=o.journey?.crane;
+  if(crane?.route==='parked'){
+    r.time+=STEP;
+    workCrane(o,tools.yard,pressed==='hoist',held,!!tools.released,effect);
+    suspend(o.ride,r,p,false,false);
+  } else {
+    stepDescent(o,steer,held,pressed,t,effect);
+  }
+  if(o.energy!==chargeBefore){
+    o.energyDelta=o.energy-chargeBefore;
+    o.energyAt=r.time;
+  }
+}
+
+function stepDescent(o:Order,steer:number,held:boolean,pressed:ReturnType<typeof target>,
+                     t:ReturnType<typeof target>,effect:(id:Effect)=>void) {
+  const r=o.race,p=routes[o.variant];
+  if (pressed && pressed === t && t!=='hoist') {
     if (t === 'pine' || t === 'ring') {
       if (held && !o.rope) effect('gate');
       o.rope=held;
@@ -114,7 +134,10 @@ export function advance(o: Order, steer: number, held: boolean,
   // A single finger can release the steering gesture to tap. Follow the
   // requested curve only while idle. Countersteering always wins.
   if (!o.crossing && !steer && o.ice && r.z < mill.lip) steer=clamp((iceLine(r.z+10)-r.x)*.43,-1,1);
-  if (!steer && o.mill && r.z < p.yard.split) steer=clamp((-5-r.x)*.43,-1,1);
+  if (!steer && r.z < p.yard.split) {
+    if(o.mill)steer=clamp((-5-r.x)*.43,-1,1);
+    else if(o.journey?.crane.route==='forest')steer=clamp((5-r.x)*.43,-1,1);
+  }
   const before = r.z;
   const oldX=r.x;
   const loopDistance=r.detour;
@@ -122,6 +145,7 @@ export function advance(o: Order, steer: number, held: boolean,
   const won = r.banksWon;
   const wasAir = r.air;
   tick(r, steer, effect, o);
+  if(o.journey)approachYard(o,p,effect);
   if (bank?.reward && r.banksWon > won && !o.paid.has(bank.start)) {
     o.paid.add(bank.start);
     const gain = Math.min(100-o.energy,bank.reward);
@@ -135,10 +159,6 @@ export function advance(o: Order, steer: number, held: boolean,
   } else stepDelivery(o,before,oldX,loopDistance,steer,effect);
   if (wasAir && !r.air && !o.fall) o.landedAt=r.time;
   suspend(o.ride,r,p,!!wasAir && !r.air && !o.fall,o.damageAt===r.time);
-  if(o.energy!==chargeBefore){
-    o.energyDelta=o.energy-chargeBefore;
-    o.energyAt=r.time;
-  }
 }
 
 function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,steer:number,effect:(id:Effect)=>void) {
@@ -176,7 +196,7 @@ function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,stee
       r.boost = 2;
       tell(o, 'По эстакаде');
     } else {
-      const hit = !o.mill && oldX<-.45;
+      const hit = !o.journey && !o.mill && oldX<-.45;
       r.skid = hit ? 1.8 : .7;
       if (hit) {
         o.integrity -= 15;
@@ -237,6 +257,7 @@ export function cue(o: Order) {
   if (r.detour) return charged ? 'Есть искра! К маяку' : 'Петля · подбери искру';
   if (!o.rope && r.releaseWindow && p.bank(z)?.reward) return 'Отпусти палец!';
   if (o.rope) return 'Держи трос до выхода';
+  if(o.journey && z>=p.bends[1].end && z<p.yard.split)return '';
   const t = target(o);
   if (t === 'pine') return 'Зажми трос у сосны';
   if (t === 'ice') return charged ? '← Лёд за 30  ·  Брод →' : 'Нет искры · брод справа →';

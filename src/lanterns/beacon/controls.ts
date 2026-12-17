@@ -1,5 +1,6 @@
 import { clamp } from '../course';
 import { target, type Order } from '../order';
+import type { YardCommand } from './crane';
 import { COST } from './profile';
 import { reachableHook, stopped } from './crossing';
 import type { MillCommand, MillTarget } from './mechanisms';
@@ -15,6 +16,8 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     keys:new Set<string>(),
     drag:null as Drag|null,
     held:false,
+    released:false,
+    yard:undefined as YardCommand|undefined,
     pointer:null as number|null,
     pressed:null as Goal,
     command:null as MillCommand|null,
@@ -26,6 +29,7 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
   function release(cancel=false,silent=false){
     input.pointer=null;
     if(input.held && role==='navigator' && !silent)send(false,null,cancel);
+    input.released=input.held && !cancel;
     if(cancel)input.pressed=null;
     input.held=false;
     input.hook=null;
@@ -37,17 +41,24 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     input.drag=null;
     input.focus=null;
     input.command=null;
+    input.yard=undefined;
     release(true,silent);
   }
   function press(pointer:number|null=null){
     const order=current();
     if(order.race.phase!=='run' || input.held || role==='pilot')return;
     const goal=target(order);
-    if(!goal || (goal!=='pine' && goal!=='ring' && order.energy<COST))return;
+    if(!goal || (goal!=='pine' && goal!=='ring' && goal!=='hoist' && order.energy<COST))return;
     input.pointer=pointer;
     input.held=true;
+    input.released=false;
     input.pressed=goal;
     if(role==='navigator')send(true,goal);
+  }
+  function yard(command:YardCommand){
+    const o=current();
+    if(role!=='navigator' && o.race.phase==='run' && o.journey?.crane.route==='parked')
+      input.yard=command;
   }
   function focus(at:MillTarget){
     if(reachableHook(current(),at) && !input.held)input.focus=at;
@@ -109,5 +120,5 @@ export function controls(current:()=>Order,role:Role,send:(held:boolean,goal:Goa
     return input.drag?clamp((input.drag.aim-current().race.x)*.39,-1,1)
       :Number(input.keys.has('ArrowLeft'))-Number(input.keys.has('ArrowRight'));
   }
-  return {input,role,clear,press,release,pointerEnd,move,steer,focus,command,hold,brace,millKey};
+  return {input,role,clear,press,release,pointerEnd,move,steer,focus,command,hold,brace,millKey,yard};
 }

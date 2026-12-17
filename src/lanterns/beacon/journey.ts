@@ -1,3 +1,4 @@
+import { newCrane, type YardCommand } from './crane';
 import type { Order } from '../order';
 import { checkpoint, recover, type Snapshot } from './checkpoint';
 import { passages } from './crossing';
@@ -6,6 +7,10 @@ import { crossing } from './surface';
 
 // Existing callers pass true for the short, stand-alone mill trial.
 export type Adventure = boolean | 'journey';
+export interface JourneyInput {
+  yard?:YardCommand;
+  released?:boolean;
+}
 export type Stop = 'bank' | 'pine' | 'yard' | 'canyon' | 'grotto' | 'wave';
 export type Stops = Partial<Record<Stop, Snapshot>>;
 
@@ -14,6 +19,7 @@ export function newJourney() {
     passage: null as Passage | null,
     discoveries: 0,
     crossingEnergy: 0,
+    crane:newCrane(),
   };
 }
 export type Journey = ReturnType<typeof newJourney>;

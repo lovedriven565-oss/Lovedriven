@@ -3,7 +3,9 @@ import { OrderSession } from '../src/lanterns/beacon/session';
 import { passages, stopped } from '../src/lanterns/beacon/crossing';
 import { crossing } from '../src/lanterns/beacon/surface';
 import { routes } from '../src/lanterns/beacon/profile';
-import { advance } from '../src/lanterns/order';
+import { controls } from '../src/lanterns/beacon/controls';
+import { fits, landingX, stopLine } from '../src/lanterns/beacon/crane';
+import { advance, target } from '../src/lanterns/order';
 import { millDriver } from '../tests/millDriver';
 
 const quiet=()=>{};
@@ -58,3 +60,126 @@ for(const line of passages) {
   console.log(line,'→ pine, yard and retry OK');
 }
 assert.equal(o.journey!.discoveries,7);
+
+const pad=controls(()=>o,'solo',quiet);
+const step=()=>pilot.step(0,pad.input,quiet);
+function run(n:number){for(let i=0;i<n;i++)step();}
+function until(condition:()=>boolean,limit=2200){
+  for(let i=0;i<limit&&!condition();i++)step();
+  assert.ok(condition(),JSON.stringify({z:r.z,time:r.time,crane:o.journey?.crane}));
+}
+const parked=()=>o.journey!.crane.route==='parked';
+until(parked);
+assert.equal(r.z,stopLine(course));
+assert.equal(r.speed,0);
+assert.equal(target(o),'hoist');
+pad.press(12);
+run(62);
+pad.release(true);
+step();
+assert.equal(o.journey!.crane.load,'swing','lost touch leaves load on cable');
+pad.press();
+run(100);
+pilot.pause(100);
+const frozen=structuredClone(o.journey);
+pad.clear();
+run(120);
+assert.deepEqual(o.journey,frozen);
+assert.ok(pilot.resume());
+assert.equal(o.journey!.crane.tension,0);
+pad.press();
+run(70);
+until(()=>Math.abs(landingX(o.journey!.crane))>3);
+pad.release();
+run(95);
+assert.equal(o.journey!.crane.load,'miss');
+assert.equal(o.journey!.crane.misses,1);
+assert.ok(!o.mill);
+pad.yard('deck');
+step();
+assert.ok(parked());
+until(()=>target(o)==='hoist');
+assert.equal(o.energy,60);
+pad.yard('magnet');
+step();
+pad.yard('magnet');
+step();
+assert.equal(o.energy,30,'magnet must only charge once');
+until(()=>o.journey!.crane.load==='locked');
+pad.press();
+run(70);
+pad.release();
+run(100);
+assert.equal(o.journey!.crane.load,'placed');
+pad.yard('deck');
+until(()=>r.z>course.yard.gate);
+assert.ok(r.upper && o.shortcut);
+assert.equal(o.energy,30,'no toll for the old barrier');
+assert.ok(pilot.retryStop('yard',200));
+assert.equal(o.energy,60);
+assert.equal(o.journey!.crane.route,'approach');
+assert.equal(o.journey!.crane.misses,0);
+until(parked);
+o.energy=0;
+pad.yard('magnet');
+step();
+assert.equal(o.journey!.crane.load,'swing');
+assert.equal(o.journey!.crane.powered,false);
+pad.press();
+run(50);
+until(()=>fits(landingX(o.journey!.crane)));
+pad.release();
+run(100);
+assert.equal(o.journey!.crane.load,'placed','manual drop works at zero charge');
+pad.yard('deck');
+until(()=>r.z>1720);
+assert.equal(o.energy,0);
+assert.equal(o.shortcut,true);
+assert.ok(pilot.retryStop('yard',300));
+until(parked);
+pad.yard('forest');
+until(()=>r.z>1720);
+assert.equal(o.shortcut,false);
+assert.equal(o.integrity,100);
+assert.equal(o.energy,60);
+assert.equal(o.lit,false);
+assert.ok(o.stops!.canyon);
+console.log('Crane · cancel, pause, miss, locked and manual drops, lower bypass, immutable retries OK');
+
+// In a paired run the pilot chooses the lane and spends charge. Only the
+// navigator can pull and release the hook, including after a lost heartbeat.
+const team=new OrderSession('standard','journey',true);
+team.start(0,500);
+const drive=millDriver('jump');
+for(let i=0;i<6000 && team.current.journey!.crane.route!=='parked';i++){
+  if(team.current.crossing){
+    const {steer,action}=drive(team.current);
+    team.step(steer,action,quiet);
+  } else team.step(0,idle(),quiet);
+}
+const load=team.current.journey!.crane;
+const readyToDrop=()=>load.tension===1 && load.load==='locked';
+assert.equal(load.route,'parked');
+const mate=new OrderSession('standard','journey',true);
+assert.ok(mate.follow(structuredClone(team.snapshot())));
+assert.ok(team.receive(mate.command(true,'hoist')));
+for(let i=0;i<130;i++)team.step(0,idle(),quiet);
+assert.equal(load.tension,0);
+assert.equal(load.load,'swing');
+assert.ok(mate.follow(structuredClone(team.snapshot())));
+assert.ok(team.receive(mate.command(true,'hoist')));
+team.step(0,{...idle(),yard:'magnet'},quiet);
+for(let i=0;i<550 && !readyToDrop();i++){
+  if(i%18===0){
+    assert.ok(mate.follow(structuredClone(team.snapshot())));
+    assert.ok(team.receive(mate.command(true,null)));
+  }
+  team.step(0,idle(),quiet);
+}
+assert.equal(load.load,'locked');
+assert.ok(team.receive(mate.command(false,null)));
+for(let i=0;i<100;i++)team.step(0,idle(),quiet);
+assert.equal(load.load,'placed');
+team.step(0,{...idle(),yard:'deck'},quiet);
+assert.equal(load.route,'deck');
+console.log('Crew · heartbeat expiry and coordinated release OK');
