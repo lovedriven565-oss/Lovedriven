@@ -451,7 +451,10 @@ test.describe('Последний свет',()=>{
     await page.keyboard.up('ArrowLeft');
     await until(2790);
     await page.keyboard.down('ArrowRight');
+    await until(2932);
+    await still('shelter');
     await until(2966);
+    await expect(page.locator('.lt-tip')).toHaveText('Под навесом!');
     await page.keyboard.up('ArrowRight');
     await until(3150);
     await expect(page.locator('.lt-velocity')).toContainText('100%');

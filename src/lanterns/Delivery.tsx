@@ -18,6 +18,7 @@ import { Breakdown, Report } from './beacon/Report';
 import { activeHazard, inPass } from './beacon/hazards';
 import { canRepair } from './beacon/checkpoint';
 import { emptyBook } from '../services/beaconLedger';
+import { forecast } from './beacon/wave';
 import { canCast } from './beacon/swing';
 import { CraneHud, JourneyReport, JourneyStops, ReflectorHud, ReflectorPause, SocketHud, SocketPause, YardPause } from './beacon/Journey';
 import type { Adventure, Stop } from './beacon/journey';
@@ -85,7 +86,8 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
   const free=rope || t==='mirror';
   const hint=cue(o);
   const hazard=activeHazard(o,route);
-  const safe=hazard && (o.hazards.protected || inPass(hazard,r.x));
+  const safe=hazard && (o.hazards.protected || inPass(hazard,r.x) ||
+    (o.journey && hazard.kind==='powder' && r.x<=forecast(o,hazard)-hazard.margin));
   const danger=!!hazard && !safe;
   const impact=r.time-o.damageAt;
   const lost=o.integrity===0;
@@ -365,7 +367,7 @@ function Descent({variant,choose,adventure}:{variant:Variant;choose:(v:Variant)=
       error={error} start={begin} audio={audio} exit={adventure?campaign:classic}/>}
     {!contextLost && r.phase==='run' && <>
       {impact<.56 && <div className="bruise" style={{opacity:1-impact/.56}}/>}
-      {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,adventure?Math.max(0,o.fall-.45):o.fall*1.6)}}/>}
+      {!!o.fall && <div className="fall-shade" style={{opacity:Math.min(.96,o.crossing?Math.max(0,o.fall-.45):o.fall*1.6)}}/>}
       <section className="lt-status">
         <div className="sparks"><Zap size={18} fill="currentColor"/>{[1,2,3].map(n=><i key={n} className={o.energy>=n*COST?'on':''}/>)}<b>{o.energy}</b></div>
         <div>{Math.ceil(remaining(r))} м · {o.practice?'Повтор':adventure?'№ '+(o.attempt+1):r.time.toFixed(1)+' с'}</div>

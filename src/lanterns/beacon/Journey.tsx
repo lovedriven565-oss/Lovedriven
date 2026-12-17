@@ -160,6 +160,7 @@ export function JourneyReport({o}:{o:Order}){
     <p className="receipt-route">{crossings[story.passage!]} · {o.shortcut?'Эстакада':'Лес'} · {o.race.crossed?'Мост':'Полка'}</p>
     {story.mirror.phase==='tunnel' && <p>Ты открыл ледяной ход у водопада.</p>}
     <p>Груз {o.integrity}% · Осталось <Zap size={14}/>{o.energy}</p>
+    <p>{story.snow==='sprint'?'Ты обогнал лавину':story.snow==='shield'?'Щит выдержал сход снега':'Ты укрылся под навесом'}</p>
     <p>{story.crane.powered?'Магнит удержал связку':o.shortcut?'Ты уложил брёвна вручную':'Ты выбрал лесную дорогу'}</p>
   </div>;
 }

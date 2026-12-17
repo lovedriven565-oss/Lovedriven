@@ -1,3 +1,4 @@
+import { snowShed } from './beacon/shelter';
 import { reflectorView } from './beacon/reflectorView';
 import { signalView } from './beacon/signalView';
 import { hazardView } from './beacon/hazardView';
@@ -41,6 +42,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       const drawSawmill=sawmill(scene,p,models,light,journey);
       const drawCanyon=canyon(scene,p,models,light);
       const drawCoastline=coastline(scene,p,models,light,journey);
+      const shed=journey?snowShed(scene,p,light):null;
       const mirror=journey?reflectorView(scene,p,light):null;
       const drawGlacier=glacier(scene,p,models,light);
       const signals=signalView(scene,p,light,models);
@@ -55,6 +57,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
         drawCoastline(o,reduced);
         drawGlacier(o,reduced);
         mirror?.(o,reduced);
+        shed?.(z);
         hazards(o,reduced);
         kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
         signals(o,reduced);

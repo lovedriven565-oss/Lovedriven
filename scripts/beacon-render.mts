@@ -66,6 +66,7 @@ for(const r of results) {
   }
   if(r.yard) {
     assert.equal(r.yard,r.line==='journey'?'deck':'forest');
+    assert.equal(r.avalanche,r.line==='journey'?'sprint':'shelter');
     assert.equal(r.gallery,r.line==='hidden'?'tunnel':'idle');
     assert.equal(r.contact,'connected');
     assert.equal(r.cast,r.line==='journey'?'clean':'free');

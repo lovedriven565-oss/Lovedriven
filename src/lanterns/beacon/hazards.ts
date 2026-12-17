@@ -1,3 +1,4 @@
+import { snowLine } from './wave';
 import { clamp } from '../course';
 import type { Order } from '../order';
 import type { Effect } from '../race';
@@ -63,7 +64,10 @@ export function stepHazards(o:Order,p:Route,oldZ:number,oldX:number,effect:(id:E
     effect('warning');
   }
   if(r.z<h.z || oldZ>=h.z) return;
-  const x=oldX+(r.x-oldX)*clamp((h.z-oldZ)/Math.max(1e-6,r.z-oldZ),0,1);
+  const part=clamp((h.z-oldZ)/Math.max(1e-6,r.z-oldZ),0,1);
+  const x=oldX+(r.x-oldX)*part;
+  const wave=o.journey && h.kind==='powder'?snowLine(o,h,x,part):null;
+  if(wave)o.journey!.snow=wave;
   state.next++;
   state.warned=false;
   state.lastAt=r.time;
@@ -74,7 +78,7 @@ export function stepHazards(o:Order,p:Route,oldZ:number,oldX:number,effect:(id:E
     state.last='shield';
     return;
   }
-  if(inPass(h,x)){
+  if(wave==='sprint' || inPass(h,x)){
     state.dodges++;
     state.chain++;
     state.bestChain=Math.max(state.bestChain,state.chain);

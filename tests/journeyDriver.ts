@@ -27,7 +27,7 @@ export function journeyDriver(upper:boolean,secret=false) {
     if(previous!==t){previous=t;since=r.time;}
     let aim=upper?p.line(r.z+9):0;
     const hazard=activeHazard(o,p);
-    if(hazard && r.z>=hazard.start+17)aim=hazard.safe*5;
+    if(hazard && r.z>=hazard.start+17)aim=upper && hazard.kind==='powder'?1.5:hazard.safe*5;
     let pressed:ReturnType<typeof target>=null, held=false;
     if(mirror.phase==='tunnel' && r.z<p.fork.merge+145)aim=-6.35;
     if(mirror.phase==='align'){

@@ -248,6 +248,7 @@ for(const upper of [false,true]){
   assert.equal(race.z,course.end-cableLength);
   assert.equal(order.loop,!upper);
   assert.equal(order.shortcut,upper);
+  assert.equal(order.journey!.snow,upper?'sprint':'shelter');
   assert.equal(race.crossed,upper);
   assert.equal(order.integrity,100);
   assert.equal(order.energy,upper?90:30);
@@ -380,3 +381,45 @@ assert.ok(visit.retryStop('grotto',3500));
 assert.equal(mirror().lit,0);
 assert.equal(courier.hazards.next,1);
 console.log('Reflector · optional stop, two lenses, pointer aim, pause, ice gallery and rollback OK');
+
+// Snow is timed from the control point, never from wall time. Compare
+// identical launches and change only steering or shield input.
+const winter=new OrderSession('standard','journey');
+winter.start(0,4000);
+const w=winter.current,wr=w.race;
+const toRidge=journeyDriver(true);
+for(let n=0;n<15000 && !w.stops!.wave;n++)toRidge(w);
+assert.ok(w.stops!.wave);
+const sparkAtRidge=w.energy;
+const beforeStorm=wr.time;
+function slope(goal:()=>boolean,direction=0){
+  for(let n=0;n<1450 && !goal();n++)winter.step(direction,idle(),quiet);
+  assert.ok(goal(),JSON.stringify({z:wr.z,age:w.journey!.snowTime,line:w.journey!.snow}));
+}
+slope(()=>wr.z>=2870);
+assert.ok(winter.pause(4400));
+const age=w.journey!.snowTime;
+for(let n=0;n<300;n++)winter.step(0,idle(),quiet);
+assert.equal(w.journey!.snowTime,age);
+assert.ok(winter.resume());
+slope(()=>!!w.fall);
+assert.equal(w.journey!.snow,'buried');
+const covered=wr.time,attempt=w.attempt;
+assert.ok(covered-beforeStorm>5.6);
+slope(()=>w.attempt>attempt);
+assert.ok(wr.time-covered<1.2 && wr.z>=2710 && wr.z<2711);
+assert.ok(w.journey!.snowTime<.02);
+assert.equal(w.integrity,100);
+assert.equal(w.energy,sparkAtRidge);
+slope(()=>target(w)==='shield');
+winter.step(0,{pressed:'shield',held:true},quiet);
+slope(()=>wr.z>=2963);
+assert.equal(w.journey!.snow,'shield');
+assert.equal(w.energy,sparkAtRidge-30);
+assert.ok(winter.retryStop('wave',4600));
+assert.equal(w.energy,sparkAtRidge);
+slope(()=>wr.z>=2963,-1);
+assert.equal(w.journey!.snow,'shelter');
+assert.equal(w.integrity,100);
+assert.equal(w.energy,sparkAtRidge);
+console.log('Avalanche · racing the front, pausing, burial, short recovery, shield and safe gallery OK');

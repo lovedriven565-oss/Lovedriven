@@ -562,10 +562,11 @@ export async function buildScene(canvas: HTMLCanvasElement,
     const crest = reducedMotion.matches ? 0 : windowAt(z,160,410,85);
     const millView = profile ? windowAt(z,profile.mill.start-104,profile.mill.lip+48,72) : 0;
     const hookView=profile ? windowAt(z,profile.pine-151,profile.pine+30,52) : 0;
+    const snowView=journey?windowAt(mark,2802,2967,49):0;
     const highView=profile ? windowAt(z,profile.fork.lip-107,profile.fork.lip+130,79) : 0;
     const fallsView=profile ? windowAt(mark,2145,2305,69) : 0;
     const dockView=profile ? windowAt(mark,3500,3685,54) : 0;
-    const height = py + hookView*1.25 + highView*.74 + .84*dockView + (stage ? 3.81 : 3.95) + 1.04 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
+    const height = py + snowView*1.83 + hookView*1.25 + highView*.74 + .84*dockView + (stage ? 3.81 : 3.95) + 1.04 * millView + 2.45*crest - kick * 0.42 - rush * 0.52;
     const grade = (cy(z + 22) - cy(z)) / 22;
     const flight = r.air ? Math.sin(Math.PI * clamp((z-r.lip)/r.jumpLength,0,1)) : 0;
     if (lastZ < 0 || Math.abs(z - lastZ) > 26 || ready) {
@@ -577,11 +578,11 @@ export async function buildScene(canvas: HTMLCanvasElement,
     }
     cameraY = mix(cameraY, height, 1 - Math.exp(-dt * 21));
     lastZ = z;
-    const distance = mix(5.8, stage ? 6.7 : 7.8, runningStart) * Math.max(1, 0.52 / camera.aspect);
+    const distance = (mix(5.8, stage ? 6.7 : 7.8, runningStart)+snowView*3.1) * Math.max(1, 0.52 / camera.aspect);
     const camZ = z - Math.cos(tangent) * distance;
     const camFloor = trackY(camZ, x, high) + 1.8;
     view.set(px - Math.sin(tangent)*distance - .43 * millView, Math.max(cameraY,camFloor), camZ);
-    aim.set(farX + 2.56*millView + 2.62*hookView - 1.3*highView + 2.8*fallsView - 3.85*dockView,
+    aim.set(farX + 4.53*snowView + 2.56*millView + 2.62*hookView - 1.3*highView + 2.8*fallsView - 3.85*dockView,
       py+grade*22-.8-flight*2.6-1.6*millView-2.3*hookView-1.4*highView,z+22);
 
     if(crossingState && profile) {
@@ -664,7 +665,7 @@ export async function buildScene(canvas: HTMLCanvasElement,
     }
     const portraitFov = ready ? 54 : arrived ? 55 : r.boost > 0 ? 70 + kick * 6 : 62 + rush * 4;
     const inspection=overlook*clamp((camera.aspect-.39)*80,0,9);
-    const fov = ((stage && !arrived && !ready ? 59 + 3*kick : portraitFov) + 4*millView + 5*crest + 4*(hookView+highView+fallsView+dockView) - inspection + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
+    const fov = ((stage && !arrived && !ready ? 59 + 3*kick : portraitFov) + 7*snowView + 4*millView + 5*crest + 4*(hookView+highView+fallsView+dockView) - inspection + (reducedMotion.matches ? 0 : flight*3)) * Math.min(1, Math.max(0.76, 1.4 / camera.aspect));
     currentFov = mix(currentFov, fov, 1 - Math.exp(-dt * 6));
     camera.fov = currentFov;
     camera.updateProjectionMatrix();

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createRng } from '../../data/gameData';
 import { clamp, ease } from '../course';
 import type { Order } from '../order';
+import { forecast, slide, slideWidth } from './wave';
 import type { Obstacle } from './hazards';
 import { atmosphere, type Light } from './light';
 import type { Route } from './profile';
@@ -28,7 +29,7 @@ function warning(p:Route,h:Obstacle) {
   geo.setIndex(idx);
   return new T.Mesh(geo,new T.ShaderMaterial({
     depthWrite:false,transparent:true,side:T.DoubleSide,
-    uniforms:{progress:{value:0},safe:{value:0}},
+    uniforms:{progress:{value:0},safe:{value:0},offset:{value:0}},
     vertexShader:`
       varying vec2 st;
       void main(){
@@ -37,9 +38,9 @@ function warning(p:Route,h:Obstacle) {
       }`,
     fragmentShader:`
       varying vec2 st;
-      uniform float progress,safe;
+      uniform float progress,safe,offset;
       void main(){
-        float x=st.x,z=st.y;
+        float x=st.x+offset,z=st.y;
         float fade=smoothstep(-48.,-37.,z)*(1.-smoothstep(1.,4.,z));
         float w=fwidth(z)*.57;
         float chevron=abs(mod(z+abs(x-4.1)*.92+5.,11.)-5.5);
@@ -191,6 +192,13 @@ function debris(scene:T.Scene) {
           cloud=vec3((position.z-.5)*13.,level*6.6-1.,(position.y-.5)*7.);
           misty=.54*(1.-level)*smoothstep(.03,.24,level);
         }
+        if(gust>1.5){
+          float level=fract(position.x*1.72+clock*.79);
+          cloud.x-=level*2.7;
+          cloud.y=level*11.-.5;
+          cloud.z*=2.6;
+          misty=.78*(1.-level)*smoothstep(.0,.24,level);
+        }
         if(age>=0.){
           cloud.y=2.+(3.+position.y*11.)*age-16.*age*age;
           cloud.z+=age*8.*(position.z-.5);
@@ -199,7 +207,7 @@ function debris(scene:T.Scene) {
         }
         vec4 mv=modelViewMatrix*vec4(cloud,1.);
         gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp((119.+position.y*184.)*(1.+11.*gust)/-mv.z,1.,163.);
+        gl_PointSize=clamp((119.+position.y*184.)*(1.+11.*min(gust,1.))/-mv.z,1.,163.);
       }`,
     fragmentShader:`
       varying float misty;
@@ -253,21 +261,23 @@ export function hazardView(scene:T.Scene,sled:T.Group,p:Route,light:Light) {
         :i===state.next && z>h.start-14;
       if(!group.visible) return;
       const armed=state.protected && !done;
-      const progress=ease(h.start,h.z-13,z);
+      const wave=o.journey && h.kind==='powder';
+      const progress=wave?slide(o.journey!.snowTime):ease(h.start,h.z-13,z);
+      sign.material.uniforms.offset.value=forecast(o,h);
       const shatter=armed?clamp((time-state.shieldAt)*2.8,0,1):done?clamp(age*2,0,1):0;
       sign.visible=!done && z>=h.start;
       sign.material.uniforms.progress.value=progress;
       sign.material.uniforms.safe.value=armed?1:0;
       mass.visible=shatter<1 && !(done && state.last==='shield');
-      mass.material.uniforms.progress.value=reduced?1:progress;
+      mass.material.uniforms.progress.value=reduced&&!wave?1:progress;
       mass.material.uniforms.burst.value=shatter;
       if(reduced) return;
-      const drift=h.kind==='powder'?15*(1-progress):0;
+      const drift=h.kind==='powder'?(wave?slideWidth:15)*(1-progress):0;
       const x=-h.safe*(4.8+drift);
       spray.visible=true;
       spray.position.set(pathX(p,h.z,x),surface(p,h.z,x)+drift*.125,h.z-2.6);
       spray.material.uniforms.age.value=done?age:armed?time-state.shieldAt:h.kind==='ice' && remaining<16?progress*.46:-1;
-      spray.material.uniforms.gust.value=h.kind==='powder'?1:0;
+      spray.material.uniforms.gust.value=wave?2:h.kind==='powder'?1:0;
       spray.material.uniforms.clock.value=time;
     });
   };

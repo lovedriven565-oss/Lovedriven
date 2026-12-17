@@ -11,6 +11,7 @@ import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
 import { canGrip, approachYard, workCrane } from './beacon/crane';
+import { snowCue, snowStart } from './beacon/wave';
 import { approachReflector, exit, guideToGallery, nearReflector, turnMirror } from './beacon/reflector';
 import { approachSocket, homecoming, wind } from './beacon/dynamo';
 import { canyonCue, ringInReach, takeOff, workRing } from './beacon/swing';
@@ -82,7 +83,8 @@ export function advance(o: Order, steer: number, held: boolean,
   }
   o.frame++;
   if(o.crossing && o.fall)return driftToBank(o);
-  if (o.integrity===0) {
+  const buried=o.journey?.snow==='buried';
+  if (o.integrity===0 && !buried) {
     r.time+=STEP;
     if (r.time-o.damageAt>=.82) r.phase='result';
     return;
@@ -90,10 +92,10 @@ export function advance(o: Order, steer: number, held: boolean,
   if (o.fall && o.saved) {
     r.time+=STEP;
     o.fall+=STEP;
-    r.fallDepth=Math.min(19,12*o.fall**2);
-    if(o.fall>=2.15) {
+    r.fallDepth=Math.min(buried?1.4:19,12*o.fall**2);
+    if(o.fall>=(buried?1.14:2.15)) {
       recover(o,o.saved);
-      tell(o,'Ещё попытка · держи трос');
+      tell(o,buried?'Справа есть навес':'Ещё попытка · держи трос');
     }
     return;
   }
@@ -204,8 +206,15 @@ function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,stee
     tell(o,'Ледяной ход · чисто!');
     effect('bridge');
   }
-  if(o.stops && crossed(p.at(2710)))o.stops.wave=checkpoint(o);
+  if(o.stops && crossed(snowStart(p)))o.stops.wave=checkpoint(o);
+  if(o.journey && r.z>=snowStart(p) && r.z<p.at(2990))o.journey.snowTime+=STEP;
   stepHazards(o,p,before,oldX,effect);
+  if(o.journey?.snow==='buried' && o.stops?.wave){
+    o.saved=o.stops.wave;
+    o.fall=STEP;
+    r.speed=0;
+    return;
+  }
   stepSignals(o,p,before,oldX,effect);
   if (crossed(p.pine)) o.rope = false;
   if (crossed(mill.start) && r.ford) effect('splash');
@@ -282,6 +291,10 @@ export function cue(o: Order) {
   if(o.journey?.dynamo.phase==='connected')return o.lit?'':'Есть контакт!';
   const z = r.z;
   const charged = o.energy>=COST;
+  if(o.journey){
+    const snow=snowCue(o,p);
+    if(snow)return snow;
+  }
   if (o.integrity===0) return 'Генератор разбит';
   if (o.fall) return 'Возвращаемся к кольцу…';
   const h=activeHazard(o,p);

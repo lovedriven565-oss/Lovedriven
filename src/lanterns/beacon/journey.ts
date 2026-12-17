@@ -1,3 +1,4 @@
+import type { SnowLine } from './wave';
 import { newReflector, type Exit } from './reflector';
 import { newDynamo } from './dynamo';
 import type { Cast } from './swing';
@@ -24,6 +25,7 @@ export function newJourney() {
     discoveries: 0,
     crossingEnergy: 0,
     crane:newCrane(), mirror:newReflector(), dynamo:newDynamo(),
+    snow:'approach' as SnowLine, snowTime:0,
     cast:'free' as Cast, pull:0, impulse:0,
   };
 }

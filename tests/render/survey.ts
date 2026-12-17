@@ -61,7 +61,7 @@ async function survey(variant:Variant,line:Line,hz:number) {
   const after=scene.stats();
   return {variant,line,hz,frames,worstCalls,atCalls:Math.floor(atCalls),
     worstTriangles,atTriangles:Math.floor(atTriangles),violations,lit:order.lit,
-    gallery:order.journey?.mirror.phase,contact:order.journey?.dynamo.phase,cast:order.journey?.cast,
+    avalanche:order.journey?.snow,gallery:order.journey?.mirror.phase,contact:order.journey?.dynamo.phase,cast:order.journey?.cast,
     yard:order.journey?.crane.route,passage:order.crossing?.passage,complete:order.race.phase==='result',attempt:order.attempt,
     ice:order.iceJump,bridge:r.crossed,loop:order.loop,integrity:order.integrity,
     geometry:memory.geometries,textures:memory.textures,
