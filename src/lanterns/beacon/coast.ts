@@ -120,9 +120,9 @@ export function startHeadland(scene:T.Scene,models:Models,light:Light) {
   return (z:number)=>{distant.visible=peak.visible=z<175;};
 }
 
-export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
+export function coastline(scene:T.Scene,p:Route,models:Models,light:Light,restored=false) {
   const turn=chargingTurn(scene,p,light);
-  const dock=harbour(scene,p,models,light);
+  const dock=harbour(scene,p,models,light,restored);
   const z=p.end+53, x=axis(p,z)+2.5, y=grade(p,z), h=44;
   const tower=models.place(scene,'tower',x,y+h*.47,z,h);
   const headland=startHeadland(scene,models,light);
@@ -149,6 +149,10 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
   let lid:T.Object3D|undefined;
   scene.add(frame);
   const lamp=halo(scene,x,y+h*.745,z-5,25,0xffb546);
+  // A village that already received one generator keeps a hearth spark
+  // in the lens: dimmer than the lit beam, visible from the last bends.
+  const hearth=restored?halo(scene,x,y+h*.742,z,9,0xffc45e):null;
+  if(hearth)hearth.material.opacity=.34;
   const beam=new T.Mesh(new T.ConeGeometry(20,144,24,1,true).rotateX(-Math.PI/2).translate(0,0,72),
     new T.ShaderMaterial({
       uniforms:{power:{value:0}},transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
@@ -186,6 +190,7 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
       if(outlet)outlet.uniforms.live.value=powered;
     }
     beam.visible=lamp.visible=live>0;
+    if(hearth)hearth.visible=live<=0 && tower.visible && r.z>p.end-1500;
     models.materials.get('tower')!.uniforms.live.value=live;
     lamp.material.opacity=.49*live;
     beam.material.uniforms.power.value=live;

@@ -7,6 +7,7 @@ import { bankEdge, flank, spacing } from './road';
 import { axis, grade, pathX, snow } from './surface';
 import type { Route } from './profile';
 import { atmosphere, type Light } from './light';
+import { windowLights } from './glow';
 
 function canopy(light:Light){
   return new T.ShaderMaterial({
@@ -166,7 +167,7 @@ function lamplight(scene:T.Scene,models:Models,lamps:Lamp[]) {
   };
 }
 
-export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure=false) {
+export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure=false,restored=false) {
   const random=createRng(781);
   const trees=canopy(light);
   const wood=timberMaterial(light);
@@ -192,12 +193,42 @@ export function valley(scene:T.Scene,p:Route,models:Models,light:Light,adventure
     const z=p.at(mark),side=mark>=3500 && mark<3760 || i%2===0 && mark<3500 ? 1 : -1;
     const h=17+random()*6;
     const home=models.place(scene,'cottage',pathX(p,z,side*(12.5+h*.48)),grade(p,z)+h*.47,z,h,Math.PI+side*.87);
-    return {home,z};
+    return {home,z,side,h,mark,glows:undefined as T.Group|undefined};
   });
+  // After the first delivery the village wakes: hearth-light in the
+  // windows of every cottage the courier passes on the way down. The
+  // glows are world-space siblings so the model scale cannot distort
+  // them, and they cull on the same frame as their cottage.
+  if(restored)for(const house of houses){
+    const {z,side,h}=house;
+    const cx=pathX(p,z,side*(12.5+h*.48));
+    const cy=grade(p,z)+h*.47;
+    // The cottage's front is local +z turned by the placement yaw, so the
+    // face centre sits half the model depth along that direction. Glows
+    // float a hand's width proud of the wall: any deeper and the depth
+    // test swallows them, any further and they drift free of the windows.
+    const fx=-side*Math.sin(.87),fz=-Math.cos(.87);
+    const px=Math.cos(.87),pz=-side*Math.sin(.87);
+    const wall=.45*h;
+    const at=(u:number,v:number):[number,number,number]=>[cx+fx*wall+px*u,cy+v,z+fz*wall+pz*u];
+    const lit:[number,number,number,number,number][]=[
+      [...at(-h*.13,h*.02),h*.17,.62],
+      [...at(h*.12,-h*.09),h*.14,.56],
+      [...at(0,h*.24),h*.1,.48],
+    ];
+    const glows=new T.Group();
+    windowLights(glows,lit);
+    scene.add(glows);
+    house.glows=glows;
+  }
   return (z:number)=>{
     groups.forEach((g,i)=>g.visible=i*span<z+190 && (i+1)*span>z-16);
     updateLamps(z);
     let count=0;
-    for(const h of houses) h.home.visible=h.z>=z-17 && h.z<z+(adventure && h.z===952?78:156) && ++count<=(z>p.end-180?1:2);
+    for(const h of houses){
+      const visible=h.z>=z-17 && h.z<z+(adventure && h.z===952?78:156) && ++count<=(z>p.end-180?1:2);
+      h.home.visible=visible;
+      if(h.glows)h.glows.visible=visible;
+    }
   };
 }

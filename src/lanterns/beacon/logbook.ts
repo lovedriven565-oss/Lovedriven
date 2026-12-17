@@ -59,6 +59,23 @@ function store(variant:Variant, owner:string, entry:Entry) {
   } catch { memory.set(key,entry); }
 }
 
+// The valley remembers. Any finished delivery in a readable book, guest
+// or signed-in, lights the windows and the harbour on the next visit.
+export function villageRestored():boolean {
+  try {
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(!key || !key.startsWith('sanki:beacon:1:'))continue;
+      const raw=JSON.parse(localStorage.getItem(key)||'null');
+      for(const variant of ['standard','long'] as const){
+        const book=parseBook(variant,raw);
+        if(book && (book.runs>0 || book.stamps.some(Boolean)))return true;
+      }
+    }
+  } catch { /* Storage denied or corrupt entries: the valley stays asleep. */ }
+  return false;
+}
+
 export function complete(o:Order,previous:Logbook) {
   const marks=goals(o.variant);
   const best=!previous.best || o.race.time<previous.best;

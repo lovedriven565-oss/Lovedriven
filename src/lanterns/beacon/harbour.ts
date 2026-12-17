@@ -11,7 +11,7 @@ import { timber, timberMaterial } from './timber';
 
 // A still basin, sheltered from the river above. The landing, hull and
 // reflections have one waterline on both versions of the descent.
-export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
+export function harbour(scene:T.Scene,p:Route,models:Models,light:Light,restored=false) {
   const {crest,foot,pier,last}=p.quay;
   const level=grade(p,foot)-1.2;
   const group=new T.Group();
@@ -41,6 +41,15 @@ export function harbour(scene:T.Scene,p:Route,models:Models,light:Light) {
       }
     }
     prev=point;
+  }
+  // Once any delivery is done the harbour keeps its lamps burning:
+  // warm halos crown every second post of the rebuilt quay.
+  if(restored){
+    for(let at=crest+13;at<last-15;at+=24){
+      const x=pathX(p,at,-11.27),y=grade(p,at);
+      const glow=halo(group,x,y+1.75,at,4.6,0xffb546);
+      glow.material.opacity=.52;
+    }
   }
   group.add(timber(quay,timberMaterial(light)));
   const pos:number[]=[],idx:number[]=[];

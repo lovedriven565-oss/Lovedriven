@@ -18,6 +18,7 @@ import { buildRoad } from './beacon/road';
 import { cargo } from './beacon/cargo';
 import { runnerTracks } from './beacon/runners';
 import { pathX, snow } from './beacon/surface';
+import { villageRestored } from './beacon/logbook';
 
 export function decorateOrder(current: () => Order,pins?:Pins) {
   return async (scene:T.Scene, sled:T.Group) => {
@@ -28,7 +29,8 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       light.dispose();
       throw error;
     });
-    const town=valley(scene,p,models,light,adventure);
+    const restored=villageRestored();
+    const town=valley(scene,p,models,light,adventure,restored);
     const stream=creek(scene,p,light,adventure);
     const mill=waterMill(scene,p,models,adventure);
     const road=buildRoad(scene,p,light,adventure);
@@ -36,7 +38,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       const drawRigging=rigging(scene,sled,p,models);
       const drawSawmill=sawmill(scene,p,models,light);
       const drawCanyon=canyon(scene,p,models,light);
-      const drawCoastline=coastline(scene,p,models,light);
+      const drawCoastline=coastline(scene,p,models,light,restored);
       const drawGlacier=glacier(scene,p,models,light);
       const signals=signalView(scene,p,light,models);
       const shelter=p.fork.merge+22;
