@@ -8,6 +8,7 @@ import { timber, timberMaterial } from './timber';
 import { socketState } from './mechanisms';
 import { harbour } from './harbour';
 import { circumference, loopPose } from './loop';
+import { beaconRestored } from './restoration';
 import type { Models } from './models';
 import { COST, type Route } from './profile';
 import { axis, grade } from './surface';
@@ -178,7 +179,10 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
     const move=o.lit ? (reduced?1:ease(.035,.76,r.arrival)) : 0;
     arms[0].rotation.z=move*2.85;
     arms[1].rotation.z=-move*2.85;
-    const {beam:live,open,powered}=socketState(o);
+    const socketNow=socketState(o);
+    const {open,powered}=socketNow;
+    const restored=beaconRestored();
+    const live=Math.max(socketNow.beam,restored ? .56 : 0);
     if(frame.visible){
       lid??=socket.getObjectByName('lid');
       if(lid)lid.rotation.x=1.53*(1-open);
@@ -189,7 +193,9 @@ export function coastline(scene:T.Scene,p:Route,models:Models,light:Light) {
     models.materials.get('tower')!.uniforms.live.value=live;
     lamp.material.opacity=.49*live;
     beam.material.uniforms.power.value=live;
-    const yaw=reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
+    const yaw=restored && !o.lit
+      ? (reduced?2.68:1.69+r.time*.23)
+      : reduced?2.68:1.69+Math.min(r.arrival,3.25)*.623;
     beam.rotation.set(.395,yaw,0,'YXZ');
     light.uniforms.beam.value.set(x,z,yaw,live);
   };

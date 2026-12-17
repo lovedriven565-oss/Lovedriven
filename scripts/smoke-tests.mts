@@ -390,4 +390,20 @@ const [mediaUrl, params] = storyCalls[1] as [string, { text?: string; widget_lin
 assert.ok(mediaUrl.endsWith('/story-card-linked.png'), 'premium stories use linked PNG media');
 assert.equal(params.widget_link?.url, 'https://t.me/app?startapp=c_abc');
 
+const restorationValues = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (key: string) => restorationValues.get(key) ?? null,
+    setItem: (key: string, value: string) => restorationValues.set(key, value),
+  },
+});
+const [{ readBeaconRestored }, { recordKey }] = await Promise.all([
+  import('../src/lanterns/beacon/restoration.ts'),
+  import('../src/lanterns/beacon/logbook.ts'),
+]);
+assert.equal(readBeaconRestored(), false, 'empty delivery books keep the village dark');
+restorationValues.set(recordKey('standard', 'tg_42'), JSON.stringify({ best: 91.2, runs: 1, stamps: [true] }));
+assert.equal(readBeaconRestored(), true, 'a finished delivery restores the village for its owner');
+
 console.log('smoke tests passed');

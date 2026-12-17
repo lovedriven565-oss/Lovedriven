@@ -17,6 +17,7 @@ import { valley } from './beacon/valley';
 import { buildRoad } from './beacon/road';
 import { cargo } from './beacon/cargo';
 import { runnerTracks } from './beacon/runners';
+import { restorationView } from './beacon/restorationView';
 import { pathX, snow } from './beacon/surface';
 
 export function decorateOrder(current: () => Order,pins?:Pins) {
@@ -38,6 +39,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
       const drawCanyon=canyon(scene,p,models,light);
       const drawCoastline=coastline(scene,p,models,light);
       const drawGlacier=glacier(scene,p,models,light);
+      const restored=restorationView(scene,p,light);
       const signals=signalView(scene,p,light,models);
       const shelter=p.fork.merge+22;
       const kit=models.place(scene,'repair',pathX(p,shelter,-12.7),snow(p,shelter,-11)+1.08,shelter,3.8,Math.PI-.46);
@@ -49,6 +51,7 @@ export function decorateOrder(current: () => Order,pins?:Pins) {
         drawCanyon(o,reduced);
         drawCoastline(o,reduced);
         drawGlacier(o,reduced);
+        restored(o);
         hazards(o,reduced);
         kit.visible=!o.repaired && z>shelter-118 && z<shelter+7;
         signals(o,reduced);

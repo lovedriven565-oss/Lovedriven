@@ -23,7 +23,8 @@
     "test:adventure": "playwright test adventure.spec.ts",
     "test:ride": "playwright test ride.spec.ts",
     "test:crew": "playwright test -g crew",
-    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:crossing && npm run test:books && npm run test:models && npm run build"
+    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:crossing && npm run test:books && npm run test:models && npm run build",
+    "test:restoration": "tsx scripts/capture-restoration.mts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
