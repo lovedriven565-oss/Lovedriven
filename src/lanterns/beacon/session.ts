@@ -4,6 +4,7 @@ import type { Effect } from '../race';
 import { repair, returnToBank } from './checkpoint';
 import { reachableHook } from './crossing';
 import type { MillInput, MillTarget } from './mechanisms';
+import { revisit, type Adventure, type Stop } from './journey';
 import type { Variant } from './profile';
 
 type Action = { held:boolean; pressed:ReturnType<typeof target>; hook?:MillTarget|null };
@@ -29,7 +30,7 @@ export class OrderSession {
   private lastInput=-1;
   private remote=idle();
 
-  constructor(variant:Variant,readonly adventure=false,readonly paired=false) {
+  constructor(variant:Variant,readonly adventure:Adventure=false,readonly paired=false) {
     this.current=newOrder(variant,0,adventure);
   }
 
@@ -52,7 +53,7 @@ export class OrderSession {
   }
 
   reset(deliveries:number,now:number) {
-    const discoveries=this.current.crossing?.discoveries;
+    const discoveries=this.current.crossing?.discoveries ?? this.current.journey?.discoveries;
     this.current=newOrder(this.current.variant,deliveries,this.adventure);
     if(this.current.crossing)this.current.crossing.discoveries=discoveries??0;
     this.invalidate(now);
@@ -65,6 +66,12 @@ export class OrderSession {
 
   retryBank(now:number) {
     if(!returnToBank(this.current))return false;
+    this.invalidate(now);
+    return true;
+  }
+
+  retryStop(stop:Stop,now:number) {
+    if(!revisit(this.current,stop))return false;
     this.invalidate(now);
     return true;
   }
@@ -124,11 +131,11 @@ export class OrderSession {
   step(steer:number,local:(Action & MillInput)|null,effect:(id:Effect)=>void) {
     const o=this.current;
     if(this.remote.held && o.frame-this.lastInput>holdTimeout)this.clearRemote();
-    const action=local ?? this.remote;
+    const action=this.paired && !o.crossing ? this.remote : local ?? this.remote;
     const generation=o.attempt;
     // At the mill the pilot keeps steering, brake and generator. The
     // navigator supplies a live tether in place of the solo fox's latch.
-    const tools=this.adventure && this.paired?{
+    const tools=o.crossing && this.paired?{
       hook:this.remote.hook, winding:local?.winding,
       command:local?.command==='fox'?null:local?.command,
     }:local;
@@ -149,7 +156,8 @@ export class OrderSession {
        !Number.isSafeInteger(snapshot.revision) || !Number.isSafeInteger(snapshot.ack) ||
        snapshot.epoch<this.epoch || (snapshot.epoch===this.epoch && snapshot.revision<=this.revision) ||
        snapshot.order?.variant!==this.current.variant || !snapshot.order.race ||
-       !!snapshot.order.crossing!==this.adventure)return false;
+       !!snapshot.order.journey!==(this.adventure==='journey') ||
+       (!snapshot.order.journey && !!snapshot.order.crossing!==this.adventure))return false;
     const reset=snapshot.epoch!==this.epoch || snapshot.order.attempt!==this.current.attempt;
     this.sequence=reset?snapshot.ack:Math.max(this.sequence,snapshot.ack);
     this.epoch=snapshot.epoch;

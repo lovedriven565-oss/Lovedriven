@@ -1,6 +1,7 @@
 import type { CrewMessage, OrderSession } from './beacon/session';
 import type { controls } from './beacon/controls';
 import { reachableHook } from './beacon/crossing';
+import type { Adventure } from './beacon/journey';
 import type { Variant } from './beacon/profile';
 
 export interface CrewPort {
@@ -9,8 +10,9 @@ export interface CrewPort {
   close():void;
 }
 
-export function localCrew(room:string,variant:Variant,adventure=false):CrewPort {
-  return new BroadcastChannel((adventure?'adventure:':'delivery:')+room+':'+variant);
+export function localCrew(room:string,variant:Variant,adventure:Adventure=false):CrewPort {
+  const mode=adventure==='journey'?'journey':adventure?'adventure':'delivery';
+  return new BroadcastChannel(mode+':'+room+':'+variant);
 }
 
 export function connectCrew(port:CrewPort,session:OrderSession,navigatorSeat:boolean,

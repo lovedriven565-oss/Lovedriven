@@ -16,6 +16,7 @@
     "test:books": "tsx scripts/beacon-books.mts",
     "test:server": "tsx scripts/beacon-server.mts",
     "test:session": "tsx scripts/beacon-session.mts",
+    "test:journey": "tsx scripts/beacon-journey.mts",
     "test:crossing": "tsx scripts/beacon-crossing.mts",
     "test:render": "tsx scripts/beacon-render.mts",
     "test:models": "tsx scripts/beacon-assets.mts",
@@ -23,7 +24,7 @@
     "test:adventure": "playwright test adventure.spec.ts",
     "test:ride": "playwright test ride.spec.ts",
     "test:crew": "playwright test -g crew",
-    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:crossing && npm run test:books && npm run test:models && npm run build",
+    "check:beacon": "npm run lint && npm test && npm run test:route && npm run test:session && npm run test:crossing && npm run test:journey && npm run test:books && npm run test:models && npm run build",
     "test:restoration": "tsx scripts/capture-restoration.mts"
   },
   "dependencies": {

@@ -10,20 +10,26 @@ import { newRide, suspend } from './beacon/ride';
 import { driftToBank, stepMechanisms, stepPassage } from './beacon/crossing';
 import { newCrossing, type MillInput } from './beacon/mechanisms';
 import { crossing } from './beacon/surface';
+import { leaveMill, newJourney, type Adventure, type Stops } from './beacon/journey';
 
-export function newOrder(variant:Variant='standard',deliveries=0,adventure=false) {
+export function newOrder(variant:Variant='standard',deliveries=0,adventure:Adventure=false) {
   const race = newRace(false,false,false);
   race.variant = variant;
-  race.end = adventure?crossing.finish:routes[variant].end;
+  const journey=adventure==='journey' ? newJourney() : null;
+  const hazards=newHazards();
+  // Keep the mill approach identical to the stand-alone crossing.
+  if(journey) hazards.next=routes[variant].hazards.findIndex(h=>h.z>crossing.finish);
+  race.end = adventure===true ? crossing.finish : routes[variant].end;
   if(adventure)race.millGround='snow';
   return {
+    journey, stops:journey ? {} as Stops : null,
     crossing:adventure?newCrossing():null,
     race, variant, ride:newRide(), energy: 0, energyDelta:0, energyAt:-10, integrity: 100,
     ice: false, iceTime: 0, mill: false, arch: false, loop: false, lit: false,
     rope: false, swung: false, paid: new Set<number>(), frame: 0,
     message: '', until: 0, chargedAt: -10, landedAt: -10, brokeAt: -10, rangAt: -10,
     attempt:0, fall:0, saved:null as Snapshot|null,
-    hazards:newHazards(), signals:newSignals(variant==='long'?deliveries:0), repaired:false, refuge:null as Snapshot|null,
+    hazards, signals:newSignals(variant==='long'?deliveries:0), repaired:false, refuge:null as Snapshot|null,
     transitions:{ice:-1,mill:-1,arch:-1,beacon:-1},
     iceJump: false, shortcut: false, damageAt: -10,
   };
@@ -123,8 +129,10 @@ export function advance(o: Order, steer: number, held: boolean,
     o.chargedAt=r.time;
     tell(o, 'Чистая дуга · +' + gain,1);
   }
-  if(o.crossing)stepPassage(o,before,effect);
-  else stepDelivery(o,before,oldX,loopDistance,steer,effect);
+  if(o.crossing) {
+    stepPassage(o,before,effect);
+    leaveMill(o);
+  } else stepDelivery(o,before,oldX,loopDistance,steer,effect);
   if (wasAir && !r.air && !o.fall) o.landedAt=r.time;
   suspend(o.ride,r,p,!!wasAir && !r.air && !o.fall,o.damageAt===r.time);
   if(o.energy!==chargeBefore){
@@ -136,8 +144,16 @@ export function advance(o: Order, steer: number, held: boolean,
 function stepDelivery(o:Order,before:number,oldX:number,loopDistance:number,steer:number,effect:(id:Effect)=>void) {
   const r=o.race,p=routes[o.variant];
   const crossed = (z: number) => before < z && r.z >= z;
-  if (crossed(p.fork.lip-154)) o.saved=checkpoint(o);
-  if (crossed(p.fork.merge)) o.refuge=checkpoint(o);
+  if (o.stops && crossed(p.bends[1].end)) o.stops.yard=checkpoint(o);
+  if (crossed(p.fork.lip-154)) {
+    o.saved=checkpoint(o);
+    if(o.stops)o.stops.canyon=o.saved;
+  }
+  if (crossed(p.fork.merge)) {
+    o.refuge=checkpoint(o);
+    if(o.stops)o.stops.grotto=o.refuge;
+  }
+  if(o.stops && crossed(p.at(2710)))o.stops.wave=checkpoint(o);
   stepHazards(o,p,before,oldX,effect);
   stepSignals(o,p,before,oldX,effect);
   if (crossed(p.pine)) o.rope = false;
